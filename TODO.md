@@ -3,7 +3,8 @@
 ## Plugin Hub roadmap (in order of importance)
 1. Licensing: research done (see below). Still to do: contact Weird Gloop via the wiki's Special:Contact page and get an
    answer in writing about the data files; choose the plugin's license.
-2. Git + public GitHub repo: local repo set up (branch main, nothing committed yet). You create the GitHub repo and push.
+2. Git + GitHub: DONE. Private repo https://github.com/Sekzie/bis-finder (commits use the GitHub noreply email).
+   Make it public (Settings > General > Danger Zone) only when ready to submit to the Hub.
 3. Hub files: DONE (README, LICENSE BSD-2 by Sekzie, DATA-LICENSE.md, icon.png 48x48, runelite-plugin.properties).
    The test launcher in src/test is the Hub template's own, so it stays.
 4. Fall back to RuneLite's own item stats for equipment missing from our data (new items work on release day).
