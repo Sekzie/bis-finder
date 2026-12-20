@@ -1,0 +1,725 @@
+package com.bisfinder.calc;
+
+import com.bisfinder.data.Equip;
+import com.bisfinder.data.GameData;
+import com.bisfinder.data.Monster;
+import com.google.gson.Gson;
+import java.util.ArrayList;
+import java.util.List;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import org.junit.BeforeClass;
+import org.junit.Test;
+
+public class CalcTest
+{
+	private static GameData data;
+
+	@BeforeClass
+	public static void load()
+	{
+		data = new GameData(new Gson());
+	}
+
+	private static Gear gear(String name)
+	{
+		return gear(name, null);
+	}
+
+	private static Gear gear(String name, String version)
+	{
+		Equip found = null;
+		for (int id = 0; id < 40000 && found == null; id++)
+		{
+			Equip e = data.item(id);
+			if (e != null && e.id == id && e.n.equals(name) && (version == null || version.equals(e.v)))
+			{
+				found = e;
+			}
+		}
+		assertNotNull("item " + name, found);
+		return new Gear(found.id, found.n, data.charged(found));
+	}
+
+	private static Monster monster(String name, String version)
+	{
+		for (Monster m : data.getMonsters())
+		{
+			if (m.n.equals(name) && (version == null || version.equals(m.v)))
+			{
+				return m;
+			}
+		}
+		throw new AssertionError("monster " + name);
+	}
+
+	private static PlayerSetup maxed(boolean prayers)
+	{
+		PlayerSetup p = new PlayerSetup();
+		p.attack = p.strength = p.ranged = p.magic = p.baseMagic = p.hitpoints = 99;
+		if (prayers)
+		{
+			p.meleeAccuracyPct = 120;
+			p.meleeStrengthPct = 123;
+			p.rangedAccuracyPct = 120;
+			p.rangedStrengthPct = 123;
+			p.magicAccuracyPct = 125;
+			p.magicDamagePrayer = 40;
+		}
+		return p;
+	}
+
+	private static CombatStyle style(Gear weapon, String name)
+	{
+		for (CombatStyle s : CombatStyle.forCategory(weapon.stats.category()))
+		{
+			if (s.name.equals(name))
+			{
+				return s;
+			}
+		}
+		throw new AssertionError("style " + name);
+	}
+
+	@Test
+	public void unarmedMaxHit()
+	{
+		Loadout l = new Loadout();
+		l.style = CombatStyle.forCategory("Unarmed").get(1); // Kick, aggressive
+		DpsCalc.Eval e = DpsCalc.evaluate(l, maxed(false), new Target(monster("General Graardor", null), null), false, false);
+		// (99 + 3 + 8) * 64 + 320) / 640 = 11
+		assertEquals(11, e.maxHit);
+	}
+
+	@Test
+	public void bowfaCrystalSlayerHelmMatchesInGameTest()
+	{
+		// From the wiki calculator's source: tested in-game, max hit 36
+		Loadout l = new Loadout();
+		Gear bow = gear("Bow of Faerdhinen", "Charged");
+		l.set(Slots.WEAPON, bow);
+		l.set(Slots.HEAD, gear("Slayer helmet (i)", ""));
+		l.set(Slots.BODY, gear("Crystal body", "Active"));
+		l.set(Slots.LEGS, gear("Crystal legs", "Active"));
+		l.style = style(bow, "Accurate");
+		PlayerSetup p = maxed(false);
+		p.onSlayerTask = true;
+		Monster m = monster("Araxxor", null);
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, new Target(m, null), false, true);
+		assertEquals(36, e.maxHit);
+	}
+
+	/** Totals from the wiki DPS calculator screenshot (Araxxor, whip loadout, on task, no boosts/prayers). */
+	@Test
+	public void matchesWikiCalculatorAraxxorWhip()
+	{
+		Equip whip = new Equip();
+		whip.id = -1;
+		whip.n = whip.cn = "Abyssal whip";
+		whip.v = "";
+		whip.s = "weapon";
+		whip.c = "Whip";
+		whip.sp = 4;
+		whip.o = new int[]{55, 144, 53, -58, 6};
+		whip.b = new int[]{137, 0, 0, 4};
+		Gear w = new Gear(-1, "Whole loadout", whip);
+		Loadout l = new Loadout();
+		l.set(Slots.WEAPON, w);
+		l.set(Slots.HEAD, gear("Slayer helmet (i)", ""));
+		l.style = style(w, "Flick");
+		PlayerSetup p = maxed(false);
+		p.onSlayerTask = true;
+		Target t = new Target(monster("Araxxor", null), null);
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, true);
+		assertEquals(39, e.maxHit);
+		assertEquals(0.6250, e.accuracy, 0.00005);
+		assertEquals(5.085, e.dps, 0.0005);
+		// wiki "Avg. TTK" 203.1s
+		assertEquals(203.1, DpsCalc.timeToKill(e, t.hp), 0.1);
+	}
+
+	@Test
+	public void raidScaling()
+	{
+		Monster akkha = monster("Akkha", null);
+		Target.Raid raid = new Target.Raid();
+		raid.toaInvocation = 300;
+		Target t = new Target(akkha, null, raid);
+		assertEquals(300, t.toaInvocation);
+		assertTrue("ToA hp scales with invocation", t.hp > akkha.hp);
+
+		Monster tekton = null;
+		for (Monster m : data.getMonsters())
+		{
+			if (m.n.equals("Tekton") && m.has("xerician"))
+			{
+				tekton = m;
+				break;
+			}
+		}
+		assertNotNull(tekton);
+		Target.Raid solo = new Target.Raid();
+		Target.Raid team = new Target.Raid();
+		team.partySize = 5;
+		assertTrue("CoX defence scales with party size",
+			new Target(tekton, null, team).defence > new Target(tekton, null, solo).defence);
+	}
+
+	@Test
+	public void lockedProselyteKeepsRestOptimized()
+	{
+		List<Gear> owned = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Amulet of torture", "Neitiznot faceguard", "Fire cape",
+			"Bandos chestplate", "Bandos tassets", "Ferocious gloves", "Primordial boots", "Berserker ring (i)",
+			"Avernic defender", "Proselyte hauberk", "Proselyte cuisse"})
+		{
+			owned.add(gear(n));
+		}
+		Gear hauberk = owned.get(10);
+		Gear cuisse = owned.get(11);
+		Optimizer opt = new Optimizer(owned, maxed(true), new Target(monster("General Graardor", null), null));
+		opt.lock(Slots.BODY, hauberk);
+		opt.lock(Slots.LEGS, cuisse);
+		Optimizer.Result r = opt.best(Optimizer.Group.MELEE);
+		assertEquals("Proselyte hauberk", r.loadout.get(Slots.BODY).name());
+		assertEquals("Proselyte cuisse", r.loadout.get(Slots.LEGS).name());
+		assertEquals("Abyssal whip", r.loadout.weapon().name());
+		assertEquals("Amulet of torture", r.loadout.get(Slots.NECK).name());
+		assertEquals("Primordial boots", r.loadout.get(Slots.FEET).name());
+	}
+
+	@Test
+	public void incomingDamageMatchesHandCalculation()
+	{
+		// Unarmed, no gear, 99 defence, no prayer vs General Graardor (crush 60 max, ranged 58 max, 6-tick).
+		Loadout l = new Loadout();
+		l.style = CombatStyle.forCategory("Unarmed").get(0); // Punch, accurate: no defence stance bonus
+		PlayerSetup p = maxed(false);
+		Target t = new Target(monster("General Graardor", null), null);
+		// melee: atk roll (9+280)*(120+64)=53176 vs def roll (8+99)*64=6848 -> acc 0.93559, avg 30
+		// ranged: (9+350)*(100+64)=58876 vs 6848 -> acc 0.94183, avg 29
+		double melee = (1 - 6850.0 / (2 * 53177)) * 30 / 3.6;
+		double ranged = (1 - 6850.0 / (2 * 58877)) * 29 / 3.6;
+		DefenceCalc.Incoming none = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.NONE, false);
+		assertEquals((melee + ranged) / 2, none.dps, 1e-6);
+		DefenceCalc.Incoming pray = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.MELEE, false);
+		assertEquals(ranged / 2, pray.dps, 1e-6);
+		DefenceCalc.Incoming auto = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false);
+		assertEquals(DefenceCalc.Protect.MELEE, auto.prayer);
+	}
+
+	@Test
+	public void goalsPickTankOrDamageGear()
+	{
+		List<Gear> owned = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Bandos chestplate", "Bandos tassets", "Neitiznot faceguard",
+			"Justiciar faceguard", "Justiciar chestguard", "Justiciar legguards", "Amulet of torture", "Barrows gloves"})
+		{
+			owned.add(gear(n));
+		}
+		Target t = new Target(monster("General Graardor", null), null);
+		Optimizer dpsOpt = new Optimizer(owned, maxed(true), t);
+		dpsOpt.setGoal(Optimizer.Goal.MAX_DPS, DefenceCalc.Protect.NONE);
+		Optimizer.Result fast = dpsOpt.best(Optimizer.Group.MELEE);
+		Optimizer tankOpt = new Optimizer(owned, maxed(true), t);
+		tankOpt.setGoal(Optimizer.Goal.MAX_DEFENCE, DefenceCalc.Protect.NONE);
+		Optimizer.Result tank = tankOpt.best(Optimizer.Group.MELEE);
+		Optimizer balOpt = new Optimizer(owned, maxed(true), t);
+		balOpt.setGoal(Optimizer.Goal.BALANCED, DefenceCalc.Protect.NONE);
+		Optimizer.Result bal = balOpt.best(Optimizer.Group.MELEE);
+
+		assertEquals("Bandos chestplate", fast.loadout.get(Slots.BODY).name());
+		assertEquals("Justiciar chestguard", tank.loadout.get(Slots.BODY).name());
+		assertTrue(tank.incoming.dps < fast.incoming.dps);
+		double perKillFast = fast.incoming.dps * fast.ttkSeconds;
+		double perKillBal = bal.incoming.dps * bal.ttkSeconds;
+		System.out.printf("Graardor: fast %.3f dps / %.3f taken; tank %.3f / %.3f; balanced %.3f / %.3f (per kill %.0f vs %.0f)%n",
+			fast.eval.dps, fast.incoming.dps, tank.eval.dps, tank.incoming.dps, bal.eval.dps, bal.incoming.dps, perKillFast, perKillBal);
+		assertTrue(perKillBal <= perKillFast + 1e-6);
+	}
+
+	@Test
+	public void maxDefenceStillKeepsDps()
+	{
+		List<Gear> owned = new ArrayList<>();
+		for (String n : new String[]{"Dual macuahuitl", "Purging staff", "Abyssal whip", "Bandos chestplate", "Bandos tassets",
+			"Justiciar faceguard", "Justiciar chestguard", "Justiciar legguards", "Amulet of torture", "Barrows gloves",
+			"Primordial boots", "Fire cape", "Avernic defender"})
+		{
+			owned.add(gear(n));
+		}
+		owned.add(gear("Blood Moon chestplate", "New"));
+		owned.add(gear("Blood Moon tassets", "New"));
+		owned.add(gear("Blood Moon helm", "New"));
+		Target t = new Target(monster("Araxxor", null), null);
+
+		Optimizer fastOpt = new Optimizer(owned, maxed(true), t);
+		Optimizer.Result fast = fastOpt.best(Optimizer.Group.MELEE);
+		Optimizer tankOpt = new Optimizer(owned, maxed(true), t);
+		tankOpt.setGoal(Optimizer.Goal.MAX_DEFENCE, DefenceCalc.Protect.AUTO);
+		Optimizer.Result tank = tankOpt.best(Optimizer.Group.MELEE);
+		System.out.printf("Araxxor max defence: %s, %.3f dps (max %.3f), taken %.3f vs %.3f, notes %s%n",
+			tank.loadout.weapon().name(), tank.eval.dps, fast.eval.dps, tank.incoming.dps, fast.incoming.dps, tank.incoming.notes);
+		assertTrue("keeps 75% of max DPS", tank.eval.dps >= 0.75 * fast.eval.dps - 1e-9);
+		assertTrue(tank.incoming.dps <= fast.incoming.dps + 1e-9);
+	}
+
+	@Test
+	public void twistedBowScalesWithMagic()
+	{
+		Loadout l = new Loadout();
+		Gear tbow = gear("Twisted bow");
+		l.set(Slots.WEAPON, tbow);
+		l.set(Slots.AMMO, gear("Dragon arrow", "Unpoisoned"));
+		l.style = style(tbow, "Rapid");
+		PlayerSetup p = maxed(false);
+		DpsCalc.Eval low = DpsCalc.evaluate(l, p, new Target(monster("General Graardor", null), null), false, false);
+		DpsCalc.Eval high = DpsCalc.evaluate(l, p, new Target(monster("Kree'arra", null), null), false, false);
+		assertTrue("tbow vs 200 magic should out-max 80 magic", high.maxHit > low.maxHit);
+	}
+
+	@Test
+	public void voidwakerSpecAlwaysHits()
+	{
+		Loadout l = new Loadout();
+		Gear vw = gear("Voidwaker");
+		l.set(Slots.WEAPON, vw);
+		l.style = CombatStyle.forCategory(vw.stats.category()).get(0);
+		DpsCalc.Eval e = DpsCalc.evaluate(l, maxed(true), new Target(monster("Vorkath", "Post-quest"), null), true, false);
+		assertEquals(1.0, e.accuracy, 1e-9);
+	}
+
+	@Test
+	public void dwhLowersDefence()
+	{
+		Target.Reductions r = new Target.Reductions();
+		r.dwh = 2;
+		Target t = new Target(monster("General Graardor", null), r);
+		// 250 -> 175 -> 123
+		assertEquals(123, t.defence);
+	}
+
+	@Test
+	public void optimizerPrefersSalveAndLanceOnVorkath()
+	{
+		List<Gear> owned = new ArrayList<>();
+		for (String n : new String[]{"Dragon hunter lance", "Abyssal whip", "Salve amulet(ei)", "Amulet of torture",
+			"Slayer helmet (i)", "Neitiznot faceguard", "Fire cape", "Bandos chestplate", "Bandos tassets",
+			"Ferocious gloves", "Primordial boots", "Berserker ring (i)", "Avernic defender"})
+		{
+			owned.add(gear(n, n.equals("Slayer helmet (i)") || n.equals("Salve amulet(ei)") ? "" : null));
+		}
+		PlayerSetup p = maxed(true);
+		p.onSlayerTask = true;
+		Optimizer.Result r = new Optimizer(owned, p, new Target(monster("Vorkath", "Post-quest"), null)).best(Optimizer.Group.MELEE);
+		assertNotNull(r);
+		assertEquals("Dragon hunter lance", r.loadout.weapon().name());
+		System.out.printf("Vorkath melee: %.2f dps, max %d, acc %.3f, head %s, neck %s, notes %s%n", r.eval.dps, r.eval.maxHit,
+			r.eval.accuracy, r.loadout.get(Slots.HEAD).name(), r.loadout.get(Slots.NECK).name(), r.eval.notes);
+
+		// The two sensible options; the optimizer must be at least as good as both.
+		Target t = new Target(monster("Vorkath", "Post-quest"), null);
+		Loadout salve = r.loadout.copy();
+		salve.set(Slots.NECK, gear("Salve amulet(ei)", ""));
+		salve.set(Slots.HEAD, gear("Neitiznot faceguard"));
+		Loadout helm = r.loadout.copy();
+		helm.set(Slots.NECK, gear("Amulet of torture"));
+		helm.set(Slots.HEAD, gear("Slayer helmet (i)", ""));
+		double ds = DpsCalc.evaluate(salve, p, t, false, false).dps;
+		double dh = DpsCalc.evaluate(helm, p, t, false, false).dps;
+		System.out.printf("  salve+faceguard %.3f vs slayer helm+torture %.3f%n", ds, dh);
+		assertTrue(r.eval.dps >= Math.max(ds, dh) - 1e-9);
+	}
+
+	@Test
+	public void realisticBankIsFast()
+	{
+		List<Gear> all = new ArrayList<>();
+		for (int id = 0; id < 40000; id++)
+		{
+			Equip e = data.item(id);
+			if (e != null && e.id == id && Slots.fromWiki(e.s) >= 0)
+			{
+				all.add(new Gear(id, e.n, data.charged(e)));
+			}
+		}
+		java.util.Collections.shuffle(all, new java.util.Random(42));
+		List<Gear> owned = all.subList(0, 400);
+		Target t = new Target(monster("Vorkath", "Post-quest"), null);
+		long start = System.currentTimeMillis();
+		Optimizer opt = new Optimizer(owned, maxed(true), t);
+		for (Optimizer.Group g : Optimizer.Group.values())
+		{
+			opt.best(g);
+		}
+		long ms = System.currentTimeMillis() - start;
+		System.out.println("400 RANDOM ITEMS took " + ms + " ms");
+		assertTrue("too slow: " + ms + " ms", ms < 10000);
+	}
+
+	@Test
+	public void optimizerUsesFullCrystalWithBowfa()
+	{
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Bow of Faerdhinen", "Inactive"));
+		owned.add(gear("Crystal helm", "Inactive"));
+		owned.add(gear("Crystal body", "Inactive"));
+		owned.add(gear("Crystal legs", "Inactive"));
+		owned.add(gear("Masori body (f)"));
+		owned.add(gear("Masori chaps (f)"));
+		owned.add(gear("Masori mask (f)"));
+		owned.add(gear("Necklace of anguish"));
+		owned.add(gear("Pegasian boots"));
+		owned.add(gear("Zaryte vambraces"));
+		owned.add(gear("Venator ring"));
+		Optimizer.Result r = new Optimizer(owned, maxed(true), new Target(monster("Araxxor", null), null)).best(Optimizer.Group.RANGED);
+		assertNotNull(r);
+		System.out.printf("Araxxor bowfa: %.2f dps, max %d, head %s body %s legs %s%n", r.eval.dps, r.eval.maxHit,
+			r.loadout.get(Slots.HEAD).name(), r.loadout.get(Slots.BODY).name(), r.loadout.get(Slots.LEGS).name());
+		assertTrue(r.eval.notes.toString(), r.eval.notes.stream().anyMatch(n -> n.startsWith("Crystal armour")));
+	}
+
+	@Test
+	public void magicUsesFireOnFireWeakBoss()
+	{
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Kodai wand"));
+		owned.add(gear("Occult necklace"));
+		owned.add(gear("Ancestral hat"));
+		Optimizer.Result r = new Optimizer(owned, maxed(true), new Target(monster("Araxxor", null), null)).best(Optimizer.Group.MAGIC);
+		assertNotNull(r);
+		System.out.printf("Araxxor magic: %s %.2f dps max %d%n", r.loadout.spell, r.eval.dps, r.eval.maxHit);
+		assertTrue(r.loadout.spell == Spell.FIRE_SURGE || r.loadout.spell.book == Spell.Book.ANCIENT);
+	}
+
+	@Test
+	public void ammoFreeBowLeavesAmmoSlotEmpty()
+	{
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Bow of Faerdhinen", "Inactive"));
+		owned.add(gear("Rune javelin"));
+		owned.add(gear("Necklace of anguish"));
+		Optimizer.Result r = new Optimizer(owned, maxed(true), new Target(monster("Araxxor", null), null)).best(Optimizer.Group.RANGED);
+		assertNotNull(r);
+		assertEquals(null, r.loadout.get(Slots.AMMO));
+	}
+
+	@Test
+	public void chosenSpellIsUsedWhenCastable()
+	{
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Kodai wand"));
+		PlayerSetup p = maxed(true);
+		p.spell = Spell.FIRE_WAVE;
+		Optimizer.Result r = new Optimizer(owned, p, new Target(monster("Araxxor", null), null)).best(Optimizer.Group.MAGIC);
+		assertEquals(Spell.FIRE_WAVE, r.loadout.spell);
+	}
+
+	@Test
+	public void chosenSpellFallsBackWhenItCantBeUsed()
+	{
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Kodai wand"));
+		PlayerSetup p = maxed(true);
+		p.spell = Spell.DARK_DEMONBANE; // Araxxor isn't a demon
+		Optimizer opt = new Optimizer(owned, p, new Target(monster("Araxxor", null), null));
+		Optimizer.Result r = opt.best(Optimizer.Group.MAGIC);
+		assertTrue(!opt.forcedSpellUsable());
+		assertTrue(r.loadout.spell != Spell.DARK_DEMONBANE);
+	}
+
+	private static DpsCalc.Eval demonbane(String monster, String version, boolean mark)
+	{
+		Loadout l = new Loadout();
+		Gear staff = gear("Kodai wand");
+		l.set(Slots.WEAPON, staff);
+		l.style = style(staff, "Spell");
+		l.spell = Spell.DARK_DEMONBANE;
+		PlayerSetup p = maxed(false);
+		p.markOfDarkness = mark;
+		return DpsCalc.evaluate(l, p, new Target(monster(monster, version), null), false, true);
+	}
+
+	@Test
+	public void markOfDarknessBoostsDemonbane()
+	{
+		DpsCalc.Eval plain = demonbane("Abyssal demon", "Standard", false);
+		DpsCalc.Eval marked = demonbane("Abyssal demon", "Standard", true);
+		System.out.printf("Dark Demonbane vs Abyssal demon: %.3f -> %.3f dps, max %d -> %d%n", plain.dps, marked.dps, plain.maxHit, marked.maxHit);
+		assertTrue(marked.notes.toString(), marked.notes.stream().anyMatch(n -> n.contains("+40% accuracy")));
+		assertTrue(marked.notes.toString(), marked.notes.stream().anyMatch(n -> n.startsWith("Mark of Darkness: +25%")));
+		assertTrue(marked.dps > plain.dps);
+		assertEquals(plain.maxHit + plain.maxHit * 25 / 100, marked.maxHit);
+		// Duke Sucellus only takes 70% of demonbane bonuses
+		DpsCalc.Eval duke = demonbane("Duke Sucellus", "Post-quest, Awake", true);
+		assertTrue(duke.notes.toString(), duke.notes.stream().anyMatch(n -> n.contains("+28% accuracy")));
+		assertTrue(duke.notes.toString(), duke.notes.stream().anyMatch(n -> n.startsWith("Mark of Darkness: +17%")));
+	}
+
+	@Test
+	public void araxxorOnlyMeleesUpCloseAndPrayerReduces()
+	{
+		Loadout l = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		l.set(Slots.WEAPON, whip);
+		l.style = style(whip, "Lash");
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("Araxxor", null), null);
+		DefenceCalc.Incoming none = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.NONE, true);
+		DefenceCalc.Incoming melee = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.MELEE, true);
+		DefenceCalc.Incoming auto = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, true);
+		System.out.printf("Araxxor whip taken: none %.3f, melee prayer %.3f, auto %s %.3f %s%n", none.dps, melee.dps, auto.prayer, auto.dps, auto.notes);
+		assertEquals(DefenceCalc.Protect.MELEE, auto.prayer);
+		assertTrue(melee.dps > 0 && melee.dps < none.dps * 0.2);
+
+		// from range it uses ranged or magic, never melee
+		Loadout r = new Loadout();
+		Gear bow = gear("Bow of Faerdhinen", "Inactive");
+		r.set(Slots.WEAPON, bow);
+		r.style = CombatStyle.forCategory(bow.stats.category()).get(0);
+		DefenceCalc.Incoming ranged = DefenceCalc.evaluate(r, p, t, DefenceCalc.Protect.AUTO, true);
+		System.out.printf("Araxxor bowfa taken: %s %.3f %s%n", ranged.prayer, ranged.dps, ranged.notes);
+		assertTrue(ranged.prayer != DefenceCalc.Protect.MELEE);
+	}
+
+	@Test
+	public void chargeAddsTenToGodSpellWithCape()
+	{
+		Loadout l = new Loadout();
+		Gear staff = gear("Saradomin staff");
+		l.set(Slots.WEAPON, staff);
+		l.set(Slots.CAPE, gear("Imbued Saradomin cape"));
+		l.style = style(staff, "Spell");
+		l.spell = Spell.SARADOMIN_STRIKE;
+		PlayerSetup p = maxed(false);
+		Target t = new Target(monster("Araxxor", null), null);
+		int plain = DpsCalc.evaluate(l, p, t, false, true).maxHit;
+		p.charge = true;
+		int charged = DpsCalc.evaluate(l, p, t, false, true).maxHit;
+		System.out.printf("Saradomin Strike: %d -> %d with Charge%n", plain, charged);
+		assertTrue(plain >= 20 && charged >= plain + 10);
+		l.spell = Spell.FLAMES_OF_ZAMORAK; // wrong staff
+		assertEquals(0, DpsCalc.evaluate(l, p, t, false, true).maxHit);
+	}
+
+	@Test
+	public void optimizerPicksTomeForMatchingSpell()
+	{
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Kodai wand"));
+		owned.add(gear("Tome of Fire", "Charged"));
+		owned.add(gear("Mage's book"));
+		Optimizer.Result r = new Optimizer(owned, maxed(true), new Target(monster("Araxxor", null), null)).best(Optimizer.Group.MAGIC);
+		System.out.printf("Araxxor magic shield: %s with %s, notes %s%n", r.loadout.get(Slots.SHIELD).name(), r.loadout.spell, r.eval.notes);
+		assertEquals("Tome of Fire", r.loadout.get(Slots.SHIELD).name());
+		assertEquals("fire", r.loadout.spell.element);
+
+		// Tome of Water: +20% accuracy and +10% damage on water spells
+		Loadout l = new Loadout();
+		Gear kodai = gear("Kodai wand");
+		l.set(Slots.WEAPON, kodai);
+		l.style = style(kodai, "Spell");
+		l.spell = Spell.WATER_SURGE;
+		Target t = new Target(monster("Araxxor", null), null);
+		DpsCalc.Eval without = DpsCalc.evaluate(l, maxed(true), t, false, true);
+		l.set(Slots.SHIELD, gear("Tome of Water", "Charged"));
+		DpsCalc.Eval with = DpsCalc.evaluate(l, maxed(true), t, false, true);
+		assertTrue(with.notes.toString(), with.notes.stream().anyMatch(n -> n.startsWith("Tome of Water: +20% accuracy")));
+		assertTrue(with.accuracy > without.accuracy && with.maxHit > without.maxHit);
+	}
+
+	@Test
+	public void yamaMagicMatchesWikiCalculator()
+	{
+		// Purging staff + Dark Demonbane + Mark of Darkness, no prayer or potion, as the wiki calculator (Tank using magic)
+		Loadout l = new Loadout();
+		Gear staff = gear("Purging staff");
+		l.set(Slots.WEAPON, staff);
+		l.style = style(staff, "Spell");
+		l.spell = Spell.DARK_DEMONBANE;
+		PlayerSetup p = maxed(false);
+		p.markOfDarkness = true;
+		Target t = new Target(monster("Yama", "Normal"), null);
+		assertEquals(60, t.defBonus[3]);
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, true);
+
+		long atk = (long) (99 + 9) * (staff.stats.magic() + 64);
+		atk += atk * (80 * 120 / 100) / 100; // demonbane 40% x2 (Purging staff), Yama 120% vulnerable
+		long def = (long) (250 + 9) * (60 + 64);
+		double acc = atk > def ? 1 - (def + 2.0) / (2.0 * (atk + 1)) : atk / (2.0 * (def + 1));
+		int base = 30 + 30 * staff.stats.magicDmg() / 1000;
+		int max = base + (base * 50 / 100) * 120 / 100;
+		System.out.printf("Yama purging: acc %.4f (hand %.4f), max %d (hand %d), dps %.3f%n", e.accuracy, acc, e.maxHit, max, e.dps);
+		assertEquals(acc, e.accuracy, 1e-9);
+		assertEquals(max, e.maxHit);
+
+		// Auto prayer assumes switching against Yama's ranged and magic attacks
+		DefenceCalc.Incoming in = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, true);
+		assertEquals(DefenceCalc.Protect.SWITCH, in.prayer);
+		assertEquals(0, in.dps, 1e-9);
+	}
+
+	private static DpsCalc.Eval cast(String staff, Spell spell, PlayerSetup p, String monster, String version)
+	{
+		Loadout l = new Loadout();
+		Gear w = gear(staff);
+		l.set(Slots.WEAPON, w);
+		l.style = style(w, "Spell");
+		l.spell = spell;
+		return DpsCalc.evaluate(l, p, new Target(monster(monster, version), null), false, true);
+	}
+
+	@Test
+	public void fragmentsAddTwoToTheirElement()
+	{
+		PlayerSetup p = maxed(false);
+		int fire = cast("Kodai wand", Spell.FIRE_SURGE, p, "Abyssal demon", "Standard").maxHit;
+		int water = cast("Kodai wand", Spell.WATER_SURGE, p, "Abyssal demon", "Standard").maxHit;
+		p.fragmentFire = true;
+		int fireFrag = cast("Kodai wand", Spell.FIRE_SURGE, p, "Abyssal demon", "Standard").maxHit;
+		int waterNoFrag = cast("Kodai wand", Spell.WATER_SURGE, p, "Abyssal demon", "Standard").maxHit;
+		Gear kodai = gear("Kodai wand");
+		// base 24 -> 26 before the magic damage bonus (Kodai)
+		assertEquals(26 + 26 * kodai.stats.magicDmg() / 1000, fireFrag);
+		assertEquals(24 + 24 * kodai.stats.magicDmg() / 1000, fire);
+		assertEquals(water, waterNoFrag);
+	}
+
+	@Test
+	public void tumekensShadowIsStrongerInsideToa()
+	{
+		PlayerSetup p = maxed(false);
+		Loadout l = new Loadout();
+		Gear shadow = gear("Tumeken's shadow", "Charged");
+		l.set(Slots.WEAPON, shadow);
+		l.style = CombatStyle.forCategory(shadow.stats.category()).get(0);
+		DpsCalc.Eval out = DpsCalc.evaluate(l, p, new Target(monster("Abyssal demon", "Standard"), null), false, true);
+		DpsCalc.Eval in = DpsCalc.evaluate(l, p, new Target(monster("Akkha", null), null), false, true);
+		int base = 99 / 3 + 1;
+		int dmg = shadow.stats.magicDmg();
+		assertEquals(base + base * Math.min(1000, dmg * 3) / 1000, out.maxHit);
+		assertEquals(base + base * Math.min(1000, dmg * 4) / 1000, in.maxHit);
+	}
+
+	@Test
+	public void avariceBoostsAgainstRevenants()
+	{
+		Loadout l = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		l.set(Slots.WEAPON, whip);
+		l.style = style(whip, "Lash");
+		PlayerSetup p = maxed(false);
+		Target rev = new Target(monster("Revenant knight", null), null);
+		int plain = DpsCalc.evaluate(l, p, rev, false, true).maxHit;
+		l.set(Slots.NECK, gear("Amulet of avarice"));
+		int avarice = DpsCalc.evaluate(l, p, rev, false, true).maxHit;
+		p.forinthrySurge = true;
+		int surge = DpsCalc.evaluate(l, p, rev, false, true).maxHit;
+		System.out.printf("Revenant knight whip max: %d, avarice %d, surge %d%n", plain, avarice, surge);
+		assertTrue(avarice > plain && surge > avarice);
+	}
+
+	@Test
+	public void vardorvisKillTimeAccountsForFallingDefence()
+	{
+		Loadout l = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		l.set(Slots.WEAPON, whip);
+		l.style = style(whip, "Lash");
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("Vardorvis", "Post-quest"), null);
+		assertEquals(215, t.defence);
+		assertEquals(145, t.atHp(0).defence);
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, true);
+		double flat = DpsCalc.timeToKill(e, t.hp);
+		double scaled = DpsCalc.timeToKill(l, p, t, e);
+		System.out.printf("Vardorvis whip TTK: %.1fs at full-HP defence, %.1fs with falling defence%n", flat, scaled);
+		assertTrue(scaled < flat);
+	}
+
+	@Test
+	public void bossDamageRules()
+	{
+		PlayerSetup p = maxed(false);
+		// Tekton takes a fifth of magic damage
+		DpsCalc.Eval tekton = cast("Kodai wand", Spell.FIRE_SURGE, p, "Tekton", "Normal");
+		assertTrue(tekton.notes.toString(), tekton.notes.stream().anyMatch(n -> n.startsWith("Tekton")));
+		// Fire Warrior of Lesarkus only takes damage from ice arrows
+		assertEquals(0, cast("Kodai wand", Spell.FIRE_SURGE, p, "Fire Warrior of Lesarkus", null).dps, 1e-9);
+		// Scurrius's giant rats die in one hit
+		Loadout l = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		l.set(Slots.WEAPON, whip);
+		l.style = style(whip, "Lash");
+		DpsCalc.Eval rat = DpsCalc.evaluate(l, p, new Target(monster("Giant rat (Scurrius)", null), null), false, true);
+		assertEquals(1.0, rat.accuracy, 1e-9);
+	}
+
+	@Test
+	public void sanguinestiAndTwinflameExtras()
+	{
+		PlayerSetup p = maxed(false);
+		Loadout l = new Loadout();
+		Gear sang = gear("Sanguinesti staff", "Charged");
+		l.set(Slots.WEAPON, sang);
+		l.style = CombatStyle.forCategory(sang.stats.category()).get(0);
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, new Target(monster("Abyssal demon", "Standard"), null), false, true);
+		int base = 99 / 3;
+		int max = base + base * sang.stats.magicDmg() / 1000;
+		assertEquals(max + 8, e.maxHit); // 20% chance of +8
+
+		DpsCalc.Eval twin = cast("Twinflame staff", Spell.FIRE_BOLT, p, "Abyssal demon", "Standard");
+		assertTrue(twin.notes.toString(), twin.notes.stream().anyMatch(n -> n.startsWith("Twinflame")));
+	}
+
+	@Test
+	public void phasesChangeTheFight()
+	{
+		PlayerSetup p = maxed(true);
+		Monster td = monster("Tormented Demon", "1");
+		assertEquals("Shielded", new Target(td, null).phase);
+
+		// Tormented Demon: unshielded removes the 20% reduction, always hits, and slow crush gets bonus damage
+		Loadout maul = new Loadout();
+		Gear em = gear("Elder maul");
+		maul.set(Slots.WEAPON, em);
+		maul.style = style(em, "Pound");
+		DpsCalc.Eval shielded = DpsCalc.evaluate(maul, p, new Target(td, null, null, "Shielded"), false, true);
+		DpsCalc.Eval open = DpsCalc.evaluate(maul, p, new Target(td, null, null, "Unshielded"), false, true);
+		System.out.printf("TD elder maul: shielded %.3f dps, unshielded %.3f dps (max %d -> %d)%n", shielded.dps, open.dps, shielded.maxHit, open.maxHit);
+		assertEquals(1.0, open.accuracy, 1e-9);
+		assertTrue(open.dps > shielded.dps * 1.5);
+
+		// Araxxor enraged: +35 defence
+		Monster arax = monster("Araxxor", null);
+		assertEquals(new Target(arax, null).defence + 35, new Target(arax, null, null, "Enraged").defence);
+
+		// Yama: -30 magic defence when the tank isn't using magic
+		assertEquals(-30, new Target(monster("Yama", "Normal"), null, null, "Tank not using magic").defBonus[3]);
+
+		// Royal Titans: 6x ranged accuracy from outside melee range
+		Loadout bow = new Loadout();
+		Gear bowfa = gear("Bow of Faerdhinen", "Inactive");
+		bow.set(Slots.WEAPON, bowfa);
+		bow.style = CombatStyle.forCategory(bowfa.stats.category()).get(0);
+		Monster branda = monster("Branda the Fire Queen", null);
+		double near = DpsCalc.evaluate(bow, p, new Target(branda, null), false, true).accuracy;
+		double far = DpsCalc.evaluate(bow, p, new Target(branda, null, null, "Out of Melee Range"), false, true).accuracy;
+		System.out.printf("Branda bowfa accuracy: %.4f in melee range, %.4f out of it%n", near, far);
+		assertTrue(far > near);
+
+		// the phase survives the HP-by-HP time to kill
+		assertEquals("Unshielded", new Target(td, null, null, "Unshielded").atHp(10).phase);
+	}
+
+	@Test
+	public void meleeSpecsOnlyWhereMeleeReaches()
+	{
+		assertTrue(!DpsCalc.meleeSpecsCanHit(monster("Zulrah", "Serpentine")));
+		assertTrue(!DpsCalc.meleeSpecsCanHit(monster("Kree'arra", null)));
+		assertTrue(!DpsCalc.meleeSpecsCanHit(monster("Kraken", "Kraken")));
+		assertTrue(DpsCalc.meleeSpecsCanHit(monster("Araxxor", null)));
+		assertTrue(DpsCalc.meleeSpecsCanHit(monster("General Graardor", null)));
+	}
+}

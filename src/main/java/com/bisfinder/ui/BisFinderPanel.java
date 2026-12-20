@@ -1,0 +1,1210 @@
+package com.bisfinder.ui;
+
+import com.bisfinder.BisFinderConfig;
+import com.bisfinder.calc.DefenceCalc;
+import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Optimizer;
+import com.bisfinder.calc.Target;
+import com.bisfinder.data.Monster;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.GridLayout;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSpinner;
+import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.SpinnerNumberModel;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.SpriteManager;
+import net.runelite.client.ui.ColorScheme;
+import net.runelite.client.ui.FontManager;
+import net.runelite.client.ui.PluginPanel;
+
+public class BisFinderPanel extends PluginPanel
+{
+	/** What the user asked to calculate. */
+	public static final class Request
+	{
+		public Monster monster;
+		public boolean onTask;
+		public boolean inWilderness;
+		public boolean usePotions = true;
+		public Optimizer.Goal goal = Optimizer.Goal.MAX_DPS;
+		public DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
+		/** Max defence keeps at least this % of the best DPS. */
+		public int minDpsPct = 75;
+		public boolean superCombat = true;
+		public boolean overload;
+		public boolean smellingSalts;
+		public BisFinderConfig.AttackPotion attackPotion;
+		public BisFinderConfig.StrengthPotion strengthPotion;
+		public BisFinderConfig.RangedPotion rangedPotion;
+		public BisFinderConfig.MagicPotion magicPotion;
+		public boolean usePrayers = true;
+		public BisFinderConfig.MeleePrayer meleePrayer;
+		public BisFinderConfig.RangedPrayer rangedPrayer;
+		public BisFinderConfig.MagicPrayer magicPrayer;
+		/** Set by the plugin when a prayer was "Auto" (the fields above then hold the prayer it picked). */
+		public boolean meleeAuto;
+		public boolean rangedAuto;
+		public boolean magicAuto;
+		/** Spell for autocast weapons, or null for the best one. */
+		public com.bisfinder.calc.Spell spell;
+		public boolean markOfDarkness;
+		public boolean charge;
+		public boolean sunfireRunes;
+		public boolean fragmentWind;
+		public boolean fragmentWater;
+		public boolean fragmentEarth;
+		public boolean fragmentFire;
+		public boolean forinthrySurge;
+		/** Fight phase for bosses that have them (null = the boss's default). */
+		public String phase;
+		public final Target.Reductions reductions = new Target.Reductions();
+		public final Target.Raid raid = new Target.Raid();
+		/** Slots fixed by the player (slot index -> item). */
+		public final Map<Integer, Gear> locks = new java.util.HashMap<>();
+	}
+
+	/**
+	 * Width for HTML labels that need to wrap inside the side panel. Swing's HTML renderer counts a CSS "px"
+	 * as about 1.3 screen pixels, so 145 here is roughly 190 real pixels.
+	 */
+	private static final int WRAP_WIDTH = 145;
+
+	private final List<Monster> allMonsters;
+	private final ItemManager itemManager;
+	private final SpriteManager spriteManager;
+	private final Predicate<Monster> taskCheck;
+	private final Predicate<Monster> wildernessCheck;
+
+	private final net.runelite.client.ui.components.IconTextField search = new net.runelite.client.ui.components.IconTextField();
+	private final JCheckBox bossesOnly = new JCheckBox("Bosses only", true);
+	private final JComboBox<Monster> monsterBox = new JComboBox<>();
+	private final JCheckBox onTask = new JCheckBox("Slayer task");
+	private final JCheckBox wilderness = new JCheckBox("Wilderness");
+	private final JComboBox<String> phase = new JComboBox<>();
+	private Collapsible reduceSection;
+	private Collapsible monsterSection;
+	private Collapsible goalSection;
+	private Runnable reduceNote = () -> { };
+	/** False for monsters melee specs can't hit (Zulrah, Kraken, flying monsters, ...): reductions are ignored. */
+	private boolean meleeSpecsCanHit = true;
+	private JPanel phaseRow;
+	/** Saved phase waiting to be applied once its monster is selected. */
+	private String pendingPhase;
+	private final JComboBox<Optimizer.Goal> goal = new JComboBox<>(Optimizer.Goal.values());
+	private final JComboBox<DefenceCalc.Protect> protect = new JComboBox<>(DefenceCalc.Protect.values());
+	private final JSpinner minDps = new JSpinner(new SpinnerNumberModel(75, 0, 100, 5));
+	private JPanel minDpsRow;
+	private final JCheckBox superCombat = new JCheckBox("Super combat", true);
+	private final JCheckBox smellingSalts = new JCheckBox("Smelling salts");
+	private final JCheckBox overload = new JCheckBox("Overload (+)");
+	private JPanel rangedPotionRow;
+	private JPanel magicPotionRow;
+	private final JComboBox<BisFinderConfig.AttackPotion> attackPotion = new JComboBox<>(BisFinderConfig.AttackPotion.values());
+	private final JComboBox<BisFinderConfig.StrengthPotion> strengthPotion = new JComboBox<>(BisFinderConfig.StrengthPotion.values());
+	private final JPanel attackRow = row("Attack potion", attackPotion);
+	private final JPanel strengthRow = row("Strength potion", strengthPotion);
+	private final JComboBox<BisFinderConfig.RangedPotion> rangedPotion = new JComboBox<>(BisFinderConfig.RangedPotion.values());
+	private final JComboBox<BisFinderConfig.MagicPotion> magicPotion = new JComboBox<>(BisFinderConfig.MagicPotion.values());
+	private final JComboBox<BisFinderConfig.MeleePrayer> meleePrayer = new JComboBox<>(BisFinderConfig.MeleePrayer.values());
+	private final JComboBox<BisFinderConfig.RangedPrayer> rangedPrayer = new JComboBox<>(BisFinderConfig.RangedPrayer.values());
+	private final JComboBox<BisFinderConfig.MagicPrayer> magicPrayer = new JComboBox<>(BisFinderConfig.MagicPrayer.values());
+	private final JComboBox<String> spell = new JComboBox<>(spellNames());
+	private final JCheckBox markOfDarkness = new JCheckBox("Mark of Darkness");
+	private final JCheckBox charge = new JCheckBox("Charge");
+	private final JCheckBox sunfireRunes = new JCheckBox("Sunfire runes");
+	private final JCheckBox fragmentWind = new JCheckBox("Wind");
+	private final JCheckBox fragmentWater = new JCheckBox("Water");
+	private final JCheckBox fragmentEarth = new JCheckBox("Earth");
+	private final JCheckBox fragmentFire = new JCheckBox("Fire");
+	private final JCheckBox forinthrySurge = new JCheckBox("Forinthry surge");
+	private JPanel forinthryRow;
+	private final JSpinner partySize = new JSpinner(new SpinnerNumberModel(1, 1, 100, 1));
+	private final JSpinner invocation = new JSpinner(new SpinnerNumberModel(300, 0, 600, 5));
+	private final JSpinner pathLevel = new JSpinner(new SpinnerNumberModel(0, 0, 6, 1));
+	private final JCheckBox challengeMode = new JCheckBox("CM");
+	private final JPanel raidPanel = new JPanel(new GridLayout(0, 4, 4, 2));
+	private final SlotOverridePanel overrides = new SlotOverridePanel();
+	private final JSpinner dwh = spinner(0, 10);
+	private final JSpinner elderMaul = spinner(0, 10);
+	private final JSpinner bgs = spinner(0, 500);
+	private final JSpinner arclight = spinner(0, 20);
+	private final JLabel status = new JLabel("<html><div style='width:" + WRAP_WIDTH + "px'>Bank not loaded yet. Open your bank to include it.</div></html>");
+	private final JLabel summary = new JLabel(" ");
+	private final JPanel tabs = new JPanel(new GridLayout(1, 3, 4, 0));
+	private final CardLayout cards = new CardLayout();
+	private final JPanel results = new JPanel(cards);
+	/** The result tab the player last picked; kept across recalculations. */
+	private Optimizer.Group shownGroup;
+
+	public BisFinderPanel(List<Monster> monsters, ItemManager itemManager, SpriteManager spriteManager,
+		Predicate<Monster> taskCheck, Predicate<Monster> wildernessCheck, Consumer<Request> onCalculate)
+	{
+		this.allMonsters = monsters;
+		this.itemManager = itemManager;
+		this.spriteManager = spriteManager;
+		this.taskCheck = taskCheck;
+		this.wildernessCheck = wildernessCheck;
+
+		setLayout(new BorderLayout(0, 8));
+		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+		JPanel top = new JPanel();
+		top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+
+		JPanel searchRow = new JPanel(new BorderLayout(4, 0));
+		searchRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+		searchRow.add(search, BorderLayout.CENTER);
+		searchRow.add(bossesOnly, BorderLayout.EAST);
+		search.setToolTipText("Type part of a monster's name to filter the list below");
+		search.setIcon(net.runelite.client.ui.components.IconTextField.Icon.SEARCH);
+		search.setPreferredSize(new java.awt.Dimension(0, 28));
+		// set the colours up front (as RuneLite's own search boxes do), otherwise the dark box only appears after a click
+		search.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		search.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
+		// grey hint text inside the empty box (supported by RuneLite's look and feel)
+		for (java.awt.Component c : search.getComponents())
+		{
+			if (c instanceof JTextField)
+			{
+				((JTextField) c).putClientProperty("JTextField.placeholderText", "Search monsters...");
+			}
+		}
+		search.getDocument().addDocumentListener(new DocumentListener()
+		{
+			@Override
+			public void insertUpdate(DocumentEvent e)
+			{
+				filter();
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e)
+			{
+				filter();
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e)
+			{
+				filter();
+			}
+		});
+		bossesOnly.addActionListener(e -> filter());
+		monsterBox.addActionListener(e -> monsterChanged());
+		// show a prompt instead of a blank box when nothing is picked
+		javax.swing.ListCellRenderer<? super Monster> base = monsterBox.getRenderer();
+		monsterBox.setRenderer((list, value, index, selected, focus) ->
+		{
+			java.awt.Component c = base.getListCellRendererComponent(list, value, index, selected, focus);
+			if (value == null && index == -1 && c instanceof JLabel)
+			{
+				((JLabel) c).setText("Select a monster...");
+				c.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
+			}
+			return c;
+		});
+
+		// each tick takes only the width it needs, so the labels aren't cut off
+		JPanel toggles = new JPanel(new BorderLayout(4, 0));
+		toggles.add(onTask, BorderLayout.WEST);
+		toggles.add(wilderness, BorderLayout.EAST);
+		onTask.setToolTipText("Slayer helm / black mask bonus. Set automatically from the Slayer plugin's current task.");
+		wilderness.setToolTipText("Wilderness weapon bonuses (Craw's bow, Viggora's chainmace, ...). Only for monsters found in the Wilderness.");
+
+		JPanel boosts = new JPanel();
+		boosts.setLayout(new BoxLayout(boosts, BoxLayout.Y_AXIS));
+		superCombat.setToolTipText("Untick to pick separate attack and strength potions (or none)");
+		smellingSalts.setToolTipText("+11 +16% to Attack, Strength, Ranged and Magic (overrides other potions)");
+		overload.setToolTipText("+6 +16% to Attack, Strength, Ranged and Magic (overrides other potions)");
+		// at most one of these three can be ticked
+		JCheckBox[] exclusive = {superCombat, smellingSalts, overload};
+		for (JCheckBox box : exclusive)
+		{
+			box.addActionListener(e ->
+			{
+				if (box.isSelected())
+				{
+					for (JCheckBox other : exclusive)
+					{
+						if (other != box)
+						{
+							other.setSelected(false);
+						}
+					}
+				}
+				updatePotionRows();
+			});
+		}
+		rangedPotionRow = row("Ranged potion", rangedPotion);
+		magicPotionRow = row("Magic boost", magicPotion);
+		boosts.add(left(superCombat));
+		boosts.add(left(smellingSalts));
+		boosts.add(left(overload));
+		boosts.add(attackRow);
+		boosts.add(strengthRow);
+		boosts.add(rangedPotionRow);
+		boosts.add(magicPotionRow);
+		// thin line between the potions and the prayers
+		javax.swing.JSeparator split = new javax.swing.JSeparator();
+		split.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
+		JPanel splitRow = new JPanel(new BorderLayout());
+		splitRow.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
+		splitRow.add(split, BorderLayout.CENTER);
+		boosts.add(splitRow);
+		boosts.add(row("Melee prayer", meleePrayer));
+		boosts.add(row("Ranged prayer", rangedPrayer));
+		boosts.add(row("Magic prayer", magicPrayer));
+		updatePotionRows();
+
+		JPanel magic = new JPanel();
+		magic.setLayout(new BoxLayout(magic, BoxLayout.Y_AXIS));
+		spell.setToolTipText("<html>Spell for staves that autocast (Kodai, Harmonised staff, ...).<br>"
+			+ "Auto picks the highest-DPS spell; pick one to use a cheaper spell like Fire Wave.<br>"
+			+ "Powered staves (Shadow, Sanguinesti, trident) ignore this.</html>");
+		spell.setMaximumRowCount(20);
+		markOfDarkness.setToolTipText("<html>Arceuus Mark of Darkness: Demonbane spells get +40% accuracy instead of 20%<br>"
+			+ "and +25% damage against demons (doubled with a Purging staff)</html>");
+		magic.add(row("Spell", spell));
+		charge.setToolTipText("<html>Charge spell: god spells (Saradomin Strike, Claws of Guthix, Flames of Zamorak)<br>"
+			+ "hit 10 higher while wearing the matching god cape</html>");
+		sunfireRunes.setToolTipText("Fire spells always hit at least 10% of their max hit");
+		magic.add(left(markOfDarkness));
+		magic.add(left(charge));
+		magic.add(left(sunfireRunes));
+		JLabel fragLabel = small("Elemental fragments (+2 max hit):");
+		fragLabel.setToolTipText("<html>Spell upgrades from the raid: Fragment of whispering wind, deep water,<br>"
+			+ "living earth and burning fire. Tick the ones you've unlocked.</html>");
+		magic.add(left(fragLabel));
+		JPanel frags = new JPanel(new GridLayout(2, 2));
+		for (JCheckBox box : new JCheckBox[]{fragmentWind, fragmentWater, fragmentEarth, fragmentFire})
+		{
+			box.setToolTipText("+2 max hit to " + box.getText().toLowerCase() + " spells (strike, bolt, blast, wave, surge)");
+			frags.add(box);
+		}
+		magic.add(left(frags));
+		Collapsible magicSection = new Collapsible("Magic (Spell, Buffs)", magic, false);
+		Runnable magicNote = () -> magicSection.setNote(spell.getSelectedIndex() > 0 || markOfDarkness.isSelected()
+			|| charge.isSelected() || sunfireRunes.isSelected() ? "(active)" : "");
+		spell.addActionListener(e -> magicNote.run());
+		for (JCheckBox box : new JCheckBox[]{markOfDarkness, charge, sunfireRunes})
+		{
+			box.addActionListener(e -> magicNote.run());
+		}
+
+		raidPanel.setBorder(BorderFactory.createTitledBorder("Raid"));
+		raidPanel.add(small("Party size"));
+		raidPanel.add(partySize);
+		raidPanel.add(small("ToA invo"));
+		raidPanel.add(invocation);
+		raidPanel.add(small("ToA path"));
+		raidPanel.add(pathLevel);
+		raidPanel.add(challengeMode);
+		challengeMode.setToolTipText("Chambers of Xeric challenge mode");
+
+		JPanel reduce = new JPanel(new GridLayout(0, 4, 4, 2));
+		reduce.add(small("DWH hits"));
+		reduce.add(dwh);
+		reduce.add(small("Elder maul"));
+		reduce.add(elderMaul);
+		reduce.add(small("BGS dmg"));
+		reduce.add(bgs);
+		reduce.add(small("Arclight"));
+		reduce.add(arclight);
+
+		JButton go = new JButton("Find BIS Setup");
+		go.setFont(FontManager.getRunescapeBoldFont());
+		go.setBackground(ColorScheme.BRAND_ORANGE);
+		go.setForeground(java.awt.Color.WHITE);
+		go.setFocusPainted(false);
+		go.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		go.addMouseListener(new java.awt.event.MouseAdapter()
+		{
+			@Override
+			public void mouseEntered(java.awt.event.MouseEvent e)
+			{
+				go.setBackground(ColorScheme.BRAND_ORANGE.brighter());
+			}
+
+			@Override
+			public void mouseExited(java.awt.event.MouseEvent e)
+			{
+				go.setBackground(ColorScheme.BRAND_ORANGE);
+			}
+		});
+		go.addActionListener(e ->
+		{
+			Monster m = (Monster) monsterBox.getSelectedItem();
+			if (m == null)
+			{
+				setStatus("Pick a monster first.");
+				return;
+			}
+			Request r = new Request();
+			r.monster = m;
+			r.onTask = onTask.isSelected();
+			r.inWilderness = wilderness.isSelected();
+			r.phase = phaseRow.isVisible() ? (String) phase.getSelectedItem() : null;
+			r.goal = (Optimizer.Goal) goal.getSelectedItem();
+			r.protect = (DefenceCalc.Protect) protect.getSelectedItem();
+			r.minDpsPct = (int) minDps.getValue();
+			r.superCombat = superCombat.isSelected();
+			r.overload = overload.isSelected();
+			r.smellingSalts = smellingSalts.isSelected();
+			r.attackPotion = (BisFinderConfig.AttackPotion) attackPotion.getSelectedItem();
+			r.strengthPotion = (BisFinderConfig.StrengthPotion) strengthPotion.getSelectedItem();
+			r.rangedPotion = (BisFinderConfig.RangedPotion) rangedPotion.getSelectedItem();
+			r.magicPotion = (BisFinderConfig.MagicPotion) magicPotion.getSelectedItem();
+			r.meleePrayer = (BisFinderConfig.MeleePrayer) meleePrayer.getSelectedItem();
+			r.rangedPrayer = (BisFinderConfig.RangedPrayer) rangedPrayer.getSelectedItem();
+			r.magicPrayer = (BisFinderConfig.MagicPrayer) magicPrayer.getSelectedItem();
+			r.spell = selectedSpell();
+			r.markOfDarkness = markOfDarkness.isSelected();
+			r.charge = charge.isSelected();
+			r.sunfireRunes = sunfireRunes.isSelected();
+			r.fragmentWind = fragmentWind.isSelected();
+			r.fragmentWater = fragmentWater.isSelected();
+			r.fragmentEarth = fragmentEarth.isSelected();
+			r.fragmentFire = fragmentFire.isSelected();
+			r.forinthrySurge = forinthryRow.isVisible() && forinthrySurge.isSelected();
+			r.raid.partySize = (int) partySize.getValue();
+			r.raid.toaInvocation = (int) invocation.getValue();
+			r.raid.toaPathLevel = (int) pathLevel.getValue();
+			r.raid.coxChallengeMode = challengeMode.isSelected();
+			r.locks.putAll(overrides.locks());
+			if (meleeSpecsCanHit)
+			{
+				r.reductions.dwh = (int) dwh.getValue();
+				r.reductions.elderMaul = (int) elderMaul.getValue();
+				r.reductions.bgsDamage = (int) bgs.getValue();
+				r.reductions.arclight = (int) arclight.getValue();
+			}
+			specPlan = specPlan(r.reductions);
+			summary.setText("Calculating...");
+			onCalculate.accept(r);
+		});
+
+		JPanel monsterPanel = new JPanel();
+		monsterPanel.setLayout(new BoxLayout(monsterPanel, BoxLayout.Y_AXIS));
+		monsterPanel.add(searchRow);
+		monsterPanel.add(monsterBox);
+		monsterPanel.add(toggles);
+		forinthrySurge.setToolTipText("Amulet of avarice gives +35% instead of +20% against revenants while Forinthry surge is active");
+		forinthryRow = left(forinthrySurge);
+		forinthryRow.setVisible(false);
+		monsterPanel.add(forinthryRow);
+		phaseRow = row("Phase", phase);
+		phase.setToolTipText("<html>The part of the fight to calculate for, as in the wiki DPS calculator<br>"
+			+ "(e.g. Tormented Demon unshielded, Araxxor enraged, Royal Titans out of melee range)</html>");
+		phaseRow.setVisible(false);
+		monsterPanel.add(phaseRow);
+		monsterSection = new Collapsible("Monster", monsterPanel, true);
+		monsterSection.setToolTipText("Pick the monster to fight and where you're fighting it");
+		top.add(monsterSection);
+		goal.setToolTipText("<html>Max DPS: kill fastest.<br>Balanced: least damage taken per kill (tanky gear that still kills fast).<br>"
+			+ "Max defence: least damage taken per second.<br>Only the monster's regular attacks are modelled.</html>");
+		protect.setToolTipText("<html>Your overhead prayer. Auto picks the one that blocks the most damage, and assumes you switch prayers<br>"
+			+ "on bosses where players block every attack (Yama, Zulrah, Jad, Hunllef, Leviathan, Muspah). None for no-prayer tasks.</html>");
+		JPanel goalPanel = new JPanel();
+		goalPanel.setLayout(new BoxLayout(goalPanel, BoxLayout.Y_AXIS));
+		goalPanel.add(row("Goal", goal));
+		minDpsRow = new JPanel(new BorderLayout(4, 0));
+		JLabel minLabel = small("Keep DPS at least (% of max)");
+		minDpsRow.add(minLabel, BorderLayout.CENTER);
+		minDpsRow.add(minDps, BorderLayout.EAST);
+		minDps.setToolTipText("Max defence picks the tankiest gear that still deals this share of your best DPS");
+		goalPanel.add(minDpsRow);
+		goal.addActionListener(e ->
+		{
+			minDpsRow.setVisible(goal.getSelectedItem() == Optimizer.Goal.MAX_DEFENCE);
+			revalidate();
+		});
+		minDpsRow.setVisible(false);
+		goalPanel.add(row("Protecting", protect));
+		goalSection = new Collapsible("Goal", goalPanel, true);
+		goalSection.setToolTipText("What \"best\" means, and which protection prayer you'll use");
+		Runnable goalNote = () -> goalSection.setClosedNote(goalSummary());
+		goal.addActionListener(e -> goalNote.run());
+		protect.addActionListener(e -> goalNote.run());
+		goalNote.run();
+		top.add(goalSection);
+		Collapsible boostSection = new Collapsible("Boosts (Potions, Prayers)", boosts, false);
+		reduceSection = new Collapsible("Defence reduction", reduce, false);
+		reduceSection.setToolTipText("Special attacks that land before the fight (DWH, Elder maul, BGS, Arclight)");
+		reduceNote = () -> reduceSection.setNote(!meleeSpecsCanHit ? "(no melee)"
+			: (int) dwh.getValue() + (int) elderMaul.getValue() + (int) bgs.getValue() + (int) arclight.getValue() > 0 ? "(active)" : "");
+		for (JSpinner sp : new JSpinner[]{dwh, elderMaul, bgs, arclight})
+		{
+			sp.addChangeListener(e -> reduceNote.run());
+		}
+		top.add(boostSection);
+		top.add(magicSection);
+		top.add(raidPanel);
+		top.add(reduceSection);
+		top.add(overrides);
+		JButton reset = new JButton("Reset All");
+		reset.setFont(FontManager.getRunescapeSmallFont());
+		reset.setToolTipText("Clear the monster, boosts, reductions and slot overrides to start a fresh setup");
+		reset.addActionListener(e -> resetAll());
+		JPanel resetRow = new JPanel(new BorderLayout());
+		resetRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+		resetRow.add(reset, BorderLayout.CENTER);
+		resetRow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 32));
+		top.add(resetRow);
+		// full-width, taller button with a little space around it
+		JPanel goRow = new JPanel(new BorderLayout());
+		goRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 4, 0));
+		go.setPreferredSize(new java.awt.Dimension(0, 34));
+		goRow.add(go, BorderLayout.CENTER);
+		goRow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 44));
+		top.add(goRow);
+		top.add(left(status));
+		top.add(left(summary));
+		status.setFont(FontManager.getRunescapeSmallFont());
+		summary.setFont(FontManager.getRunescapeSmallFont());
+
+		JPanel bottom = new JPanel(new BorderLayout(0, 4));
+		bottom.add(tabs, BorderLayout.NORTH);
+		bottom.add(results, BorderLayout.CENTER);
+
+		add(top, BorderLayout.NORTH);
+		add(bottom, BorderLayout.CENTER);
+		add(footer(), BorderLayout.SOUTH);
+		filter();
+	}
+
+	/** Special energy (%) already spent on defence-lowering specs, and a label for them. */
+	static final class SpecPlan
+	{
+		final int used;
+		final String label;
+
+		SpecPlan(int used, String label)
+		{
+			this.used = used;
+			this.label = label;
+		}
+	}
+
+	private SpecPlan specPlan = new SpecPlan(0, "");
+
+	private static SpecPlan specPlan(Target.Reductions r)
+	{
+		java.util.List<String> parts = new java.util.ArrayList<>();
+		int used = 0;
+		if (r.dwh > 0)
+		{
+			used += 50 * r.dwh;
+			parts.add("DWH \u00d7" + r.dwh);
+		}
+		if (r.elderMaul > 0)
+		{
+			used += 50 * r.elderMaul;
+			parts.add("Elder maul \u00d7" + r.elderMaul);
+		}
+		if (r.bgsDamage > 0)
+		{
+			used += 50;
+			parts.add("BGS");
+		}
+		if (r.arclight > 0)
+		{
+			used += 50 * r.arclight;
+			parts.add("Arclight \u00d7" + r.arclight);
+		}
+		return new SpecPlan(used, String.join(", ", parts));
+	}
+
+	private static final String AUTO_SPELL = "Auto (best DPS)";
+
+	private static String[] spellNames()
+	{
+		com.bisfinder.calc.Spell[] all = com.bisfinder.calc.Spell.values();
+		String[] out = new String[all.length + 1];
+		out[0] = AUTO_SPELL;
+		for (int i = 0; i < all.length; i++)
+		{
+			out[i + 1] = all[i].displayName;
+		}
+		return out;
+	}
+
+	private com.bisfinder.calc.Spell selectedSpell()
+	{
+		int i = spell.getSelectedIndex();
+		return i <= 0 ? null : com.bisfinder.calc.Spell.values()[i - 1];
+	}
+
+	/** Attack / strength potion choices only matter when Super combat is unticked. */
+	private void updatePotionRows()
+	{
+		boolean allStats = overload.isSelected() || smellingSalts.isSelected();
+		boolean separate = !superCombat.isSelected() && !allStats;
+		attackRow.setVisible(separate);
+		strengthRow.setVisible(separate);
+		if (rangedPotionRow != null)
+		{
+			rangedPotionRow.setVisible(!allStats);
+			magicPotionRow.setVisible(!allStats);
+		}
+		revalidate();
+	}
+
+	private static final String FEEDBACK_URL = "https://forms.gle/gA3vfZt6hBVHGUHG8";
+
+	/** "Version: X" and a Send Feedback button (opens the feedback form in the browser). */
+	/** Text of the About section (HTML, wrapped to the panel width). */
+	private static final String ABOUT_TEXT = "<html><div style='width:" + WRAP_WIDTH + "px'>"
+		+ "<b>What it does</b><br>"
+		+ "BIS Finder looks at your bank, inventory and worn gear and finds the best setup against the monster you pick, "
+		+ "using only items you own. Goals: Max DPS, Balanced (least damage taken per kill) or Max defence. "
+		+ "The maths follows the OSRS Wiki DPS calculator.<br><br>"
+		+ "<b>Careful when picking options</b><br>"
+		+ "&bull; Open your bank once so your items are known (they're remembered after that).<br>"
+		+ "&bull; Results assume the potions and prayers you tick are kept up for the whole fight.<br>"
+		+ "&bull; Tick Slayer task only if you're on task: it decides the slayer helm bonus.<br>"
+		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
+		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
+		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
+		+ "<b>Notes</b><br>"
+		+ "&bull; Only gear you have the levels to wear is used (see the plugin settings).<br>"
+		+ "&bull; Uncharged items are treated as charged unless you turn that off in the settings.<br>"
+		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions aren't included.<br>"
+		+ "&bull; Special attacks shown are optional extras on top of the setup.<br>"
+		+ "&bull; This is a beta: if a number looks off, please use Send Feedback.<br><br>"
+		+ "<b>Thanks</b><br>"
+		+ "A big thank you to the <b>OSRS Wiki</b> and the <b>Wiki DPS calculator</b> team for the item and monster data "
+		+ "and the formulas that make this plugin possible. Visit them:"
+		+ "</div></html>";
+
+	/** A clickable, underlined link that opens in the browser. */
+	private static JPanel link(String text, String url)
+	{
+		JLabel l = small("<html><u>" + text + "</u></html>");
+		l.setForeground(ColorScheme.BRAND_ORANGE);
+		l.setToolTipText(url);
+		l.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		l.addMouseListener(new java.awt.event.MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e)
+			{
+				net.runelite.client.util.LinkBrowser.browse(url);
+			}
+		});
+		JPanel row = left(l);
+		row.setBorder(BorderFactory.createEmptyBorder(3, 6, 0, 0));
+		return row;
+	}
+
+	/** Bottom of the panel: version, an About section, and the Send Feedback button, stacked. */
+	private static JPanel footer()
+	{
+		JPanel footer = new JPanel();
+		footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
+		footer.setBorder(BorderFactory.createCompoundBorder(
+			BorderFactory.createMatteBorder(1, 0, 0, 0, ColorScheme.MEDIUM_GRAY_COLOR),
+			BorderFactory.createEmptyBorder(6, 0, 0, 0)));
+
+		JLabel version = small("Version: " + version() + " (beta)");
+		version.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		JPanel versionRow = left(version);
+		versionRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+
+		JLabel aboutText = small(ABOUT_TEXT);
+		JPanel aboutPanel = new JPanel();
+		aboutPanel.setLayout(new BoxLayout(aboutPanel, BoxLayout.Y_AXIS));
+		aboutPanel.add(left(aboutText));
+		aboutPanel.add(link("OSRS Wiki", "https://oldschool.runescape.wiki"));
+		aboutPanel.add(link("Wiki DPS calculator", "https://tools.runescape.wiki/osrs-dps/"));
+		aboutPanel.add(link("DPS calculator team (Weird Gloop)", "https://github.com/weirdgloop/osrs-dps-calc"));
+		aboutText.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		Collapsible about = new Collapsible("About", aboutPanel, false);
+
+		JButton feedback = new JButton("Send Feedback");
+		feedback.setFont(FontManager.getRunescapeSmallFont());
+		feedback.setToolTipText("Report a bug or suggest an idea (opens a Google Form in your browser)");
+		feedback.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		feedback.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(FEEDBACK_URL));
+		JPanel feedbackRow = new JPanel(new BorderLayout());
+		feedbackRow.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+		feedbackRow.add(feedback, BorderLayout.CENTER);
+
+		for (javax.swing.JComponent c : new javax.swing.JComponent[]{versionRow, about, feedbackRow})
+		{
+			c.setAlignmentX(LEFT_ALIGNMENT);
+			footer.add(c);
+		}
+		return footer;
+	}
+
+	/** The plugin version, filled in from build.gradle when the plugin is built. */
+	private static String version()
+	{
+		try (java.io.InputStream in = BisFinderPanel.class.getResourceAsStream("/com/bisfinder/version.properties"))
+		{
+			if (in != null)
+			{
+				java.util.Properties pr = new java.util.Properties();
+				pr.load(in);
+				String v = pr.getProperty("version", "");
+				if (!v.isEmpty() && !v.contains("$"))
+				{
+					return v;
+				}
+			}
+		}
+		catch (java.io.IOException e)
+		{
+			// fall through
+		}
+		return "dev";
+	}
+
+	/** A label + dropdown row. */
+	private static JPanel row(String label, JComboBox<?> box)
+	{
+		box.setFont(FontManager.getRunescapeSmallFont());
+		JPanel p = new JPanel(new BorderLayout(4, 0));
+		JLabel l = small(label);
+		l.setPreferredSize(new java.awt.Dimension(84, l.getPreferredSize().height));
+		p.add(l, BorderLayout.WEST);
+		p.add(box, BorderLayout.CENTER);
+		p.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
+		return p;
+	}
+
+	private static JSpinner spinner(int min, int max)
+	{
+		return new JSpinner(new SpinnerNumberModel(0, min, max, 1));
+	}
+
+	private static JLabel small(String s)
+	{
+		JLabel l = new JLabel(s);
+		l.setFont(FontManager.getRunescapeSmallFont());
+		return l;
+	}
+
+	private static JPanel left(java.awt.Component c)
+	{
+		JPanel p = new JPanel(new BorderLayout());
+		p.add(c, BorderLayout.WEST);
+		return p;
+	}
+
+	private void filter()
+	{
+		String q = search.getText().trim().toLowerCase();
+		Monster previous = (Monster) monsterBox.getSelectedItem();
+		DefaultComboBoxModel<Monster> model = new DefaultComboBoxModel<>();
+		for (Monster m : allMonsters)
+		{
+			if ((!bossesOnly.isSelected() || m.bo) && (q.isEmpty() || m.displayName().toLowerCase().contains(q)))
+			{
+				model.addElement(m);
+			}
+		}
+		monsterBox.setModel(model);
+		if (previous != null && model.getIndexOf(previous) >= 0)
+		{
+			monsterBox.setSelectedItem(previous);
+		}
+		else if (q.isEmpty() || model.getSize() == 0)
+		{
+			// nothing picked yet: start blank instead of on the first monster in the list
+			monsterBox.setSelectedItem(null);
+		}
+		monsterChanged();
+	}
+
+	private void monsterChanged()
+	{
+		Monster m = (Monster) monsterBox.getSelectedItem();
+		if (monsterSection != null)
+		{
+			String name = m == null ? "" : m.displayName();
+			monsterSection.setClosedNote(name.length() > 22 ? name.substring(0, 21) + "..." : name);
+		}
+		if (m == null)
+		{
+			onTask.setSelected(false);
+			wilderness.setSelected(false);
+			wilderness.setEnabled(false);
+			forinthryRow.setVisible(false);
+			raidPanel.setVisible(false);
+			setPhases(m);
+			setMeleeSpecs(true);
+			saveState();
+			return;
+		}
+		onTask.setSelected(taskCheck.test(m));
+		onTask.setEnabled(m.sl);
+		// only revenants are affected by Forinthry surge
+		forinthryRow.setVisible(m.n.startsWith("Revenant"));
+		wilderness.setSelected(wildernessCheck.test(m));
+		// only monsters that can be fought in the Wilderness
+		wilderness.setEnabled(m.inWilderness());
+		if (!m.inWilderness())
+		{
+			wilderness.setSelected(false);
+		}
+		raidPanel.setVisible(m.isRaid());
+		setPhases(m);
+		setMeleeSpecs(com.bisfinder.calc.DpsCalc.meleeSpecsCanHit(m));
+		boolean toa = m.tagged("toa");
+		invocation.setEnabled(toa);
+		pathLevel.setEnabled(toa && m.tagged("toaPath"));
+		challengeMode.setEnabled(m.has("xerician"));
+		saveState();
+	}
+
+	/** Short "Max DPS, Auto prayer" text for the collapsed Goal header. */
+	private String goalSummary()
+	{
+		Optimizer.Goal g = (Optimizer.Goal) goal.getSelectedItem();
+		String gs = g == Optimizer.Goal.BALANCED ? "Balanced" : g == Optimizer.Goal.MAX_DEFENCE ? "Max defence" : "Max DPS";
+		DefenceCalc.Protect pr = (DefenceCalc.Protect) protect.getSelectedItem();
+		String ps;
+		switch (pr == null ? DefenceCalc.Protect.AUTO : pr)
+		{
+			case NONE:
+				ps = "no prayer";
+				break;
+			case MELEE:
+				ps = "Melee";
+				break;
+			case RANGED:
+				ps = "Missiles";
+				break;
+			case MAGIC:
+				ps = "Magic";
+				break;
+			case SWITCH:
+				ps = "switching";
+				break;
+			default:
+				ps = "Auto prayer";
+				break;
+		}
+		return gs + ", " + ps;
+	}
+
+	/** Greys out the defence reductions (and ignores them) for monsters melee specs can't hit. */
+	private void setMeleeSpecs(boolean canHit)
+	{
+		meleeSpecsCanHit = canHit;
+		for (JSpinner sp : new JSpinner[]{dwh, elderMaul, bgs, arclight})
+		{
+			sp.setEnabled(canHit);
+		}
+		if (reduceSection != null)
+		{
+			reduceSection.setToolTipText(canHit ? "Special attacks that land before the fight (DWH, Elder maul, BGS, Arclight)"
+				: "These melee special attacks can't hit this monster, so they're ignored");
+		}
+		reduceNote.run();
+	}
+
+	/** Fills the Phase dropdown for this monster (hidden when it has no phases). */
+	private void setPhases(Monster m)
+	{
+		if (phaseRow == null)
+		{
+			return;
+		}
+		String keep = pendingPhase != null ? pendingPhase : (String) phase.getSelectedItem();
+		String[] list = m == null ? new String[0] : com.bisfinder.calc.Target.phasesFor(m);
+		boolean was = restoring;
+		restoring = true;
+		phase.setModel(new DefaultComboBoxModel<>(list));
+		if (keep != null && java.util.Arrays.asList(list).contains(keep))
+		{
+			phase.setSelectedItem(keep);
+		}
+		restoring = was;
+		if (m != null)
+		{
+			pendingPhase = null;
+		}
+		phaseRow.setVisible(list.length > 0);
+		revalidate();
+	}
+
+	/**
+	 * Sets the prayer dropdowns from the saved settings; {@code save} stores a new choice
+	 * (config key, value) so it's remembered next time.
+	 */
+	public void initPrayers(BisFinderConfig config, java.util.function.BiConsumer<String, Object> save)
+	{
+		this.boostSave = save;
+		meleePrayer.setSelectedItem(config.meleePrayer());
+		rangedPrayer.setSelectedItem(config.rangedPrayer());
+		magicPrayer.setSelectedItem(config.magicPrayer());
+		superCombat.setSelected(config.superCombat());
+		smellingSalts.setSelected(config.smellingSalts());
+		overload.setSelected(config.overload() && !config.smellingSalts());
+		if (smellingSalts.isSelected() || overload.isSelected())
+		{
+			superCombat.setSelected(false);
+		}
+		attackPotion.setSelectedItem(config.attackPotion());
+		strengthPotion.setSelectedItem(config.strengthPotion());
+		updatePotionRows();
+		rangedPotion.setSelectedItem(config.rangedPotion());
+		magicPotion.setSelectedItem(config.magicPotion());
+		for (JCheckBox box : new JCheckBox[]{superCombat, smellingSalts, overload})
+		{
+			box.addActionListener(e ->
+			{
+				save.accept("superCombat", superCombat.isSelected());
+				save.accept("smellingSalts", smellingSalts.isSelected());
+				save.accept("overload", overload.isSelected());
+			});
+		}
+		attackPotion.addActionListener(e -> save.accept("attackPotion", attackPotion.getSelectedItem()));
+		strengthPotion.addActionListener(e -> save.accept("strengthPotion", strengthPotion.getSelectedItem()));
+		rangedPotion.addActionListener(e -> save.accept("rangedPotion", rangedPotion.getSelectedItem()));
+		magicPotion.addActionListener(e -> save.accept("magicPotion", magicPotion.getSelectedItem()));
+		meleePrayer.addActionListener(e -> save.accept("meleePrayer", meleePrayer.getSelectedItem()));
+		rangedPrayer.addActionListener(e -> save.accept("rangedPrayer", rangedPrayer.getSelectedItem()));
+		magicPrayer.addActionListener(e -> save.accept("magicPrayer", magicPrayer.getSelectedItem()));
+	}
+
+	private java.util.function.BiConsumer<String, Object> boostSave = (k, v) -> { };
+	private Consumer<String> stateSave = s -> { };
+	private boolean restoring;
+
+	/**
+	 * Restores the panel from the saved state and remembers every later change.
+	 * The state is a small "key=value" list (see {@link #stateString()}).
+	 */
+	public void initState(String saved, Consumer<String> save)
+	{
+		restoring = true;
+		try
+		{
+			java.util.Properties pr = new java.util.Properties();
+			if (saved != null && !saved.isEmpty())
+			{
+				pr.load(new java.io.StringReader(saved));
+			}
+			bossesOnly.setSelected(Boolean.parseBoolean(pr.getProperty("bossesOnly", "true")));
+			String savedPhase = pr.getProperty("phase", "");
+			pendingPhase = savedPhase.isEmpty() ? null : savedPhase;
+			search.setText("");
+			filter();
+			String monster = pr.getProperty("monster", "");
+			if (!monster.isEmpty())
+			{
+				for (Monster m : allMonsters)
+				{
+					if ((m.id + "|" + (m.v == null ? "" : m.v)).equals(monster))
+					{
+						if (!m.bo)
+						{
+							bossesOnly.setSelected(false);
+							filter();
+						}
+						monsterBox.setSelectedItem(m);
+						break;
+					}
+				}
+			}
+			onTask.setSelected(Boolean.parseBoolean(pr.getProperty("onTask", String.valueOf(onTask.isSelected()))));
+			wilderness.setSelected(wilderness.isEnabled()
+				&& Boolean.parseBoolean(pr.getProperty("wilderness", String.valueOf(wilderness.isSelected()))));
+			goal.setSelectedItem(enumOr(Optimizer.Goal.class, pr.getProperty("goal"), Optimizer.Goal.MAX_DPS));
+			protect.setSelectedItem(enumOr(DefenceCalc.Protect.class, pr.getProperty("protect"), DefenceCalc.Protect.AUTO));
+			minDps.setValue(intOr(pr.getProperty("minDps"), 75));
+			partySize.setValue(intOr(pr.getProperty("partySize"), 1));
+			invocation.setValue(intOr(pr.getProperty("invocation"), 300));
+			pathLevel.setValue(intOr(pr.getProperty("pathLevel"), 0));
+			challengeMode.setSelected(Boolean.parseBoolean(pr.getProperty("cm", "false")));
+			dwh.setValue(intOr(pr.getProperty("dwh"), 0));
+			elderMaul.setValue(intOr(pr.getProperty("elderMaul"), 0));
+			bgs.setValue(intOr(pr.getProperty("bgs"), 0));
+			arclight.setValue(intOr(pr.getProperty("arclight"), 0));
+			com.bisfinder.calc.Spell savedSpell = enumOr(com.bisfinder.calc.Spell.class, pr.getProperty("spell"), null);
+			// checkbox first: setting the dropdown refreshes the section's "(active)" note
+			markOfDarkness.setSelected(Boolean.parseBoolean(pr.getProperty("markOfDarkness", "false")));
+			charge.setSelected(Boolean.parseBoolean(pr.getProperty("charge", "false")));
+			sunfireRunes.setSelected(Boolean.parseBoolean(pr.getProperty("sunfireRunes", "false")));
+			fragmentWind.setSelected(Boolean.parseBoolean(pr.getProperty("fragmentWind", "false")));
+			fragmentWater.setSelected(Boolean.parseBoolean(pr.getProperty("fragmentWater", "false")));
+			fragmentEarth.setSelected(Boolean.parseBoolean(pr.getProperty("fragmentEarth", "false")));
+			fragmentFire.setSelected(Boolean.parseBoolean(pr.getProperty("fragmentFire", "false")));
+			forinthrySurge.setSelected(Boolean.parseBoolean(pr.getProperty("forinthrySurge", "false")));
+			spell.setSelectedIndex(savedSpell == null ? 0 : savedSpell.ordinal() + 1);
+			Map<Integer, Integer> locks = new java.util.HashMap<>();
+			for (String part : pr.getProperty("locks", "").split(","))
+			{
+				String[] kv = part.split(":");
+				if (kv.length == 2)
+				{
+					locks.put(intOr(kv[0], -1), intOr(kv[1], -1));
+				}
+			}
+			overrides.setPendingLocks(locks);
+		}
+		catch (java.io.IOException | RuntimeException e)
+		{
+			// a broken saved state just means starting blank
+		}
+		finally
+		{
+			restoring = false;
+		}
+		this.stateSave = save;
+
+		// remember every change from now on
+		java.awt.event.ActionListener act = e -> saveState();
+		for (javax.swing.AbstractButton b : new javax.swing.AbstractButton[]{bossesOnly, onTask, wilderness, challengeMode, markOfDarkness, charge, sunfireRunes,
+			fragmentWind, fragmentWater, fragmentEarth, fragmentFire, forinthrySurge})
+		{
+			b.addActionListener(act);
+		}
+		goal.addActionListener(act);
+		spell.addActionListener(act);
+		phase.addActionListener(act);
+		protect.addActionListener(act);
+		for (JSpinner sp : new JSpinner[]{minDps, partySize, invocation, pathLevel, dwh, elderMaul, bgs, arclight})
+		{
+			sp.addChangeListener(e -> saveState());
+		}
+		overrides.setOnChange(this::saveState);
+	}
+
+	private static <E extends Enum<E>> E enumOr(Class<E> type, String name, E fallback)
+	{
+		try
+		{
+			return name == null ? fallback : Enum.valueOf(type, name);
+		}
+		catch (IllegalArgumentException e)
+		{
+			return fallback;
+		}
+	}
+
+	private static int intOr(String s, int fallback)
+	{
+		try
+		{
+			return s == null ? fallback : Integer.parseInt(s.trim());
+		}
+		catch (NumberFormatException e)
+		{
+			return fallback;
+		}
+	}
+
+	private String stateString()
+	{
+		java.util.Properties pr = new java.util.Properties();
+		Monster m = (Monster) monsterBox.getSelectedItem();
+		pr.setProperty("monster", m == null ? "" : m.id + "|" + (m.v == null ? "" : m.v));
+		pr.setProperty("bossesOnly", String.valueOf(bossesOnly.isSelected()));
+		pr.setProperty("onTask", String.valueOf(onTask.isSelected()));
+		pr.setProperty("wilderness", String.valueOf(wilderness.isSelected()));
+		pr.setProperty("goal", ((Optimizer.Goal) goal.getSelectedItem()).name());
+		pr.setProperty("protect", ((DefenceCalc.Protect) protect.getSelectedItem()).name());
+		pr.setProperty("minDps", String.valueOf(minDps.getValue()));
+		pr.setProperty("partySize", String.valueOf(partySize.getValue()));
+		pr.setProperty("invocation", String.valueOf(invocation.getValue()));
+		pr.setProperty("pathLevel", String.valueOf(pathLevel.getValue()));
+		pr.setProperty("cm", String.valueOf(challengeMode.isSelected()));
+		pr.setProperty("dwh", String.valueOf(dwh.getValue()));
+		pr.setProperty("elderMaul", String.valueOf(elderMaul.getValue()));
+		pr.setProperty("bgs", String.valueOf(bgs.getValue()));
+		pr.setProperty("arclight", String.valueOf(arclight.getValue()));
+		pr.setProperty("spell", selectedSpell() == null ? "" : selectedSpell().name());
+		pr.setProperty("markOfDarkness", String.valueOf(markOfDarkness.isSelected()));
+		pr.setProperty("phase", phase.getSelectedItem() == null ? "" : (String) phase.getSelectedItem());
+		pr.setProperty("charge", String.valueOf(charge.isSelected()));
+		pr.setProperty("sunfireRunes", String.valueOf(sunfireRunes.isSelected()));
+		pr.setProperty("fragmentWind", String.valueOf(fragmentWind.isSelected()));
+		pr.setProperty("fragmentWater", String.valueOf(fragmentWater.isSelected()));
+		pr.setProperty("fragmentEarth", String.valueOf(fragmentEarth.isSelected()));
+		pr.setProperty("fragmentFire", String.valueOf(fragmentFire.isSelected()));
+		pr.setProperty("forinthrySurge", String.valueOf(forinthrySurge.isSelected()));
+		StringBuilder locks = new StringBuilder();
+		overrides.lockIds().forEach((slot, id) -> locks.append(slot).append(':').append(id).append(','));
+		pr.setProperty("locks", locks.toString());
+		java.io.StringWriter w = new java.io.StringWriter();
+		try
+		{
+			pr.store(w, null);
+		}
+		catch (java.io.IOException e)
+		{
+			return "";
+		}
+		return w.toString();
+	}
+
+	private void saveState()
+	{
+		if (!restoring)
+		{
+			stateSave.accept(stateString());
+		}
+	}
+
+	/** Everything back to a blank start: no monster, no boosts, no reductions, no overrides, no results. */
+	private void resetAll()
+	{
+		restoring = true;
+		try
+		{
+			search.setText("");
+			bossesOnly.setSelected(true);
+			monsterBox.setSelectedItem(null);
+			filter();
+			onTask.setSelected(false);
+			wilderness.setSelected(false);
+			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
+			protect.setSelectedItem(DefenceCalc.Protect.AUTO);
+			minDps.setValue(75);
+			superCombat.setSelected(false);
+			smellingSalts.setSelected(false);
+			overload.setSelected(false);
+			attackPotion.setSelectedItem(BisFinderConfig.AttackPotion.NONE);
+			strengthPotion.setSelectedItem(BisFinderConfig.StrengthPotion.NONE);
+			rangedPotion.setSelectedItem(BisFinderConfig.RangedPotion.NONE);
+			magicPotion.setSelectedItem(BisFinderConfig.MagicPotion.NONE);
+			meleePrayer.setSelectedItem(BisFinderConfig.MeleePrayer.NONE);
+			rangedPrayer.setSelectedItem(BisFinderConfig.RangedPrayer.NONE);
+			magicPrayer.setSelectedItem(BisFinderConfig.MagicPrayer.NONE);
+			updatePotionRows();
+			partySize.setValue(1);
+			invocation.setValue(300);
+			pathLevel.setValue(0);
+			challengeMode.setSelected(false);
+			dwh.setValue(0);
+			elderMaul.setValue(0);
+			bgs.setValue(0);
+			arclight.setValue(0);
+			markOfDarkness.setSelected(false);
+			charge.setSelected(false);
+			sunfireRunes.setSelected(false);
+			forinthrySurge.setSelected(false);
+			spell.setSelectedIndex(0);
+			overrides.reset();
+			tabs.removeAll();
+			results.removeAll();
+			shownGroup = null;
+			summary.setText(" ");
+		}
+		finally
+		{
+			restoring = false;
+		}
+		// checkbox changes made in code don't notify listeners, so save the boosts explicitly
+		boostSave.accept("superCombat", false);
+		boostSave.accept("smellingSalts", false);
+		boostSave.accept("overload", false);
+		saveState();
+		revalidate();
+		repaint();
+	}
+
+	/** Gives the slot-override dropdowns the player's current items. */
+	public void setOwnedItems(List<Gear> owned)
+	{
+		overrides.setOwned(owned);
+	}
+
+	public void setStatus(String text)
+	{
+		// wrapped to the panel width so long messages don't run off the side
+		status.setText(text == null || text.trim().isEmpty() ? " "
+			: "<html><div style='width:" + WRAP_WIDTH + "px'>" + text + "</div></html>");
+	}
+
+	public void showMessage(String text)
+	{
+		summary.setText("<html><div style='width:" + WRAP_WIDTH + "px'>" + text + "</div></html>");
+	}
+
+	public void showResults(Monster m, Map<Optimizer.Group, Optimizer.Result> byGroup, Map<Optimizer.Group, String> assumptions,
+		java.util.Set<Integer> lockedSlots)
+	{
+		tabs.removeAll();
+		results.removeAll();
+		ButtonGroup group = new ButtonGroup();
+		Optimizer.Group best = null;
+		Map<Optimizer.Group, JToggleButton> buttons = new EnumMap<>(Optimizer.Group.class);
+		for (Optimizer.Group g : Optimizer.Group.values())
+		{
+			Optimizer.Result r = byGroup.get(g);
+			JToggleButton b = new JToggleButton(g.label);
+			b.setFont(FontManager.getRunescapeSmallFont());
+			group.add(b);
+			tabs.add(b);
+			buttons.put(g, b);
+			if (r == null || r.eval.dps <= 0)
+			{
+				b.setEnabled(false);
+				b.setToolTipText("No usable " + g.label.toLowerCase() + " setup");
+				continue;
+			}
+			b.setToolTipText(String.format("%.3f DPS", r.eval.dps));
+			results.add(new ResultView(r, assumptions.get(g), lockedSlots, specPlan.used, specPlan.label, itemManager, spriteManager), g.name());
+			b.addActionListener(e ->
+			{
+				cards.show(results, g.name());
+				shownGroup = g;
+			});
+			if (best == null || r.eval.dps > byGroup.get(best).eval.dps)
+			{
+				best = g;
+			}
+		}
+		if (best == null)
+		{
+			showMessage("No usable setup found for " + m.displayName() + ".");
+		}
+		else
+		{
+			// stay on the tab you were looking at (e.g. Magic) instead of jumping to the highest-DPS style
+			Optimizer.Group show = best;
+			Optimizer.Result kept = shownGroup == null ? null : byGroup.get(shownGroup);
+			if (kept != null && kept.eval.dps > 0)
+			{
+				show = shownGroup;
+			}
+			buttons.get(show).setSelected(true);
+			cards.show(results, show.name());
+			// two lines, wrapped to the panel width, so long monster names don't run off the side
+			summary.setText(String.format("<html><div style='width:%dpx'>Best vs %s:<br><font color='#4cd137'>%s, %.3f DPS</font></div></html>",
+				WRAP_WIDTH, m.displayName(), best.label, byGroup.get(best).eval.dps));
+		}
+		tabs.revalidate();
+		results.revalidate();
+		repaint();
+	}
+
+	static Color good()
+	{
+		return ColorScheme.PROGRESS_COMPLETE_COLOR;
+	}
+}

@@ -1,0 +1,178 @@
+package com.bisfinder.ui;
+
+import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Loadout;
+import com.bisfinder.calc.Slots;
+import com.bisfinder.data.Equip;
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import javax.swing.JComponent;
+import javax.swing.JPanel;
+import net.runelite.api.SpriteID;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.SpriteManager;
+import net.runelite.client.util.AsyncBufferedImage;
+
+/** The loadout drawn like the in-game Worn Equipment tab: slot tiles, connecting lines and item icons. */
+public class EquipmentGrid extends JPanel
+{
+	private static final int CELL = 36;
+	private static final int[] COL_X = {24, 84, 144};
+	private static final int ROW_GAP = 40;
+	private static final Color LINE = new Color(0x4b, 0x43, 0x36);
+
+	/** slot, column, row, placeholder sprite */
+	private static final int[][] LAYOUT = {
+		{Slots.HEAD, 1, 0, SpriteID.EQUIPMENT_SLOT_HEAD},
+		{Slots.CAPE, 0, 1, SpriteID.EQUIPMENT_SLOT_CAPE},
+		{Slots.NECK, 1, 1, SpriteID.EQUIPMENT_SLOT_NECK},
+		{Slots.AMMO, 2, 1, SpriteID.EQUIPMENT_SLOT_AMMUNITION},
+		{Slots.WEAPON, 0, 2, SpriteID.EQUIPMENT_SLOT_WEAPON},
+		{Slots.BODY, 1, 2, SpriteID.EQUIPMENT_SLOT_TORSO},
+		{Slots.SHIELD, 2, 2, SpriteID.EQUIPMENT_SLOT_SHIELD},
+		{Slots.LEGS, 1, 3, SpriteID.EQUIPMENT_SLOT_LEGS},
+		{Slots.HANDS, 0, 4, SpriteID.EQUIPMENT_SLOT_HANDS},
+		{Slots.FEET, 1, 4, SpriteID.EQUIPMENT_SLOT_FEET},
+		{Slots.RING, 2, 4, SpriteID.EQUIPMENT_SLOT_RING},
+	};
+
+	public EquipmentGrid(Loadout loadout, java.util.Set<Integer> lockedSlots, ItemManager itemManager, SpriteManager spriteManager)
+	{
+		setLayout(null);
+		setOpaque(false);
+		int width = COL_X[2] + CELL + COL_X[0];
+		Dimension size = new Dimension(width, ROW_GAP * 4 + CELL + 4);
+		setPreferredSize(size);
+		setMinimumSize(size);
+		setMaximumSize(size);
+
+		for (int[] spec : LAYOUT)
+		{
+			Gear g = loadout.get(spec[0]);
+			// a two-handed weapon blocks the shield slot
+			boolean blocked = spec[0] == Slots.SHIELD && loadout.weapon() != null && loadout.weapon().stats.twoHanded();
+			SlotView v = new SlotView(g, blocked, lockedSlots.contains(spec[0]), spec[3], itemManager, spriteManager);
+			v.setBounds(COL_X[spec[1]], 2 + spec[2] * ROW_GAP, CELL, CELL);
+			add(v);
+		}
+		if (loadout.weapon() != null && loadout.dart != null && loadout.weapon().name().contains("blowpipe"))
+		{
+			setToolTipText("Blowpipe loaded with " + loadout.dart.displayName);
+		}
+	}
+
+	@Override
+	protected void paintComponent(Graphics g)
+	{
+		super.paintComponent(g);
+		Graphics2D g2 = (Graphics2D) g.create();
+		g2.setColor(LINE);
+		g2.setStroke(new BasicStroke(3));
+		int half = CELL / 2;
+		int x0 = COL_X[0] + half, x1 = COL_X[1] + half, x2 = COL_X[2] + half;
+		int y0 = 2 + half, y1 = y0 + ROW_GAP, y2 = y1 + ROW_GAP, y4 = y0 + 4 * ROW_GAP;
+		g2.drawLine(x1, y0, x1, y4);
+		g2.drawLine(x0, y1, x2, y1);
+		g2.drawLine(x0, y2, x2, y2);
+		g2.drawLine(x0, y2, x0, y4);
+		g2.drawLine(x2, y2, x2, y4);
+		g2.dispose();
+	}
+
+	/** One equipment slot. */
+	private static final class SlotView extends JComponent
+	{
+		private BufferedImage tile;
+		private BufferedImage placeholder;
+		private BufferedImage icon;
+		private final boolean blocked;
+		private final boolean locked;
+
+		SlotView(Gear gear, boolean blocked, boolean locked, int placeholderSprite, ItemManager itemManager,
+			SpriteManager spriteManager)
+		{
+			this.blocked = blocked;
+			this.locked = locked;
+			spriteManager.getSpriteAsync(SpriteID.EQUIPMENT_SLOT_TILE, 0, img ->
+			{
+				tile = img;
+				repaint();
+			});
+			if (gear == null)
+			{
+				spriteManager.getSpriteAsync(placeholderSprite, 0, img ->
+				{
+					placeholder = img;
+					repaint();
+				});
+				setToolTipText(blocked ? "Blocked by two-handed weapon" : "Empty");
+			}
+			else
+			{
+				AsyncBufferedImage img = itemManager.getImage(gear.displayId);
+				icon = img;
+				img.onLoaded(this::repaint);
+				setToolTipText(locked ? tooltip(gear).replace("<html>", "<html><i>Fixed by you</i><br>") : tooltip(gear));
+			}
+		}
+
+		private static String tooltip(Gear g)
+		{
+			Equip s = g.stats;
+			StringBuilder sb = new StringBuilder("<html><b>").append(g.displayName).append("</b>");
+			if (!g.displayName.equals(s.n) && s.v != null && !s.v.isEmpty())
+			{
+				sb.append("<br>Calculated as: ").append(s.n).append(" (").append(s.v).append(")");
+			}
+			sb.append("<br>Stab ").append(s.stab()).append(" / Slash ").append(s.slash()).append(" / Crush ").append(s.crush());
+			sb.append("<br>Magic ").append(s.magic()).append(" / Ranged ").append(s.ranged());
+			sb.append("<br>Str ").append(s.str()).append(" / Ranged str ").append(s.rangedStr())
+				.append(" / Magic dmg ").append(s.magicDmg() / 10.0).append('%');
+			if (s.sp > 0)
+			{
+				sb.append("<br>Speed ").append(s.sp).append(" ticks");
+			}
+			return sb.append("</html>").toString();
+		}
+
+		@Override
+		protected void paintComponent(Graphics g)
+		{
+			Graphics2D g2 = (Graphics2D) g.create();
+			g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+			int w = getWidth(), h = getHeight();
+			if (tile != null)
+			{
+				g2.drawImage(tile, 0, 0, w, h, null);
+			}
+			else
+			{
+				g2.setColor(new Color(0x3e, 0x35, 0x29));
+				g2.fillRoundRect(0, 0, w, h, 6, 6);
+			}
+			BufferedImage img = icon != null ? icon : placeholder;
+			if (img != null)
+			{
+				if (icon == null)
+				{
+					g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, blocked ? 0.25f : 0.6f));
+				}
+				g2.drawImage(img, (w - img.getWidth()) / 2, (h - img.getHeight()) / 2, null);
+			}
+			if (locked)
+			{
+				g2.setComposite(AlphaComposite.SrcOver);
+				g2.setColor(new Color(0xff, 0x98, 0x1f));
+				g2.setStroke(new BasicStroke(2));
+				g2.drawRoundRect(1, 1, w - 3, h - 3, 6, 6);
+			}
+			g2.dispose();
+		}
+	}
+}

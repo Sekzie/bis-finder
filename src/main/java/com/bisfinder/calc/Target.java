@@ -1,0 +1,495 @@
+package com.bisfinder.calc;
+
+import com.bisfinder.data.Monster;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/** The monster being fought, after raid scaling and defence-lowering special attacks. */
+public final class Target
+{
+	public final Monster base;
+	public final String name;
+	public final int id;
+	public final int size;
+	public final int hp;
+	public final int defence;
+	public final int magicLevel;
+	public final int magicAttack;
+	/** stab, slash, crush, magic, light, standard, heavy. */
+	public final int[] defBonus;
+	public final int flatArmour;
+	/** Flat magic damage reduction (Bork's phases). */
+	public final int magicResistance;
+	/** Fight phase picked by the player (wiki calculator's phase setting), or the boss's first phase. */
+	public final String phase;
+	public final Set<String> attrs;
+	public final boolean slayerMonster;
+	public final String weakness;
+	public final int weaknessPct;
+	/** Tombs of Amascut multiplies the defence roll by (250 + invocation) / 250. */
+	public final int toaInvocation;
+	/** The monster's current HP (full unless set for an HP-by-HP kill time). */
+	public final int currentHp;
+	private final Reductions reductions;
+	private final Raid raid;
+
+	/** Defence reductions applied before the fight. */
+	public static final class Reductions
+	{
+		public int dwh;
+		public int elderMaul;
+		public int bgsDamage;
+		public int arclight;
+		public boolean accursed;
+	}
+
+	/** Raid settings. Party max combat / hitpoints default to a maxed account. */
+	public static final class Raid
+	{
+		public int partySize = 1;
+		public int toaInvocation = 0;
+		public int toaPathLevel = 0;
+		public boolean coxChallengeMode;
+		public int partyMaxCombat = 126;
+		public int partyMaxHp = 99;
+	}
+
+	public Target(Monster m, Reductions r)
+	{
+		this(m, r, null);
+	}
+
+	public Target(Monster m, Reductions r, Raid raid)
+	{
+		this(m, r, raid, null, -1);
+	}
+
+	public Target(Monster m, Reductions r, Raid raid, String phase)
+	{
+		this(m, r, raid, phase, -1);
+	}
+
+	/** The same monster at a given HP (stats that change during the fight, e.g. Vardorvis, are rescaled). */
+	public Target atHp(int hp)
+	{
+		return new Target(base, reductions, raid, phase, hp);
+	}
+
+	private static final String[] TD_PHASES = {"Shielded", "Shielded (Defenceless)", "Unshielded"};
+	private static final String[] BORK_PHASES = {"Smork HP 100% - 75%", "Smork HP 75% - 50%", "Smork HP 50% - 25%",
+		"Smork HP 25% - 0%", "Stunned"};
+	private static final String[] OCELLUS_PHASES = {"Phase 3", "Phase 3 Untethered", "Phase 4 Standard",
+		"Phase 4 Explosions - With Speed-Up", "Phase 4 Explosions - No Speed-Up"};
+
+	/** The fight phases the wiki calculator offers for this monster (first = default), or an empty array. */
+	public static String[] phasesFor(Monster m)
+	{
+		switch (m.id)
+		{
+			case 13599:
+			case 13600:
+			case 13601:
+			case 13602:
+			case 13603:
+			case 13604:
+			case 13605:
+			case 13606:
+				return TD_PHASES;
+			case 13668:
+				return new String[]{"Standard", "Enraged"};
+			case 14009:
+			case 14010:
+			case 14013:
+			case 14014:
+				return new String[]{"Without Pillar", "With Pillar"};
+			case 12596:
+			case 14147:
+				return new String[]{"In Melee Range", "Out of Melee Range"};
+			case 14707:
+				return new String[]{"Normal", "Shielded", "Burrowing"};
+			case 5886:
+			case 5889:
+			case 5891:
+				return new String[]{"Standard", "Transition"};
+			case 14176:
+				return "Phase 3".equals(m.v) ? new String[0] : new String[]{"Tank using magic", "Tank not using magic"};
+			case 15742:
+				return new String[]{"Standard", "Melee Punish"};
+			case 16305:
+			case 16309:
+			case 16314:
+			case 16315:
+				return new String[]{"Standard", "Sword Cleave", "Perfect Lightning"};
+			case 16640:
+				return BORK_PHASES;
+			case 16677:
+				return OCELLUS_PHASES;
+			default:
+				return new String[0];
+		}
+	}
+
+	public boolean phase(String p)
+	{
+		return p.equals(phase);
+	}
+
+	/** Whether this monster's stats or the player's damage depend on its current HP. */
+	public boolean hpDependent()
+	{
+		return "Vardorvis".equals(name);
+	}
+
+	private Target(Monster m, Reductions r, Raid raid, String phase, int currentHp)
+	{
+		this.reductions = r;
+		this.raid = raid;
+		String[] phases = phasesFor(m);
+		this.phase = phases.length == 0 ? null
+			: (phase != null && Arrays.asList(phases).contains(phase) ? phase : phases[0]);
+		base = m;
+		name = m.n;
+		id = m.id;
+		size = Math.max(1, m.sz);
+		magicAttack = m.omag;
+		defBonus = m.d == null ? new int[7] : m.d.clone();
+		int fa = m.fa;
+		int mr = 0;
+		if ("Yama".equals(m.n) && !"Phase 3".equals(m.v))
+		{
+			// Yama's magic defence is 60 while the tank uses magic (-30 otherwise), as in the wiki calculator.
+			defBonus[3] = "Tank not using magic".equals(this.phase) ? -30 : 60;
+		}
+		if (m.id == 16640)
+		{
+			if ("Stunned".equals(this.phase))
+			{
+				defBonus[0] -= 100;
+				defBonus[1] -= 100;
+				defBonus[2] -= 50;
+			}
+			else
+			{
+				mr = 2 * Arrays.asList(BORK_PHASES).indexOf(this.phase);
+				fa = mr + 8;
+			}
+		}
+		boolean ocellusP4 = m.id == 16677 && this.phase != null && this.phase.startsWith("Phase 4");
+		if (m.id == 16677 && !"Phase 3".equals(this.phase))
+		{
+			defBonus[3] = 100;
+			defBonus[4] = 100;
+			defBonus[5] = 100;
+			defBonus[6] = 100;
+		}
+		flatArmour = fa;
+		magicResistance = mr;
+		attrs = new HashSet<>(m.at == null ? Arrays.asList() : Arrays.asList(m.at));
+		slayerMonster = m.sl;
+		weakness = m.we;
+		weaknessPct = m.ws;
+		if (raid == null)
+		{
+			raid = new Raid();
+		}
+
+		int[] skills = {m.atk, m.str, m.rng, m.mag, m.def, m.hp};
+		if (m.id == 13668 && "Enraged".equals(this.phase))
+		{
+			skills[4] += 35;
+			skills[3] += 28;
+			skills[2] += 31;
+		}
+		if (ocellusP4)
+		{
+			skills[4] = 166;
+		}
+		if (attrs.contains("xerician"))
+		{
+			skills = coxScaling(m, skills, raid);
+		}
+		int hpScaled = tobScaling(m, skills[5], raid);
+		hpScaled = toaHp(m, hpScaled, raid);
+		toaInvocation = m.tagged("toa") && !m.tagged("kephriOverlord") ? Math.max(0, raid.toaInvocation) : 0;
+		hp = hpScaled;
+		this.currentHp = currentHp < 0 ? hp : Math.min(hp, currentHp);
+
+		if ("Vardorvis".equals(m.n))
+		{
+			// Vardorvis's strength and defence change linearly as he loses HP (wiki calculator)
+			int[][] v = "Quest".equals(m.v) ? new int[][]{{500}, {210, 280}, {180, 130}}
+				: "Awakened".equals(m.v) ? new int[][]{{1400}, {391, 522}, {268, 181}}
+				: new int[][]{{700}, {270, 360}, {215, 145}};
+			int max = v[0][0];
+			int cur = Math.min(max, this.currentHp);
+			skills[1] = lerp(cur, max, 0, v[1][0], v[1][1]);
+			skills[4] = lerp(cur, max, 0, v[2][0], v[2][1]);
+		}
+
+		int floor = defenceFloor(m);
+		int def = skills[4];
+		int mag = skills[3];
+		int baseDef = def;
+		if (r != null)
+		{
+			if (r.accursed)
+			{
+				def = Math.max(floor, def * 17 / 20);
+				mag = mag * 17 / 20;
+			}
+			for (int i = 0; i < r.elderMaul; i++)
+			{
+				def = Math.max(floor, def - def * 35 / 100);
+			}
+			for (int i = 0; i < r.dwh; i++)
+			{
+				def = Math.max(floor, def - def * 3 / 10);
+			}
+			int arcPct = attrs.contains("demon") ? 2 : 1;
+			for (int i = 0; i < r.arclight; i++)
+			{
+				def = Math.max(floor, def - (arcPct * baseDef / 20 + 1));
+			}
+			def = Math.max(floor, def - r.bgsDamage);
+		}
+		defence = def;
+		magicLevel = mag;
+	}
+
+	private static int lerp(int curr, int srcStart, int srcEnd, int dstStart, int dstEnd)
+	{
+		return (int) ((long) (curr - srcStart) * (dstEnd - dstStart) / (srcEnd - srcStart) + dstStart);
+	}
+
+	/** Tombs of Amascut monster (any room). */
+	public boolean isToa()
+	{
+		return base.tagged("toa");
+	}
+
+	public boolean has(String attribute)
+	{
+		return attrs.contains(attribute);
+	}
+
+	/** How strongly demonbane effects work on this demon, in percent (from the wiki DPS calculator). */
+	public int demonbaneVulnerability()
+	{
+		switch (name)
+		{
+			case "Duke Sucellus":
+				return 70;
+			case "Ocellus":
+			case "Xarth":
+				return 80;
+			case "Dreadnoth the Jellied":
+				return 25;
+			case "Yama":
+				return 120;
+			case "Void flare":
+				return 200;
+			case "Ice demon":
+				return 115;
+			default:
+				return 100;
+		}
+	}
+
+	// ------------------------------------------------------------------ raid scaling (OSRS Wiki formulas)
+
+	private static int addPercent(int v, int pct)
+	{
+		return v + v * pct / 100;
+	}
+
+	private static int isqrt(int n)
+	{
+		return (int) Math.floor(Math.sqrt(n));
+	}
+
+	/** Returns scaled {atk, str, rng, mag, def, hp}. */
+	private static int[] coxScaling(Monster m, int[] s, Raid raid)
+	{
+		boolean magicDef = m.tagged("coxMagicDef");
+		int baseOff = 1;
+		for (int i : magicDef ? new int[]{0, 1, 2} : new int[]{0, 1, 2, 3})
+		{
+			if (s[i] != 1)
+			{
+				baseOff = Math.max(baseOff, s[i]);
+			}
+		}
+		int baseDef = 1;
+		for (int i : magicDef ? new int[]{4, 3} : new int[]{4})
+		{
+			if (s[i] != 1)
+			{
+				baseDef = Math.max(baseDef, s[i]);
+			}
+		}
+		int baseHp = m.tagged("guardian") ? 151 + 99 : s[5];
+		int off;
+		int def;
+		int hp;
+		int ps = Math.min(Math.max(raid.partySize, 1), 100);
+
+		if (m.tagged("coxSingles"))
+		{
+			int hpScaler = Math.max(Math.min(raid.partyMaxCombat, 126), 60);
+			int statScaler = Math.max(Math.min(raid.partyMaxHp, 99), 55);
+			if (raid.coxChallengeMode)
+			{
+				statScaler = addPercent(statScaler, 50);
+				hpScaler = addPercent(hpScaler, 50);
+			}
+			hp = Math.max(baseHp * hpScaler / 126, 5);
+			off = Math.max(baseOff * statScaler / 99, 1);
+			def = Math.max(baseDef * statScaler / 99, 1);
+		}
+		else
+		{
+			int m1 = ps - 1;
+			int highestCom = Math.max(Math.min(raid.partyMaxCombat, 126), 60);
+			int highestHp = Math.max(Math.min(55 + 44 * raid.partyMaxHp / 99, 99), 55);
+			off = baseOff * highestHp / 99;
+			def = baseDef * highestHp / 99;
+			hp = baseHp * highestCom / 126;
+			off = off * (100 + isqrt(m1) * 7 + m1) / 100;
+			def = def * (100 + isqrt(m1) + m1 * 7 / 10) / 100;
+			hp += hp * (ps * 50 / 100);
+			if (raid.coxChallengeMode)
+			{
+				off = addPercent(off, 50);
+				if (!m.tagged("glowingCrystal"))
+				{
+					hp = addPercent(hp, 50);
+				}
+				if (m.tagged("tekton"))
+				{
+					def = addPercent(def, ps < 4 ? 20 : 35);
+				}
+				else if (!m.tagged("glowingCrystal"))
+				{
+					def = addPercent(def, 50);
+				}
+			}
+			hp = Math.max(Math.min(hp, 30000), 50);
+			off = Math.max(Math.min(off, 5000), 50);
+			def = Math.max(Math.min(def, 20000), 50);
+		}
+
+		int[] out = s.clone();
+		out[5] = hp;
+		for (int i : magicDef ? new int[]{0, 1, 2} : new int[]{0, 1, 2, 3})
+		{
+			if (s[i] != 1)
+			{
+				out[i] = off;
+			}
+		}
+		for (int i : magicDef ? new int[]{4, 3} : new int[]{4})
+		{
+			if (s[i] != 1)
+			{
+				out[i] = def;
+			}
+		}
+		if (m.tagged("olm"))
+		{
+			boolean lhand = m.tagged("olmMelee");
+			boolean rhand = m.tagged("olmMage");
+			int f = Math.min(ps - 1, 50) - 3 * (Math.min(ps, 50) / 8);
+			if (rhand)
+			{
+				out[3] = out[3] / 2;
+			}
+			out[5] = (lhand || rhand) ? 600 + 300 * f : 800 + 400 * f;
+		}
+		return out;
+	}
+
+	private static int tobScaling(Monster m, int hp, Raid raid)
+	{
+		if (m.tagged("tob"))
+		{
+			int ps = Math.min(5, Math.max(3, raid.partySize));
+			return hp * (ps + 3) / 8;
+		}
+		if (m.tagged("tobEm"))
+		{
+			int ps = Math.min(5, Math.max(1, raid.partySize));
+			int[] num = {10, 19, 27, 34, 40};
+			return hp * num[ps - 1] / 40;
+		}
+		return hp;
+	}
+
+	private static int toaHp(Monster m, int hp, Raid raid)
+	{
+		if (!m.tagged("toa") || m.tagged("babaMonkey"))
+		{
+			return hp;
+		}
+		boolean core = m.tagged("toaCore");
+		int newHp = core ? 4500 : hp;
+		int invoFactor = (core ? 1 : 4) * raid.toaInvocation / 10;
+		newHp += newHp * invoFactor / 100;
+		int path = Math.min(6, Math.max(0, raid.toaPathLevel));
+		if (m.tagged("toaPath") && path >= 1)
+		{
+			newHp = newHp * (100 + 3 + 5 * path) / 100;
+		}
+		int ps = Math.min(8, Math.max(1, raid.partySize));
+		if (ps >= 2)
+		{
+			int partyFactor = 9 * (ps >= 3 ? 2 : 1);
+			if (ps >= 4)
+			{
+				partyFactor += 6 * (ps - 3);
+			}
+			newHp = newHp * (10 + partyFactor) / 10;
+		}
+		if (newHp > 100)
+		{
+			int roundTo = newHp > 300 ? 10 : 5;
+			newHp = (newHp + roundTo / 2) / roundTo * roundTo;
+		}
+		return newHp;
+	}
+
+	/** Some bosses can't have their defence drained below a floor. */
+	private static int defenceFloor(Monster m)
+	{
+		switch (m.n)
+		{
+			case "Verzik Vitur":
+			case "Vardorvis":
+				return m.def;
+			case "Sotetseg":
+				return 100;
+			case "The Nightmare":
+			case "Phosani's Nightmare":
+			case "Tumeken's Warden":
+			case "Elidinis' Warden":
+			case "Hueycoatl":
+			case "The Hueycoatl":
+				return 120;
+			case "Akkha":
+				return 70;
+			case "Ba-Ba":
+			case "Kephri":
+				return 60;
+			case "Zebak":
+				return 50;
+			case "Nex":
+				return 250;
+			case "Araxxor":
+				return 90;
+			case "Yama":
+				return 145;
+			default:
+				return 0;
+		}
+	}
+}

@@ -1,0 +1,749 @@
+package com.bisfinder;
+
+import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Optimizer;
+import com.bisfinder.calc.PlayerSetup;
+import com.bisfinder.calc.Target;
+import com.bisfinder.data.Equip;
+import com.bisfinder.data.GameData;
+import com.bisfinder.data.Monster;
+import com.bisfinder.ui.BisFinderPanel;
+import com.google.gson.Gson;
+import com.google.inject.Provides;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
+import javax.inject.Inject;
+import javax.swing.SwingUtilities;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Item;
+import net.runelite.api.ItemComposition;
+import net.runelite.api.ItemContainer;
+import net.runelite.api.Skill;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.gameval.InventoryID;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.RuneScapeProfileChanged;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.SpriteManager;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
+
+@Slf4j
+@PluginDescriptor(
+	name = "BIS Finder",
+	description = "Finds your best-in-slot gear against any monster using items you own: max DPS, tank, or balanced",
+	tags = {"dps", "gear", "setup", "boss", "bank", "pvm", "loadout"}
+)
+public class BisFinderPlugin extends Plugin
+{
+	private static final String BANK_KEY = "bankItems";
+
+	@Inject
+	private Client client;
+
+	@Inject
+	private ClientThread clientThread;
+
+	@Inject
+	private ItemManager itemManager;
+
+	@Inject
+	private SpriteManager spriteManager;
+
+	@Inject
+	private ClientToolbar clientToolbar;
+
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
+	private BisFinderConfig config;
+
+	@Inject
+	private Gson gson;
+
+	private GameData data;
+	/** Own thread so a long search never blocks the client or other plugins. */
+	private ExecutorService executor;
+	private BisFinderPanel panel;
+	private NavigationButton navButton;
+
+	/** Item ids last seen in the bank (also saved per account so it survives restarts). */
+	private final Set<Integer> bankIds = new LinkedHashSet<>();
+
+	@Provides
+	BisFinderConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(BisFinderConfig.class);
+	}
+
+	@Override
+	protected void startUp()
+	{
+		migrateOldSettings();
+		data = new GameData(gson);
+		executor = Executors.newSingleThreadExecutor(r ->
+		{
+			Thread t = new Thread(r, "bis-finder");
+			t.setDaemon(true);
+			return t;
+		});
+		panel = new BisFinderPanel(data.getMonsters(), itemManager, spriteManager,
+			this::isOnTask, this::isWilderness, this::calculate);
+		panel.initPrayers(config, (key, value) -> configManager.setConfiguration(BisFinderConfig.GROUP, key, value));
+		panel.initState(config.panelState(), state -> configManager.setConfiguration(BisFinderConfig.GROUP, "panelState", state));
+		navButton = NavigationButton.builder()
+			.tooltip("BIS Finder")
+			.icon(makeIcon())
+			.priority(7)
+			.panel(panel)
+			.build();
+		clientToolbar.addNavigation(navButton);
+	}
+
+	@Override
+	protected void shutDown()
+	{
+		clientToolbar.removeNavigation(navButton);
+		executor.shutdownNow();
+		bankIds.clear();
+		data = null;
+	}
+
+	/** The plugin used to be called "Best Setup": carry its saved settings over once. */
+	private void migrateOldSettings()
+	{
+		String old = "bestsetup";
+		String[] keys = {"superCombat", "smellingSalts", "overload", "attackPotion", "strengthPotion", "rangedPotion",
+			"magicPotion", "meleePrayer", "rangedPrayer", "magicPrayer", "soulreaperStacks", "onlyWearable", "ancients",
+			"arceuus", "kandarinDiary", "assumeCharged"};
+		for (String key : keys)
+		{
+			String value = configManager.getConfiguration(old, key);
+			if (value != null && configManager.getConfiguration(BisFinderConfig.GROUP, key) == null)
+			{
+				configManager.setConfiguration(BisFinderConfig.GROUP, key, value);
+			}
+		}
+		String bank = configManager.getRSProfileConfiguration(old, BANK_KEY);
+		if (bank != null && configManager.getRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY) == null)
+		{
+			configManager.setRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY, bank);
+		}
+	}
+
+	/** On login, use the bank list saved last time so the panel doesn't wait for the bank to be opened. */
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() == GameState.LOGGED_IN)
+		{
+			clientThread.invokeLater(this::refreshFromSavedBank);
+		}
+	}
+
+	/** Fires once RuneLite has switched to this account's saved settings. */
+	@Subscribe
+	public void onRuneScapeProfileChanged(RuneScapeProfileChanged event)
+	{
+		clientThread.invokeLater(this::refreshFromSavedBank);
+	}
+
+	private void refreshFromSavedBank()
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		bankIds.clear();
+		loadSavedBank();
+		int count = bankIds.size();
+		List<Gear> owned = collectOwnedGear();
+		SwingUtilities.invokeLater(() ->
+		{
+			panel.setStatus(count > 0
+				? "Bank loaded: " + count + " items (from your last visit)."
+				: "Bank not loaded yet. Open your bank to include it.");
+			panel.setOwnedItems(owned);
+		});
+	}
+
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		if (event.getContainerId() != InventoryID.BANK)
+		{
+			return;
+		}
+		bankIds.clear();
+		bankIds.addAll(idsOf(event.getItemContainer()));
+		configManager.setRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY,
+			bankIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+		int count = bankIds.size();
+		List<Gear> owned = collectOwnedGear();
+		SwingUtilities.invokeLater(() ->
+		{
+			panel.setStatus("Bank loaded: " + count + " items.");
+			panel.setOwnedItems(owned);
+		});
+	}
+
+	// ------------------------------------------------------------------ slayer task / wilderness
+
+	private boolean isOnTask(Monster m)
+	{
+		if (!m.sl)
+		{
+			return false;
+		}
+		String task = configManager.getRSProfileConfiguration("slayer", "taskName");
+		String amount = configManager.getRSProfileConfiguration("slayer", "amount");
+		if (task == null || task.isEmpty() || "0".equals(amount))
+		{
+			return false;
+		}
+		String tk = singular(task.toLowerCase());
+		String mn = m.n.toLowerCase();
+		return mn.equals(tk) || mn.contains(tk) || tk.contains(singular(mn));
+	}
+
+	private static String singular(String s)
+	{
+		if (s.endsWith("ies"))
+		{
+			return s.substring(0, s.length() - 3) + "y";
+		}
+		if (s.endsWith("s") && !s.endsWith("ss"))
+		{
+			return s.substring(0, s.length() - 1);
+		}
+		return s;
+	}
+
+	private boolean isWilderness(Monster m)
+	{
+		return m.wildernessOnly();
+	}
+
+	// ------------------------------------------------------------------ calculation
+
+	private void calculate(BisFinderPanel.Request req)
+	{
+		clientThread.invokeLater(() ->
+		{
+			if (client.getGameState() != GameState.LOGGED_IN)
+			{
+				SwingUtilities.invokeLater(() -> panel.showMessage("Log in first."));
+				return;
+			}
+			loadSavedBank();
+			List<Gear> owned = collectOwnedGear();
+			int skipped = lastSkipped;
+			PlayerSetup p = playerSetup(req);
+			if (client.getLocalPlayer() != null)
+			{
+				req.raid.partyMaxCombat = client.getLocalPlayer().getCombatLevel();
+			}
+			req.raid.partyMaxHp = client.getRealSkillLevel(Skill.HITPOINTS);
+			Target target = new Target(req.monster, req.reductions, req.raid, req.phase);
+			boolean bankKnown = !bankIds.isEmpty();
+
+			executor.execute(() ->
+			{
+				try
+				{
+					long start = System.currentTimeMillis();
+					Optimizer opt = new Optimizer(owned, p, target);
+					req.locks.forEach(opt::lock);
+					opt.setGoal(req.goal, req.protect);
+					opt.setMinDpsFraction(req.minDpsPct / 100.0);
+					Map<Optimizer.Group, Optimizer.Result> results = new EnumMap<>(Optimizer.Group.class);
+					for (Optimizer.Group g : Optimizer.Group.values())
+					{
+						results.put(g, opt.best(g));
+					}
+					log.debug("BIS Finder: {} took {} ms over {} items", req.monster.displayName(),
+						System.currentTimeMillis() - start, owned.size());
+					Map<Optimizer.Group, String> assumed = assumptions(req, opt.forcedSpellUsable());
+					SwingUtilities.invokeLater(() ->
+					{
+						panel.showResults(req.monster, results, assumed, req.locks.keySet());
+						panel.setOwnedItems(owned);
+						if (!bankKnown)
+						{
+							panel.setStatus("Bank not loaded yet: only inventory and worn gear used. Open your bank to include it.");
+						}
+						else if (skipped > 0)
+						{
+							panel.setStatus("Skipped " + skipped + " item" + (skipped > 1 ? "s" : "") + " you can't wear yet.");
+						}
+					});
+				}
+				catch (Exception e)
+				{
+					log.warn("BIS Finder calculation failed", e);
+					SwingUtilities.invokeLater(() -> panel.showMessage("Calculation failed: " + e.getMessage()));
+				}
+			});
+		});
+	}
+
+	/** Human-readable list of the boosts and situational settings each style was calculated with. */
+	private Map<Optimizer.Group, String> assumptions(BisFinderPanel.Request req, boolean spellUsable)
+	{
+		List<String> common = new ArrayList<>();
+		common.add(req.onTask ? "on slayer task" : "not on task");
+		String[] phases = Target.phasesFor(req.monster);
+		if (phases.length > 0)
+		{
+			common.add(0, "phase: " + (req.phase != null ? req.phase : phases[0]));
+		}
+		if (req.inWilderness)
+		{
+			common.add("in Wilderness");
+		}
+		Target.Reductions r = req.reductions;
+		if (r.dwh > 0)
+		{
+			common.add(r.dwh + " DWH spec" + (r.dwh > 1 ? "s" : ""));
+		}
+		if (r.elderMaul > 0)
+		{
+			common.add(r.elderMaul + " Elder maul spec" + (r.elderMaul > 1 ? "s" : ""));
+		}
+		if (r.bgsDamage > 0)
+		{
+			common.add(r.bgsDamage + " BGS damage");
+		}
+		if (r.arclight > 0)
+		{
+			common.add(r.arclight + " Arclight hit" + (r.arclight > 1 ? "s" : ""));
+		}
+		if (req.monster.isRaid())
+		{
+			common.add("party of " + req.raid.partySize);
+			if (req.monster.tagged("toa"))
+			{
+				common.add(req.raid.toaInvocation + " invocation");
+			}
+			if (req.raid.coxChallengeMode && req.monster.has("xerician"))
+			{
+				common.add("challenge mode");
+			}
+		}
+		if (!req.locks.isEmpty())
+		{
+			common.add("fixed: " + req.locks.values().stream().map(g -> g.displayName).collect(Collectors.joining(", ")));
+		}
+		if (req.goal != Optimizer.Goal.MAX_DPS)
+		{
+			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced"
+				: "max defence, keeping " + req.minDpsPct + "% of max DPS"));
+		}
+		String tail = String.join(", ", common);
+		Map<Optimizer.Group, String> out = new EnumMap<>(Optimizer.Group.class);
+		out.put(Optimizer.Group.MELEE, meleePotionText(req) + ", "
+			+ prayerText(req.meleePrayer) + (req.meleeAuto ? " (auto)" : "") + ", " + tail);
+		out.put(Optimizer.Group.RANGED, (allStatPotion(req) != null ? allStatPotion(req) : potionText(req.rangedPotion != null ? req.rangedPotion : config.rangedPotion())) + ", "
+			+ prayerText(req.rangedPrayer) + (req.rangedAuto ? " (auto)" : "") + ", " + tail);
+		out.put(Optimizer.Group.MAGIC, (allStatPotion(req) != null ? allStatPotion(req) : potionText(req.magicPotion != null ? req.magicPotion : config.magicPotion())) + ", "
+			+ prayerText(req.magicPrayer) + (req.magicAuto ? " (auto)" : "") + magicText(req, spellUsable) + ", " + tail);
+		return out;
+	}
+
+	private static String magicText(BisFinderPanel.Request req, boolean spellUsable)
+	{
+		String out = "";
+		if (req.spell != null)
+		{
+			out += spellUsable ? ", autocasting " + req.spell.displayName
+				: ", " + req.spell.displayName + " can't be used here (level, spellbook or monster), so the best spell is used";
+		}
+		if (req.markOfDarkness)
+		{
+			out += ", Mark of Darkness";
+		}
+		if (req.charge)
+		{
+			out += ", Charge";
+		}
+		if (req.sunfireRunes)
+		{
+			out += ", Sunfire runes";
+		}
+		List<String> frags = new ArrayList<>();
+		if (req.fragmentWind)
+		{
+			frags.add("wind");
+		}
+		if (req.fragmentWater)
+		{
+			frags.add("water");
+		}
+		if (req.fragmentEarth)
+		{
+			frags.add("earth");
+		}
+		if (req.fragmentFire)
+		{
+			frags.add("fire");
+		}
+		if (!frags.isEmpty())
+		{
+			out += ", fragments: " + String.join(", ", frags);
+		}
+		return out;
+	}
+
+	private static String allStatPotion(BisFinderPanel.Request req)
+	{
+		return req.smellingSalts ? "Smelling salts" : req.overload ? "Overload (+)" : null;
+	}
+
+	private String meleePotionText(BisFinderPanel.Request req)
+	{
+		if (allStatPotion(req) != null)
+		{
+			return allStatPotion(req);
+		}
+		if (req.superCombat)
+		{
+			return "Super combat";
+		}
+		Object a = req.attackPotion != null ? req.attackPotion : config.attackPotion();
+		Object s = req.strengthPotion != null ? req.strengthPotion : config.strengthPotion();
+		boolean noA = a.toString().equals("None");
+		boolean noS = s.toString().equals("None");
+		if (noA && noS)
+		{
+			return "no potion";
+		}
+		return noA ? s.toString() : noS ? a.toString() : a + " + " + s;
+	}
+
+	private static String potionText(Object potion)
+	{
+		return potion == null || potion.toString().equals("None") ? "no potion" : potion.toString();
+	}
+
+	private static String prayerText(Object prayer)
+	{
+		return prayer == null || prayer.toString().equals("None") ? "no prayer" : prayer.toString();
+	}
+
+	private boolean unlocked(int varbit)
+	{
+		return client.getVarbitValue(varbit) > 0;
+	}
+
+	/** Knight Waves training done (needed for Chivalry and Piety). */
+	private boolean knightWaves()
+	{
+		return client.getVarbitValue(net.runelite.api.gameval.VarbitID.KR_KNIGHTWAVES_STATE) >= 8;
+	}
+
+	private BisFinderConfig.MeleePrayer bestMeleePrayer()
+	{
+		int pray = client.getRealSkillLevel(Skill.PRAYER);
+		int def = client.getRealSkillLevel(Skill.DEFENCE);
+		if (pray >= 84 && def >= 70 && client.getRealSkillLevel(Skill.ATTACK) >= 75 && client.getRealSkillLevel(Skill.STRENGTH) >= 75
+			&& unlocked(net.runelite.api.gameval.VarbitID.PRAYER_ZEAL_UNLOCKED))
+		{
+			return BisFinderConfig.MeleePrayer.ZEAL;
+		}
+		if (pray >= 70 && def >= 70 && knightWaves())
+		{
+			return BisFinderConfig.MeleePrayer.PIETY;
+		}
+		if (pray >= 60 && def >= 65 && knightWaves())
+		{
+			return BisFinderConfig.MeleePrayer.CHIVALRY;
+		}
+		return pray >= 34 ? BisFinderConfig.MeleePrayer.ULTIMATE : BisFinderConfig.MeleePrayer.NONE;
+	}
+
+	private BisFinderConfig.RangedPrayer bestRangedPrayer()
+	{
+		int pray = client.getRealSkillLevel(Skill.PRAYER);
+		if (pray >= 74 && client.getRealSkillLevel(Skill.DEFENCE) >= 70 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_RIGOUR_UNLOCKED))
+		{
+			return BisFinderConfig.RangedPrayer.RIGOUR;
+		}
+		if (pray >= 62 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_DEADEYE_UNLOCKED))
+		{
+			return BisFinderConfig.RangedPrayer.DEADEYE;
+		}
+		return pray >= 44 ? BisFinderConfig.RangedPrayer.EAGLE_EYE : BisFinderConfig.RangedPrayer.NONE;
+	}
+
+	private BisFinderConfig.MagicPrayer bestMagicPrayer()
+	{
+		int pray = client.getRealSkillLevel(Skill.PRAYER);
+		if (pray >= 77 && client.getRealSkillLevel(Skill.DEFENCE) >= 70 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_AUGURY_UNLOCKED))
+		{
+			return BisFinderConfig.MagicPrayer.AUGURY;
+		}
+		if (pray >= 63 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED))
+		{
+			return BisFinderConfig.MagicPrayer.MYSTIC_VIGOUR;
+		}
+		return pray >= 45 ? BisFinderConfig.MagicPrayer.MYSTIC_MIGHT : BisFinderConfig.MagicPrayer.NONE;
+	}
+
+	private PlayerSetup playerSetup(BisFinderPanel.Request req)
+	{
+		PlayerSetup p = new PlayerSetup();
+		int atk = client.getRealSkillLevel(Skill.ATTACK);
+		int str = client.getRealSkillLevel(Skill.STRENGTH);
+		int rng = client.getRealSkillLevel(Skill.RANGED);
+		int mag = client.getRealSkillLevel(Skill.MAGIC);
+		BisFinderConfig.AttackPotion ap = req.superCombat ? BisFinderConfig.AttackPotion.SUPER_ATTACK
+			: (req.attackPotion != null ? req.attackPotion : config.attackPotion());
+		BisFinderConfig.StrengthPotion sp = req.superCombat ? BisFinderConfig.StrengthPotion.SUPER_STRENGTH
+			: (req.strengthPotion != null ? req.strengthPotion : config.strengthPotion());
+		BisFinderConfig.RangedPotion rp = req.rangedPotion != null ? req.rangedPotion : config.rangedPotion();
+		BisFinderConfig.MagicPotion gp = req.magicPotion != null ? req.magicPotion : config.magicPotion();
+		p.attack = atk + ap.flat + atk * ap.pct / 100;
+		p.strength = str + sp.flat + str * sp.pct / 100;
+		p.ranged = rng + rp.flat + rng * rp.pct / 100;
+		p.magic = mag + gp.flat + mag * gp.pct / 100;
+		if (req.smellingSalts || req.overload)
+		{
+			// boosts every combat stat, replacing the other potions
+			int flat = req.smellingSalts ? 11 : 6;
+			p.attack = atk + flat + atk * 16 / 100;
+			p.strength = str + flat + str * 16 / 100;
+			p.ranged = rng + flat + rng * 16 / 100;
+			p.magic = mag + flat + mag * 16 / 100;
+		}
+		p.baseMagic = mag;
+		int def = client.getRealSkillLevel(Skill.DEFENCE);
+		p.defence = def;
+		if (req.smellingSalts || req.overload)
+		{
+			p.defence = def + (req.smellingSalts ? 11 : 6) + def * 16 / 100;
+		}
+		else if (req.superCombat)
+		{
+			p.defence = def + 5 + def * 15 / 100;
+		}
+		p.hitpoints = client.getRealSkillLevel(Skill.HITPOINTS);
+
+		BisFinderConfig.MeleePrayer mpr = req.meleePrayer != null ? req.meleePrayer : config.meleePrayer();
+		BisFinderConfig.RangedPrayer rpr = req.rangedPrayer != null ? req.rangedPrayer : config.rangedPrayer();
+		BisFinderConfig.MagicPrayer gpr = req.magicPrayer != null ? req.magicPrayer : config.magicPrayer();
+		// "Auto": the best prayer this account can use right now (levels + unlocks)
+		req.meleeAuto = mpr == BisFinderConfig.MeleePrayer.AUTO;
+		req.rangedAuto = rpr == BisFinderConfig.RangedPrayer.AUTO;
+		req.magicAuto = gpr == BisFinderConfig.MagicPrayer.AUTO;
+		if (req.meleeAuto)
+		{
+			mpr = bestMeleePrayer();
+		}
+		if (req.rangedAuto)
+		{
+			rpr = bestRangedPrayer();
+		}
+		if (req.magicAuto)
+		{
+			gpr = bestMagicPrayer();
+		}
+		req.meleePrayer = mpr;
+		req.rangedPrayer = rpr;
+		req.magicPrayer = gpr;
+		p.meleeAccuracyPct = mpr.accuracy;
+		p.meleeStrengthPct = mpr.strength;
+		p.rangedAccuracyPct = rpr.accuracy;
+		p.rangedStrengthPct = rpr.strength;
+		p.magicAccuracyPct = gpr.accuracy;
+		p.magicDamagePrayer = gpr.damage;
+		p.meleeDefencePct = mpr.defence;
+		p.rangedDefencePct = rpr.defence;
+		p.magicDefencePct = gpr.defence;
+		p.magicMagicDefencePct = gpr.magicDefence;
+		p.soulreaperStacks = config.soulreaperStacks();
+
+		p.onSlayerTask = req.onTask;
+		p.inWilderness = req.inWilderness;
+		p.kandarinDiary = config.kandarinDiary();
+		p.ancients = config.ancients();
+		p.arceuus = config.arceuus();
+		p.spell = req.spell;
+		p.markOfDarkness = req.markOfDarkness;
+		p.charge = req.charge;
+		p.sunfireRunes = req.sunfireRunes;
+		p.fragmentWind = req.fragmentWind;
+		p.fragmentWater = req.fragmentWater;
+		p.fragmentEarth = req.fragmentEarth;
+		p.fragmentFire = req.fragmentFire;
+		p.forinthrySurge = req.forinthrySurge;
+		p.mining = client.getRealSkillLevel(Skill.MINING);
+		return p;
+	}
+
+	private void loadSavedBank()
+	{
+		if (!bankIds.isEmpty())
+		{
+			return;
+		}
+		String saved = configManager.getRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY);
+		if (saved == null || saved.isEmpty())
+		{
+			// saved under the plugin's old name, before it was renamed to BIS Finder
+			saved = configManager.getRSProfileConfiguration("bestsetup", BANK_KEY);
+		}
+		if (saved == null || saved.isEmpty())
+		{
+			return;
+		}
+		for (String s : saved.split(","))
+		{
+			try
+			{
+				bankIds.add(Integer.parseInt(s.trim()));
+			}
+			catch (NumberFormatException ignored)
+			{
+			}
+		}
+	}
+
+	private Set<Integer> idsOf(ItemContainer container)
+	{
+		Set<Integer> ids = new LinkedHashSet<>();
+		if (container == null)
+		{
+			return ids;
+		}
+		for (Item item : container.getItems())
+		{
+			// Quantity 0 = bank placeholder.
+			if (item.getId() > 0 && item.getQuantity() > 0)
+			{
+				ids.add(itemManager.canonicalize(item.getId()));
+			}
+		}
+		return ids;
+	}
+
+	/** Item params holding wear requirements: (skill, level) pairs. */
+	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
+	private int lastSkipped;
+
+	/** Whether the player meets the item's skill requirements. Must run on the client thread. */
+	private boolean canWear(int itemId)
+	{
+		ItemComposition comp = itemManager.getItemComposition(itemId);
+		Skill[] skills = Skill.values();
+		for (int[] pr : REQ_PARAMS)
+		{
+			int skill = comp.getIntValue(pr[0]);
+			int level = comp.getIntValue(pr[1]);
+			if (level <= 1 || skill < 0 || skill >= skills.length)
+			{
+				continue;
+			}
+			if (client.getRealSkillLevel(skills[skill]) < level)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Must run on the client thread. */
+	private List<Gear> collectOwnedGear()
+	{
+		Set<Integer> ids = new LinkedHashSet<>(bankIds);
+		ids.addAll(idsOf(client.getItemContainer(InventoryID.INV)));
+		ids.addAll(idsOf(client.getItemContainer(InventoryID.WORN)));
+
+		boolean charge = config.assumeCharged();
+		boolean onlyWearable = config.onlyWearable();
+		int skipped = 0;
+		Map<Integer, Gear> byStats = new LinkedHashMap<>();
+		for (int id : ids)
+		{
+			Equip e = data.item(id);
+			if (e == null)
+			{
+				continue;
+			}
+			Equip stats = charge ? data.charged(e) : e;
+			String name = itemManager.getItemComposition(id).getName();
+			Gear g = new Gear(id, name, stats);
+			if (g.slot < 0)
+			{
+				continue;
+			}
+			if (onlyWearable && !canWear(id))
+			{
+				skipped++;
+				continue;
+			}
+			// several variants with identical stats (e.g. cosmetic recolours) only need trying once
+			byStats.putIfAbsent(stats.id, g);
+		}
+		lastSkipped = skipped;
+		return new ArrayList<>(byStats.values());
+	}
+
+	/** 16x16 sidebar icon: "BIS" in a pixel font on a gold tile. */
+	private static BufferedImage makeIcon()
+	{
+		String[][] glyphs = {
+			{"110", "101", "101", "110", "101", "101", "110"}, // B
+			{"111", "010", "010", "010", "010", "010", "111"}, // I
+			{"011", "100", "100", "010", "001", "001", "110"}, // S
+		};
+		int gold = new Color(200, 160, 60).getRGB();
+		int edge = new Color(110, 80, 20).getRGB();
+		int ink = new Color(30, 24, 16).getRGB();
+		BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < 16; y++)
+		{
+			for (int x = 0; x < 16; x++)
+			{
+				boolean corner = (x == 0 || x == 15) && (y == 0 || y == 15);
+				if (!corner)
+				{
+					img.setRGB(x, y, x == 0 || x == 15 || y == 0 || y == 15 ? edge : gold);
+				}
+			}
+		}
+		for (int g = 0; g < glyphs.length; g++)
+		{
+			for (int row = 0; row < 7; row++)
+			{
+				for (int col = 0; col < 3; col++)
+				{
+					if (glyphs[g][row].charAt(col) == '1')
+					{
+						img.setRGB(2 + g * 4 + col, 4 + row, ink);
+					}
+				}
+			}
+		}
+		return img;
+	}
+}

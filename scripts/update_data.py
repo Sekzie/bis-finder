@@ -1,0 +1,232 @@
+"""Regenerate the plugin's game data in src/main/resources/com/bisfinder/.
+
+Sources:
+  * Monster + equipment stats: the OSRS Wiki DPS calculator's data files
+    (github.com/weirdgloop/osrs-dps-calc, cdn/json), which are built from the OSRS Wiki.
+  * Boss list: the OSRS Wiki's Category:Bosses.
+
+Run:  python scripts/update_data.py
+"""
+import json
+import re
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+RAW = "https://raw.githubusercontent.com/weirdgloop/osrs-dps-calc/main"
+WIKI = "https://oldschool.runescape.wiki/api.php"
+UA = {"User-Agent": "runelite-bis-finder-plugin/data-script"}
+OUT = Path(__file__).resolve().parent.parent / "src/main/resources/com/bisfinder"
+
+CHARGEABLE_FROM = {"Uncharged", "Inactive", "Empty"}
+CHARGED_TO = ["Charged", "Active", "Activated", "New"]
+
+
+def fetch(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        return r.read().decode("utf-8")
+
+
+def wiki_boss_names():
+    names, cont = set(), {}
+    while True:
+        q = {"action": "query", "list": "categorymembers", "cmtitle": "Category:Bosses",
+             "cmnamespace": 0, "cmlimit": 500, "format": "json", **cont}
+        data = json.loads(fetch(WIKI + "?" + urllib.parse.urlencode(q)))
+        names |= {m["title"] for m in data["query"]["categorymembers"]}
+        if "continue" not in data:
+            return names
+        cont = data["continue"]
+
+
+def parse_ammo_table(ts):
+    """Parse ammoForRangedWeapons from the calculator's Equipment.ts: weapon id -> allowed ammo ids."""
+    cats = {}
+    block = ts[ts.index("const commonAmmoCategories"):ts.index("const ammoForRangedWeapons")]
+    for name, body in re.findall(r"(\w+): \[([^\]]*)\]", block):
+        cats[name] = [int(x) for x in re.findall(r"\b\d+\b", body)]
+    for name, base, body in re.findall(r"ret\.(\w+) = \[\.\.\.ret\.(\w+),([^\]]*)\]", block):
+        cats[name] = cats[base] + [int(x) for x in re.findall(r"\b\d+\b", body.split("//")[0])]
+    table = {}
+    block = ts[ts.index("const ammoForRangedWeapons"):ts.index("export enum AmmoApplicability")]
+    for line in block.splitlines():
+        m = re.match(r"\s*(\d+): (.*?),\s*(//.*)?$", line)
+        if not m:
+            continue
+        wid, val = int(m.group(1)), m.group(2)
+        cm = re.match(r"commonAmmoCategories\(\)\.(\w+)", val)
+        if cm:
+            table[wid] = cats[cm.group(1)]
+        else:
+            ids = []
+            for part in re.findall(r"\.\.\.commonAmmoCategories\(\)\.(\w+)|(\d+)", val):
+                ids += cats[part[0]] if part[0] else [int(part[1])]
+            table[wid] = ids
+    return table
+
+
+RAID_LISTS = {
+    # constants.ts list name -> tag stored on the monster
+    "TOMBS_OF_AMASCUT_MONSTER_IDS": "toa", "KEPHRI_OVERLORD_IDS": "kephriOverlord",
+    "TOMBS_OF_AMASCUT_PATH_MONSTER_IDS": "toaPath", "BABA_MONKEY_ROOM_IDS": "babaMonkey",
+    "TOA_WARDEN_CORE_EJECTED_IDS": "toaCore", "TOB_MONSTER_IDS": "tob", "TOB_EM_MONSTER_IDS": "tobEm",
+    "COX_USE_SINGLES_SCALING_IDS": "coxSingles", "COX_MAGIC_IS_DEFENSIVE_IDS": "coxMagicDef",
+    "OLM_IDS": "olm", "OLM_MELEE_HAND_IDS": "olmMelee", "OLM_MAGE_HAND_IDS": "olmMage",
+    "GUARDIAN_IDS": "guardian", "GLOWING_CRYSTAL_IDS": "glowingCrystal", "TEKTON_IDS": "tekton",
+}
+
+
+def parse_id_lists(ts):
+    """Resolve `export const NAME = [ids, ...OTHER]` lists from the calculator's constants.ts."""
+    defs = {m.group(1): m.group(2) for m in
+            re.finditer(r"export const (\w+)\s*(?::[^=]+)?=\s*\[(.*?)\];", ts, re.S)}
+
+    def resolve(name):
+        body = re.sub(r"//[^\n]*", "", defs[name])
+        out = []
+        for spread in re.findall(r"\.\.\.(\w+)", body):
+            out += resolve(spread)
+        out += [int(x) for x in re.findall(r"(?<![\w.])(\d+)(?!\w)", re.sub(r"\.\.\.\w+", "", body))]
+        return out
+
+    tags = {}
+    for name, tag in RAID_LISTS.items():
+        for i in resolve(name):
+            tags.setdefault(i, []).append(tag)
+    return tags
+
+
+UNMODELLED = {"typeless", "dragonfire", "poison", "icy", "breath", "none", "na", "all", "special", "venom"}
+MELEE_WORDS = {"stab", "slash", "crush", "melee"}
+
+
+def parse_attacks(m):
+    """Turn a monster's free-text attack styles into structured attacks we can model.
+
+    Returns (attacks, unmodelled names). Each attack: def = defence bonus it's rolled against,
+    roll = which NPC skill/bonus rolls accuracy, pray = protection prayer that blocks it, max = max hit.
+    """
+    skills, off = m["skills"], m.get("offensive", {})
+    listed = {}
+    for num, kind in re.findall(r"(\d+)\s*\(([^)]*)\)", m.get("max_hit") or ""):
+        listed.setdefault(kind.strip().lower(), int(num))
+    single = re.fullmatch(r"\s*(\d+)\s*", str(m.get("max_hit") or ""))
+
+    def formula(kind):
+        if kind == "melee":
+            return ((9 + skills.get("str", 0)) * (off.get("str", 0) + 64) + 320) // 640
+        if kind == "ranged":
+            return ((9 + skills.get("ranged", 0)) * (off.get("ranged_str", 0) + 64) + 320) // 640
+        return ((9 + skills.get("magic", 0)) * (off.get("magic_str", 0) + 64) + 320) // 640
+
+    attacks, unmodelled, seen = [], [], set()
+    for raw in m.get("style") or []:
+        words = re.sub(r"[^a-z ]", " ", raw.lower()).split()
+        if not words:
+            continue
+        if any(w in UNMODELLED for w in words):
+            unmodelled.append(re.sub(r"[^A-Za-z ]", "", raw).strip())
+            continue
+        first, last = words[0], words[-1]
+        to_kind = lambda w: "melee" if w in MELEE_WORDS else "magic" if w.startswith("magic") else "ranged" if w == "ranged" else None
+        roll, pray = to_kind(first), to_kind(last)
+        if roll is None or pray is None:
+            unmodelled.append(re.sub(r"[^A-Za-z ]", "", raw).strip())
+            continue
+        if roll == "melee":
+            d = next((w for w in words if w in ("stab", "slash", "crush")), "crush")
+        else:
+            d = roll
+        mx = formula(pray)
+        if pray == "magic":
+            mx = listed.get("magic", int(single.group(1)) if single and len(m.get("style")) == 1 else mx)
+        key = (d, roll, pray)
+        if key in seen or mx <= 0:
+            continue
+        seen.add(key)
+        attacks.append({"d": d, "r": roll, "p": pray, "m": mx})
+    return attacks, unmodelled
+
+
+def main():
+    equipment = json.loads(fetch(RAW + "/cdn/json/equipment.json"))
+    monsters = json.loads(fetch(RAW + "/cdn/json/monsters.json"))
+    aliases = {int(k): v for k, v in json.loads(fetch(RAW + "/cdn/json/equipment_aliases.json")).items()}
+    ammo = parse_ammo_table(fetch(RAW + "/src/lib/Equipment.ts"))
+    bosses = wiki_boss_names()
+    raid_tags = parse_id_lists(fetch(RAW + "/src/lib/constants.ts"))
+
+    by_id = {e["id"]: e for e in equipment}
+    charged = {}
+    for e in equipment:
+        if e["version"] in CHARGEABLE_FROM:
+            for v in CHARGED_TO:
+                match = next((x for x in equipment if x["name"] == e["name"] and x["version"] == v), None)
+                if match:
+                    charged[e["id"]] = match["id"]
+                    break
+
+    eq_out = []
+    for e in equipment:
+        o, b = e["offensive"], e["bonuses"]
+        canon = by_id.get(aliases.get(e["id"], e["id"]), e)
+        row = {
+            "id": e["id"], "n": e["name"], "cn": canon["name"], "v": e["version"] or "",
+            "s": e["slot"], "c": e.get("category") or "", "sp": e.get("speed") or 0,
+            "h": 1 if e.get("isTwoHanded") else 0,
+            "o": [o["stab"], o["slash"], o["crush"], o["magic"], o["ranged"]],
+            "b": [b["str"], b["ranged_str"], b["magic_str"], b["prayer"]],
+            "d": [e["defensive"]["stab"], e["defensive"]["slash"], e["defensive"]["crush"],
+                  e["defensive"]["magic"], e["defensive"]["ranged"]],
+        }
+        if e["id"] in charged:
+            row["ch"] = charged[e["id"]]
+        if e["id"] in ammo:
+            row["am"] = ammo[e["id"]]
+        eq_out.append(row)
+
+    mon_out, seen = [], set()
+    for m in monsters:
+        s, d, off = m["skills"], m["defensive"], m.get("offensive", {})
+        if not s.get("hp"):
+            continue
+        weak = m.get("weakness") or None
+        row = {
+            "id": m["id"], "n": m["name"], "v": m.get("version") or "", "lvl": m.get("level") or 0,
+            "sz": m.get("size") or 1, "hp": s["hp"], "def": s["def"], "mag": s.get("magic", 0),
+            "omag": off.get("magic", 0), "atk": s.get("atk", 0), "str": s.get("str", 0), "rng": s.get("ranged", 0),
+            "d": [d.get("stab", 0), d.get("slash", 0), d.get("crush", 0), d.get("magic", 0),
+                  d.get("light", 0), d.get("standard", 0), d.get("heavy", 0)],
+            "fa": d.get("flat_armour") or 0,
+            "at": m.get("attributes") or [],
+            "sl": bool(m.get("is_slayer_monster")),
+            "bo": m["name"] in bosses,
+        }
+        attacks, unmodelled = parse_attacks(m)
+        if attacks:
+            row["ak"] = attacks
+            row["spd"] = m.get("speed") or 4
+            row["ob"] = [off.get("atk", 0), off.get("ranged", 0), off.get("magic", 0)]
+        if unmodelled:
+            row["um"] = unmodelled
+        if m["id"] in raid_tags:
+            row["rt"] = raid_tags[m["id"]]
+        if weak and weak.get("element"):
+            row["we"], row["ws"] = weak["element"], weak.get("severity", 0)
+        key = json.dumps({k: v for k, v in row.items() if k != "id"}, sort_keys=True)
+        if key in seen:
+            continue
+        seen.add(key)
+        mon_out.append(row)
+    mon_out.sort(key=lambda r: (r["n"].lower(), r["v"]))
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "equipment.json").write_text(json.dumps(eq_out, separators=(",", ":")), encoding="utf-8")
+    (OUT / "monsters.json").write_text(json.dumps(mon_out, separators=(",", ":")), encoding="utf-8")
+    (OUT / "aliases.json").write_text(json.dumps(aliases, separators=(",", ":")), encoding="utf-8")
+    print(f"{len(eq_out)} items, {len(mon_out)} monsters ({sum(m['bo'] for m in mon_out)} boss entries), "
+          f"{len(aliases)} aliases, {len(ammo)} ammo rules")
+
+
+if __name__ == "__main__":
+    main()

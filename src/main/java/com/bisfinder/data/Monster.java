@@ -1,0 +1,115 @@
+package com.bisfinder.data;
+
+import java.util.Arrays;
+
+/** A monster as stored in monsters.json (generated from the OSRS Wiki DPS calculator data). */
+public final class Monster
+{
+	public int id;
+	/** Name. */
+	public String n;
+	/** Version / phase, e.g. "Enraged". */
+	public String v;
+	/** Combat level. */
+	public int lvl;
+	/** Size in tiles. */
+	public int sz;
+	public int hp;
+	/** Defence level. */
+	public int def;
+	/** Magic level. */
+	public int mag;
+	/** Magic attack bonus (used by the Twisted bow). */
+	public int omag;
+	/** Attack, strength and ranged levels (raid scaling uses them). */
+	public int atk;
+	public int str;
+	public int rng;
+	/** One regular attack the monster can use. */
+	public static final class Attack
+	{
+		/** Defence bonus it rolls against: stab, slash, crush, ranged, magic. */
+		public String d;
+		/** NPC skill + bonus used for its accuracy: melee, ranged, magic. */
+		public String r;
+		/** Protection prayer that blocks it: melee, ranged, magic. */
+		public String p;
+		/** Max hit. */
+		public int m;
+	}
+
+	/** Regular attacks (empty if none can be modelled). */
+	public java.util.List<Attack> ak;
+	/** Attack speed in ticks. */
+	public int spd;
+	/** Offensive accuracy bonuses: melee attack, ranged, magic. */
+	public int[] ob;
+	/** Attack styles that can't be modelled (typeless, dragonfire, poison...). */
+	public String[] um;
+	/** Raid tags: toa, tob, tobEm, coxSingles, olm, tekton, ... */
+	public String[] rt;
+	/** Defence bonuses: stab, slash, crush, magic, light ranged, standard ranged, heavy ranged. */
+	public int[] d;
+	/** Flat armour. */
+	public int fa;
+	/** Attributes: demon, dragon, undead, kalphite, flying, ... */
+	public String[] at;
+	/** Slayer monster. */
+	public boolean sl;
+	/** On the wiki's list of bosses. */
+	public boolean bo;
+	/** Elemental weakness and its severity (%). */
+	public String we;
+	public int ws;
+
+	public boolean has(String attribute)
+	{
+		return at != null && Arrays.asList(at).contains(attribute);
+	}
+
+	public boolean tagged(String tag)
+	{
+		return rt != null && Arrays.asList(rt).contains(tag);
+	}
+
+	/** Monsters only found in the Wilderness. */
+	private static final java.util.Set<String> WILDERNESS_ONLY = new java.util.HashSet<>(Arrays.asList(
+		"Artio", "Callisto", "Calvar'ion", "Vet'ion", "Spindel", "Venenatis", "Chaos Elemental", "Chaos Fanatic",
+		"Crazy archaeologist", "Scorpia", "Scorpia's offspring", "Lava dragon", "Elder Chaos druid", "Mammoth", "Rogue",
+		"Deadly red spider", "Zombie pirate", "Ent"));
+	/** Monsters found both in and out of the Wilderness. */
+	private static final java.util.Set<String> WILDERNESS_SOMETIMES = new java.util.HashSet<>(Arrays.asList(
+		"Chaos druid", "Ice warrior", "Ice giant", "Green dragon", "Black dragon", "Blue dragon", "Skeleton Hellhound",
+		"Hill giant", "Moss giant", "Black demon", "Greater demon", "Lesser demon", "Hellhound", "Earth warrior",
+		"Bandit", "Dark warrior", "Giant spider", "Poison spider", "Scorpion", "Skeleton", "Bear", "Grizzly bear"));
+
+	/** Always fought in the Wilderness (so Wilderness weapon bonuses apply by default). */
+	public boolean wildernessOnly()
+	{
+		return WILDERNESS_ONLY.contains(n) || n.startsWith("Revenant") || n.contains("Wilderness")
+			|| (v != null && v.contains("Wilderness"));
+	}
+
+	/** Can be fought in the Wilderness at all. */
+	public boolean inWilderness()
+	{
+		return wildernessOnly() || WILDERNESS_SOMETIMES.contains(n);
+	}
+
+	/** Whether raid settings (party size, invocation level) affect this monster. */
+	public boolean isRaid()
+	{
+		return has("xerician") || tagged("toa") || tagged("tob") || tagged("tobEm");
+	}
+
+	public String displayName()
+	{
+		return v == null || v.isEmpty() ? n : n + " (" + v + ")";
+	}
+
+	@Override
+	public String toString()
+	{
+		return displayName();
+	}
+}

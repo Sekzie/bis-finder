@@ -1,0 +1,844 @@
+package com.bisfinder.calc;
+
+import com.bisfinder.calc.CombatStyle.Type;
+import com.bisfinder.data.Equip;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Searches the player's gear for the highest-DPS loadout in one combat style.
+ *
+ * For each weapon it starts from a greedy pick (and from every gear set the player owns in full,
+ * since set effects need several pieces at once), then swaps one slot at a time while DPS improves.
+ */
+public final class Optimizer
+{
+	public enum Group
+	{
+		MELEE("Melee"), RANGED("Ranged"), MAGIC("Magic");
+
+		public final String label;
+
+		Group(String label)
+		{
+			this.label = label;
+		}
+
+		boolean matches(Type t)
+		{
+			switch (this)
+			{
+				case MELEE:
+					return t.melee();
+				case RANGED:
+					return t == Type.RANGED;
+				default:
+					return t == Type.MAGIC;
+			}
+		}
+	}
+
+	/** What "best" means. */
+	public enum Goal
+	{
+		MAX_DPS("Max DPS"),
+		BALANCED("Balanced (least damage taken per kill)"),
+		MAX_DEFENCE("Max defence (keep some DPS)");
+
+		private final String label;
+
+		Goal(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	public static final class SpecOption
+	{
+		public final Gear weapon;
+		public final int cost;
+		public final DpsCalc.Eval eval;
+
+		SpecOption(Gear weapon, int cost, DpsCalc.Eval eval)
+		{
+			this.weapon = weapon;
+			this.cost = cost;
+			this.eval = eval;
+		}
+
+		/** Expected damage from a full (100%) special attack bar. */
+		public double perFullBar()
+		{
+			return perEnergy(100);
+		}
+
+		/** Expected damage from the specs that fit in {@code energy}% special energy. */
+		public double perEnergy(int energy)
+		{
+			return eval.expected * (energy / cost);
+		}
+	}
+
+	public static final class Result
+	{
+		public final Group group;
+		public final Loadout loadout;
+		public final DpsCalc.Eval eval;
+		public final List<SpecOption> specs;
+		public final double ttkSeconds;
+		/** Damage taken from the monster's regular attacks. */
+		public DefenceCalc.Incoming incoming;
+
+		Result(Group group, Loadout loadout, DpsCalc.Eval eval, List<SpecOption> specs, double ttkSeconds)
+		{
+			this.group = group;
+			this.loadout = loadout;
+			this.eval = eval;
+			this.specs = specs;
+			this.ttkSeconds = ttkSeconds;
+		}
+	}
+
+	/** Gear sets whose effect needs several pieces worn together. Each row: one slot's acceptable names. */
+	private static final String[][][] SETS = {
+		{{"Void melee helm", "Void melee helm (or)"}, {"Void knight top", "Void knight top (or)", "Elite void top", "Elite void top (or)"},
+			{"Void knight robe", "Void knight robe (or)", "Elite void robe", "Elite void robe (or)"}, {"Void knight gloves"}},
+		{{"Void ranger helm", "Void ranger helm (or)"}, {"Elite void top", "Elite void top (or)", "Void knight top", "Void knight top (or)"},
+			{"Elite void robe", "Elite void robe (or)", "Void knight robe", "Void knight robe (or)"}, {"Void knight gloves"}},
+		{{"Void mage helm", "Void mage helm (or)"}, {"Elite void top", "Elite void top (or)", "Void knight top", "Void knight top (or)"},
+			{"Elite void robe", "Elite void robe (or)", "Void knight robe", "Void knight robe (or)"}, {"Void knight gloves"}},
+		{{"Obsidian helmet"}, {"Obsidian platebody"}, {"Obsidian platelegs"}},
+		{{"Blood Moon helm"}, {"Blood Moon chestplate"}, {"Blood Moon tassets"}},
+		{{"Crystal helm"}, {"Crystal body"}, {"Crystal legs"}},
+		{{"Inquisitor's great helm"}, {"Inquisitor's hauberk"}, {"Inquisitor's plateskirt"}},
+		{{"Verac's helm"}, {"Verac's brassard"}, {"Verac's plateskirt"}},
+		{{"Karil's coif"}, {"Karil's leathertop"}, {"Karil's leatherskirt"}, {"Amulet of the Damned"}},
+		{{"Ahrim's hood"}, {"Ahrim's robetop"}, {"Ahrim's robeskirt"}, {"Amulet of the Damned"}},
+	};
+
+	/** Name fragments of items with effects that raw stats don't show; never pruned. */
+	private static final String[] SPECIAL = {
+		"Slayer helmet", "Black mask", "V's helm", "Salve amulet", "Void", "Crystal ", "Obsidian", "Inquisitor's",
+		"Blood Moon", "Verac's", "Karil's", "Ahrim's", "Amulet of the Damned", "Berserker necklace", "Amulet of ",
+		"Elemental amulet", "Tome of", "Chaos gauntlets", "Confliction gauntlets", "Brimstone ring", "Dizana's",
+		"Efaritay's aid", "Virtus", "Justiciar", "Elysian", "Rondache", "Saradomin cape", "Guthix cape", "Zamorak cape",
+		"Saradomin max cape", "Guthix max cape", "Zamorak max cape",
+		"Amulet of avarice", "Crystal blessing", "Gadderhammer",
+	};
+
+	private static final int WEAPONS_TO_REFINE = 12;
+	private static final int MAX_PASSES = 4;
+
+	private final PlayerSetup p;
+	private final Target t;
+	private final Map<Integer, List<Gear>> bySlot = new HashMap<>();
+	/** Slots the player fixed to a specific item (e.g. prayer gear); the rest is optimized around them. */
+	private final Map<Integer, Gear> locks = new HashMap<>();
+	private Gear bestDart;
+	private Goal goal = Goal.MAX_DPS;
+	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
+	/** Max defence must keep at least this fraction of the best possible DPS. */
+	private double minDpsFraction = 0.75;
+	/** Set while optimizing for Max defence: the DPS floor for the current style. */
+	private double dpsFloor;
+
+	/** What to optimize for, and which protection prayer you'll use. */
+	public void setGoal(Goal goal, DefenceCalc.Protect protect)
+	{
+		this.goal = goal;
+		this.protect = protect;
+	}
+
+	/** For Max defence: the share of your best DPS (0-1) a tank setup must still deal. */
+	public void setMinDpsFraction(double fraction)
+	{
+		this.minDpsFraction = Math.max(0, Math.min(1, fraction));
+	}
+
+	public Optimizer(List<Gear> owned, PlayerSetup p, Target t)
+	{
+		this.p = p;
+		this.t = t;
+		for (Gear g : owned)
+		{
+			if (g.slot >= 0)
+			{
+				bySlot.computeIfAbsent(g.slot, k -> new ArrayList<>()).add(g);
+			}
+			if (g.slot == Slots.WEAPON && g.name().endsWith(" dart") && (bestDart == null
+				|| g.stats.rangedStr() > bestDart.stats.rangedStr()))
+			{
+				bestDart = g;
+			}
+		}
+	}
+
+	/** Forces a slot to always hold this item. */
+	public void lock(int slot, Gear g)
+	{
+		locks.put(slot, g);
+	}
+
+	private boolean locked(int slot)
+	{
+		return locks.containsKey(slot);
+	}
+
+	private static boolean isSpecial(Gear g)
+	{
+		String n = g.name();
+		for (String s : SPECIAL)
+		{
+			if (n.contains(s))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private int[] relevant(Gear g, Group group)
+	{
+		if (goal != Goal.MAX_DPS)
+		{
+			int[] off = offensive(g, group);
+			int[] out = java.util.Arrays.copyOf(off, off.length + 5);
+			for (int i = 0; i < 5; i++)
+			{
+				out[off.length + i] = g.stats.defence(i);
+			}
+			return out;
+		}
+		return offensive(g, group);
+	}
+
+	private static int[] offensive(Gear g, Group group)
+	{
+		switch (group)
+		{
+			case MELEE:
+				return new int[]{g.stats.stab(), g.stats.slash(), g.stats.crush(), g.stats.str()};
+			case RANGED:
+				return new int[]{g.stats.ranged(), g.stats.rangedStr()};
+			default:
+				return new int[]{g.stats.magic(), g.stats.magicDmg()};
+		}
+	}
+
+	/** Items worth trying in a slot: anything with useful stats or effects, minus items strictly worse than another. */
+	private List<Gear> candidates(int slot, Group group)
+	{
+		if (locked(slot))
+		{
+			List<Gear> only = new ArrayList<>();
+			only.add(locks.get(slot));
+			return only;
+		}
+		List<Gear> all = bySlot.getOrDefault(slot, new ArrayList<>());
+		List<Gear> useful = new ArrayList<>();
+		for (Gear g : all)
+		{
+			int sum = 0;
+			for (int v : relevant(g, group))
+			{
+				sum += Math.max(0, v);
+			}
+			if (sum > 0 || isSpecial(g))
+			{
+				useful.add(g);
+			}
+		}
+		List<Gear> out = new ArrayList<>();
+		outer:
+		for (Gear a : useful)
+		{
+			if (!isSpecial(a) && slot != Slots.AMMO)
+			{
+				int[] ra = relevant(a, group);
+				for (Gear b : useful)
+				{
+					if (a == b)
+					{
+						continue;
+					}
+					int[] rb = relevant(b, group);
+					boolean geq = true;
+					boolean gt = false;
+					for (int i = 0; i < ra.length; i++)
+					{
+						if (rb[i] < ra[i])
+						{
+							geq = false;
+							break;
+						}
+						if (rb[i] > ra[i])
+						{
+							gt = true;
+						}
+					}
+					boolean duplicate = !gt && useful.indexOf(b) < useful.indexOf(a);
+					if (geq && (gt || duplicate))
+					{
+						continue outer;
+					}
+				}
+			}
+			out.add(a);
+		}
+		return out;
+	}
+
+	private List<Gear> ammoFor(Gear weapon, List<Gear> ammoCandidates)
+	{
+		if (locked(Slots.AMMO))
+		{
+			List<Gear> only = new ArrayList<>();
+			only.add(locks.get(Slots.AMMO));
+			return only;
+		}
+		if (weapon.stats.am == null || weapon.stats.am.length == 0)
+		{
+			// Bowfa, crystal bow, blowpipe, thrown weapons: the ammo slot's ranged bonuses don't count,
+			// so only keep items that help some other way (god blessings with defence, etc.)
+			List<Gear> ok = new ArrayList<>();
+			for (Gear a : ammoCandidates)
+			{
+				if (helpsWithoutFiring(a))
+				{
+					ok.add(a);
+				}
+			}
+			return ok;
+		}
+		List<Gear> ok = new ArrayList<>();
+		for (Gear a : bySlot.getOrDefault(Slots.AMMO, new ArrayList<>()))
+		{
+			for (int id : weapon.stats.am)
+			{
+				if (id == a.stats.id || id == a.displayId)
+				{
+					ok.add(a);
+					break;
+				}
+			}
+		}
+		return ok;
+	}
+
+	/** Whether an ammo-slot item does anything when the weapon doesn't fire it. */
+	private boolean helpsWithoutFiring(Gear a)
+	{
+		Equip e = a.stats;
+		if (e.stab() > 0 || e.slash() > 0 || e.crush() > 0 || e.str() > 0 || e.magic() > 0 || e.magicDmg() > 0)
+		{
+			return true;
+		}
+		if (goal != Goal.MAX_DPS)
+		{
+			for (int i = 0; i < 5; i++)
+			{
+				if (e.defence(i) > 0)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private List<CombatStyle> styles(Gear weapon, Group group)
+	{
+		List<CombatStyle> out = new ArrayList<>();
+		for (CombatStyle s : CombatStyle.forCategory(weapon.stats.category()))
+		{
+			if (group.matches(s.type))
+			{
+				out.add(s);
+			}
+		}
+		return out;
+	}
+
+	private List<Spell> spellsFor(CombatStyle style)
+	{
+		List<Spell> out = new ArrayList<>();
+		if (!style.isAutocast())
+		{
+			out.add(null);
+			return out;
+		}
+		if (forcedSpellUsable())
+		{
+			out.add(p.spell);
+			return out;
+		}
+		return Spell.candidates(p.baseMagic, p.ancients, p.arceuus);
+	}
+
+	/** The player's chosen spell, if they can cast it and it works on this monster. Otherwise the best spell is used. */
+	public boolean forcedSpellUsable()
+	{
+		Spell s = p.spell;
+		if (s == null || s.level > p.baseMagic)
+		{
+			return false;
+		}
+		if ((s.book == Spell.Book.ANCIENT && !p.ancients) || (s.book == Spell.Book.ARCEUUS && !p.arceuus))
+		{
+			return false;
+		}
+		if (s.isDemonbane() && !t.has("demon"))
+		{
+			return false;
+		}
+		return s != Spell.CRUMBLE_UNDEAD || t.has("undead");
+	}
+
+	/** Higher is better. Loadouts that can't damage the monster score -infinity. */
+	private double dps(Loadout l)
+	{
+		double dps = DpsCalc.evaluate(l, p, t, false, false).dps;
+		if (dps <= 0)
+		{
+			return Double.NEGATIVE_INFINITY;
+		}
+		if (goal == Goal.MAX_DPS)
+		{
+			return dps;
+		}
+		double taken = DefenceCalc.evaluate(l, p, t, protect, false).dps;
+		if (goal == Goal.MAX_DEFENCE)
+		{
+			if (dps < dpsFloor)
+			{
+				// below the DPS floor: heavily penalised, but still ordered so the search climbs towards it
+				return -1e6 - 1e6 * (dpsFloor - dps) / Math.max(dpsFloor, 1e-9);
+			}
+			return -taken + 1e-4 * dps;
+		}
+		// damage taken per kill is proportional to damage taken per second / damage dealt per second
+		return -(taken / dps) + 1e-6 * dps;
+	}
+
+	/** Picks the best attack style (and spell) for the loadout as it stands. */
+	private double chooseStyle(Loadout l, List<CombatStyle> styles)
+	{
+		double best = Double.NEGATIVE_INFINITY;
+		CombatStyle bestStyle = styles.get(0);
+		Spell bestSpell = null;
+		for (CombatStyle s : styles)
+		{
+			for (Spell sp : spellsFor(s))
+			{
+				l.style = s;
+				l.spell = sp;
+				double d = dps(l);
+				if (d > best)
+				{
+					best = d;
+					bestStyle = s;
+					bestSpell = sp;
+				}
+			}
+		}
+		l.style = bestStyle;
+		l.spell = bestSpell;
+		return best;
+	}
+
+	private int score(Gear g, Group group)
+	{
+		int[] r = offensive(g, group);
+		int s = 0;
+		for (int i = 0; i < r.length; i++)
+		{
+			// strength-type bonuses (last entry) are worth more than accuracy
+			s += (i == r.length - 1 ? 3 : 1) * r[i];
+		}
+		if (goal != Goal.MAX_DPS)
+		{
+			int def = 0;
+			for (int i = 0; i < 5; i++)
+			{
+				def += g.stats.defence(i);
+			}
+			s = goal == Goal.MAX_DEFENCE ? def + s / 10 : s + def / 3;
+		}
+		return s;
+	}
+
+	private Loadout greedy(Gear weapon, Group group, Map<Integer, List<Gear>> cands)
+	{
+		Loadout l = new Loadout();
+		l.set(Slots.WEAPON, weapon);
+		l.dart = bestDart;
+		for (int slot : Slots.NON_WEAPON)
+		{
+			if (slot == Slots.SHIELD && weapon.stats.twoHanded())
+			{
+				continue;
+			}
+			if (locked(slot))
+			{
+				l.set(slot, locks.get(slot));
+				continue;
+			}
+			Gear best = null;
+			int bestScore = 0;
+			for (Gear g : cands.get(slot))
+			{
+				int s = score(g, group);
+				if (s > bestScore || (best == null && slot == Slots.AMMO && weapon.stats.am != null && weapon.stats.am.length > 0))
+				{
+					bestScore = s;
+					best = g;
+				}
+			}
+			l.set(slot, best);
+		}
+		return l;
+	}
+
+	private List<Loadout> seeds(Loadout base, Gear weapon)
+	{
+		List<Loadout> out = new ArrayList<>();
+		for (String[][] set : SETS)
+		{
+			Loadout l = base.copy();
+			boolean complete = true;
+			for (String[] piece : set)
+			{
+				Gear found = findOwned(piece, weapon);
+				if (found == null || (locked(found.slot) && locks.get(found.slot).stats.id != found.stats.id))
+				{
+					complete = false;
+					break;
+				}
+				l.set(found.slot, found);
+			}
+			if (complete)
+			{
+				out.add(l);
+			}
+		}
+		return out;
+	}
+
+	private Gear findOwned(String[] names, Gear weapon)
+	{
+		for (String n : names)
+		{
+			for (List<Gear> list : bySlot.values())
+			{
+				for (Gear g : list)
+				{
+					if (g.name().equals(n) && !(g.slot == Slots.SHIELD && weapon.stats.twoHanded()))
+					{
+						return g;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Tries putting each effect item (salve, slayer helm, ...) in while also changing one other slot,
+	 * since effects that replace each other only pay off when both slots change together.
+	 */
+	private double pairSwaps(Loadout l, Map<Integer, List<Gear>> cands, double current)
+	{
+		boolean twoHanded = l.weapon().stats.twoHanded();
+		boolean improved = true;
+		for (int round = 0; round < 2 && improved; round++)
+		{
+			improved = false;
+			for (int a : Slots.NON_WEAPON)
+			{
+				if ((a == Slots.SHIELD && twoHanded) || locked(a))
+				{
+					continue;
+				}
+				for (Gear special : cands.get(a))
+				{
+					if (!isSpecial(special) || special == l.get(a))
+					{
+						continue;
+					}
+					for (int b : Slots.NON_WEAPON)
+					{
+						if (b == a || (b == Slots.SHIELD && twoHanded) || locked(b))
+						{
+							continue;
+						}
+						Gear keepA = l.get(a);
+						Gear keepB = l.get(b);
+						List<Gear> options = new ArrayList<>(cands.get(b));
+						options.add(null);
+						Gear bestB = null;
+						boolean found = false;
+						l.set(a, special);
+						for (Gear g : options)
+						{
+							l.set(b, g);
+							double d = dps(l);
+							if (d > current + 1e-9)
+							{
+								current = d;
+								bestB = g;
+								found = true;
+							}
+						}
+						if (found)
+						{
+							l.set(b, bestB);
+							improved = true;
+						}
+						else
+						{
+							l.set(a, keepA);
+							l.set(b, keepB);
+						}
+					}
+				}
+			}
+		}
+		return current;
+	}
+
+	private double descend(Loadout l, Map<Integer, List<Gear>> cands, double current)
+	{
+		boolean twoHanded = l.weapon().stats.twoHanded();
+		for (int pass = 0; pass < MAX_PASSES; pass++)
+		{
+			boolean improved = false;
+			for (int slot : Slots.NON_WEAPON)
+			{
+				if ((slot == Slots.SHIELD && twoHanded) || locked(slot))
+				{
+					continue;
+				}
+				Gear keep = l.get(slot);
+				List<Gear> options = new ArrayList<>(cands.get(slot));
+				options.add(null);
+				for (Gear g : options)
+				{
+					if (g == keep)
+					{
+						continue;
+					}
+					l.set(slot, g);
+					double d = dps(l);
+					if (d > current + 1e-9)
+					{
+						current = d;
+						keep = g;
+						improved = true;
+					}
+				}
+				l.set(slot, keep);
+			}
+			if (!improved)
+			{
+				break;
+			}
+		}
+		return current;
+	}
+
+	public Result best(Group group)
+	{
+		if (goal == Goal.MAX_DEFENCE)
+		{
+			// you still have to kill the boss: find the best DPS first, then the tankiest setup above the floor
+			goal = Goal.MAX_DPS;
+			Result fastest = bestFor(group);
+			goal = Goal.MAX_DEFENCE;
+			if (fastest == null)
+			{
+				return null;
+			}
+			dpsFloor = fastest.eval.dps * minDpsFraction;
+		}
+		return bestFor(group);
+	}
+
+	private Result bestFor(Group group)
+	{
+		Map<Integer, List<Gear>> common = new HashMap<>();
+		for (int slot : Slots.NON_WEAPON)
+		{
+			common.put(slot, candidates(slot, group));
+		}
+
+		// Quick first pass: every weapon with greedy gear, keep the most promising ones.
+		List<Object[]> ranked = new ArrayList<>();
+		List<Gear> weapons = new ArrayList<>(bySlot.getOrDefault(Slots.WEAPON, new ArrayList<>()));
+		if (locked(Slots.WEAPON))
+		{
+			weapons.clear();
+			weapons.add(locks.get(Slots.WEAPON));
+		}
+		for (Gear w : weapons)
+		{
+			if (w.stats.twoHanded() && locked(Slots.SHIELD))
+			{
+				continue;
+			}
+			List<CombatStyle> styles = styles(w, group);
+			if (styles.isEmpty() || w.stats.category().isEmpty())
+			{
+				continue;
+			}
+			if ((w.name().equals("Toxic blowpipe") || w.name().equals("Blazing blowpipe")) && bestDart == null)
+			{
+				continue;
+			}
+			Map<Integer, List<Gear>> cands = new HashMap<>(common);
+			if (group == Group.RANGED)
+			{
+				List<Gear> ammo = ammoFor(w, common.get(Slots.AMMO));
+				if (ammo.isEmpty() && w.stats.am != null && w.stats.am.length > 0)
+				{
+					continue;
+				}
+				cands.put(Slots.AMMO, ammo);
+			}
+			Loadout l = greedy(w, group, cands);
+			double d = chooseStyle(l, styles);
+			if (d > Double.NEGATIVE_INFINITY)
+			{
+				ranked.add(new Object[]{w, d, cands, styles});
+			}
+		}
+		ranked.sort(Comparator.comparingDouble((Object[] o) -> -(double) o[1]));
+
+		Loadout best = null;
+		double bestDps = Double.NEGATIVE_INFINITY;
+		for (int i = 0; i < Math.min(WEAPONS_TO_REFINE, ranked.size()); i++)
+		{
+			Gear w = (Gear) ranked.get(i)[0];
+			@SuppressWarnings("unchecked")
+			Map<Integer, List<Gear>> cands = (Map<Integer, List<Gear>>) ranked.get(i)[2];
+			@SuppressWarnings("unchecked")
+			List<CombatStyle> styles = (List<CombatStyle>) ranked.get(i)[3];
+
+			Loadout start = greedy(w, group, cands);
+			List<Loadout> starts = new ArrayList<>();
+			starts.add(start);
+			starts.addAll(seeds(start, w));
+			for (Loadout l : starts)
+			{
+				double d = chooseStyle(l, styles);
+				d = descend(l, cands, d);
+				d = chooseStyle(l, styles);
+				d = descend(l, cands, d);
+				d = pairSwaps(l, cands, d);
+				d = descend(l, cands, d);
+				if (d > bestDps)
+				{
+					bestDps = d;
+					best = l.copy();
+				}
+			}
+		}
+		if (best == null)
+		{
+			return null;
+		}
+		DpsCalc.Eval eval = DpsCalc.evaluate(best, p, t, false, true);
+		Result result = new Result(group, best, eval, specs(best, group), DpsCalc.timeToKill(best, p, t, eval));
+		result.incoming = DefenceCalc.evaluate(best, p, t, protect, true);
+		return result;
+	}
+
+	/** Special attack weapons the player owns, ranked by damage per full spec bar, used with this loadout. */
+	private List<SpecOption> specs(Loadout base, Group group)
+	{
+		List<SpecOption> out = new ArrayList<>();
+		for (Gear w : bySlot.getOrDefault(Slots.WEAPON, new ArrayList<>()))
+		{
+			String baseName = w.name().replaceAll("\\s*\\(p\\+*\\)$", "");
+			Integer cost = DpsCalc.SPEC_COSTS.get(w.name());
+			if (cost == null)
+			{
+				cost = DpsCalc.SPEC_COSTS.get(baseName);
+			}
+			// poisoned / cosmetic variants of a weapon only need listing once
+			boolean seen = false;
+			for (SpecOption o : out)
+			{
+				if (o.weapon.name().replaceAll("\\s*\\(p\\+*\\)$", "").equals(baseName))
+				{
+					seen = true;
+					break;
+				}
+			}
+			if (seen)
+			{
+				continue;
+			}
+			if (cost == null)
+			{
+				continue;
+			}
+			List<CombatStyle> styles = styles(w, group);
+			if (styles.isEmpty())
+			{
+				continue;
+			}
+			Loadout l = base.copy();
+			l.set(Slots.WEAPON, w);
+			l.spell = null;
+			if (w.stats.twoHanded())
+			{
+				l.set(Slots.SHIELD, null);
+			}
+			if (w.stats.am != null && w.stats.am.length > 0)
+			{
+				Gear bestAmmo = null;
+				for (Gear a : ammoFor(w, new ArrayList<>()))
+				{
+					if (bestAmmo == null || a.stats.rangedStr() > bestAmmo.stats.rangedStr())
+					{
+						bestAmmo = a;
+					}
+				}
+				if (bestAmmo == null)
+				{
+					continue;
+				}
+				l.set(Slots.AMMO, bestAmmo);
+			}
+			DpsCalc.Eval best = null;
+			for (CombatStyle s : styles)
+			{
+				if (s.isAutocast())
+				{
+					continue;
+				}
+				l.style = s;
+				DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, true, false);
+				if (best == null || e.expected > best.expected)
+				{
+					best = e;
+				}
+			}
+			if (best != null && best.expected > 0)
+			{
+				out.add(new SpecOption(w, cost, best));
+			}
+		}
+		out.sort(Comparator.comparingDouble((SpecOption s) -> -s.perFullBar()));
+		return out;
+	}
+}

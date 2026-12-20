@@ -1,0 +1,76 @@
+# BIS Finder: to do
+
+## Plugin Hub roadmap (in order of importance)
+1. Licensing: research done (see below). Still to do: contact Weird Gloop via the wiki's Special:Contact page and get an
+   answer in writing about the data files; choose the plugin's license.
+2. Git + public GitHub repo: local repo set up (branch main, nothing committed yet). You create the GitHub repo and push.
+3. Hub files: DONE (README, LICENSE BSD-2 by Sekzie, DATA-LICENSE.md, icon.png 48x48, runelite-plugin.properties).
+   The test launcher in src/test is the Hub template's own, so it stays.
+4. Fall back to RuneLite's own item stats for equipment missing from our data (new items work on release day).
+5. Weekly GitHub Action: refresh the data, open a PR when it changes, warn when the wiki calculator's formulas change.
+6. Submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
+
+### Licensing findings (not legal advice)
+- osrs-dps-calc code is GPL-3.0; its data (cdn/json) has no licence of its own and is described as wiki data.
+- OSRS Wiki content is CC BY-NC-SA 3.0 (attribution required; non-commercial; derived data stays share-alike).
+  GPL-3.0 and CC BY-NC-SA are not compatible, so don't relicense the bundled data under GPL or BSD: keep its own licence
+  stated separately.
+- Plugin Hub: LICENSE file required (BSD-2 suggested), GPL not excluded; no rule against bundled data; no ads, donations
+  or paid features (keeps it non-commercial); don't imply Jagex endorsement; check Jagex's third-party client guidelines.
+- Never copy code from osrs-dps-calc (ours is an independent Java reimplementation). Record the date of each data snapshot.
+
+## Queued for next update
+(empty)
+
+## Done in v0.2.9
+- Collapsed headers read "Monster: ..." and "Goal: ..."; About has clickable credit links (OSRS Wiki, Wiki DPS
+  calculator, DPS calculator team on GitHub).
+
+## Done in v0.2.8
+- Goal / Protecting / "Keep DPS at least" moved into a collapsible "Goal" section (collapsed header shows e.g.
+  "Max DPS, Auto prayer"); gap restored under the search bar.
+
+## Done in v0.2.7
+- "Auto (best)" prayer label fits; search box background shows on first open; Defence reduction note shortened to
+  "(no melee)"; Monster is now a collapsible section (shows the picked monster in its header when collapsed).
+
+Ideas and bugs noted 2026-12-20, with what's needed for each.
+
+## Done 2026-12-20
+- **Spell choice:** "Magic (Spell, Mark of Darkness)" section with a Spell dropdown (Auto, or any spell). If the chosen spell can't be used (level, spellbook setting, or e.g. Demonbane on a non-demon), the best spell is used and the "Assumes" line says so.
+- **Summary line:** now wraps over two lines inside the panel.
+- **Ammo with Bowfa / crystal bow / blowpipe / thrown weapons:** the ammo slot is left empty unless an item helps without being fired.
+- **Mark of Darkness:** Demonbane spells get 40% accuracy instead of 20% (doubled with Purging staff) and +25% damage (50% with Purging staff). All demonbane bonuses, weapons included, now scale with the demon's vulnerability (Duke Sucellus 70%, Yama 120%, ...), as in the wiki calculator.
+- Build output moved to `%USERPROFILE%\.bis-finder\build`, because OneDrive locks files in the project folder while it syncs.
+
+## Still open from that list
+- Charge (god spells) and other magic buffs.
+
+## Audit against the wiki DPS calculator (2026-12-20, v0.2.0)
+Compared every rule in the wiki calculator's source (PlayerVsNPCCalc, BaseCalc, SpellMax, Equipment) with ours. Added:
+- Elemental fragments (+2 max hit per element), Amulet of avarice + Forinthry surge vs revenants, Tumeken's shadow x4 in ToA,
+  Keris partisan of amascut penalty only outside ToA, Keris partisan of the sun (<25% HP in ToA), Crystal blessing,
+  Obligator (passive re-rolls, size bonus, 3-tick Smash), Ogre bows, Holy water, Sanguinesti +8 proc, Twinflame second hit,
+  Seeking arrows (min hit 3), Ascension crossbows (halved diamond/onyx procs), Efaritay's aid and vampyre-slaying damage,
+  salamander magic (Blaze) max hits, Gadderhammer vs shades, CoX Guardians (pickaxe + Mining).
+- Boss rules: P2 Wardens, Verzik P1 limits, Tekton/Olm/Glowing crystal/Ice demon/Slagilith/Zogre reductions, Nightmare totems,
+  Fragment of Seren, Tormented Demon (shielded), Hueycoatl tail, Yama's Glyphic Attenuation (prayer bonus), Respiratory system,
+  Royal Titan elementals, Eclipse Moon clone, araxytes, always-max / one-hit / guaranteed-accuracy monsters, monsters that use
+  Defence against magic, the full immunity lists, Kraken minimum 1.
+- Kill time recalculated HP by HP when it depends on HP: Vardorvis (defence drops as he loses HP), ruby bolts, Keris of the sun.
+
+### Phase setting (v0.2.1)
+- A "Phase" dropdown appears for bosses with phases, same options as the wiki calculator: Tormented Demon, Araxxor (enraged),
+  Hueycoatl (pillar), Royal Titans (melee range), Doom of Mokhaiotl, Abyssal Sire (transition), Yama (tank using magic),
+  Maggot King (melee punish), Mad Angel, Bork, Ocellus.
+
+### Still not modelled (niche)
+- Special attacks the wiki also lacks or only partly models; Soulreaper axe spec; Sunspear finisher; Lightbearer spec regen.
+- Magic secateurs vs tanglefoots (Farming level); Dharok's set (needs current HP).
+
+## Earlier ideas still open
+- Recoil damage (Ring of recoil / suffering, Echo boots) based on damage taken.
+- Optional daily auto-update of monster/item data (off by default), plus a weekly GitHub Action that refreshes the bundled data.
+- Sideload a built jar so the plugin runs from the normal Jagex Launcher RuneLite.
+- Credit sources and sort out licensing (wiki DPS calculator data is GPL) before any Plugin Hub submission.
+- Rename the `best-setup` folder to `bis-finder`.

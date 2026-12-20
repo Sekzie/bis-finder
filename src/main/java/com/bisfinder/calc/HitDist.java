@@ -1,0 +1,259 @@
+package com.bisfinder.calc;
+
+import java.util.Arrays;
+
+/**
+ * Probability distribution of one hitsplat's damage, split into accurate and inaccurate hits
+ * (some effects only apply to accurate hits). Index = damage.
+ */
+final class HitDist
+{
+	double[] acc;
+	double[] miss;
+
+	private HitDist(int size)
+	{
+		acc = new double[size];
+		miss = new double[size];
+	}
+
+	static HitDist zero()
+	{
+		HitDist d = new HitDist(1);
+		d.miss[0] = 1.0;
+		return d;
+	}
+
+	/** Accuracy {@code p}, damage uniform in [min, max] when accurate, 0 when not. */
+	static HitDist linear(double p, int min, int max)
+	{
+		min = Math.max(0, min);
+		max = Math.max(min, max);
+		HitDist d = new HitDist(max + 1);
+		double each = p / (max - min + 1);
+		for (int i = min; i <= max; i++)
+		{
+			d.acc[i] += each;
+		}
+		d.miss[0] += 1 - p;
+		return d;
+	}
+
+	/** A single accurate hit of exactly {@code dmg} with probability {@code p}. */
+	static HitDist single(double p, int dmg)
+	{
+		HitDist d = new HitDist(Math.max(0, dmg) + 1);
+		d.acc[Math.max(0, dmg)] = p;
+		d.miss[0] = 1 - p;
+		return d;
+	}
+
+	interface DamageMap
+	{
+		/** Returns the new damage for a hit of {@code dmg}. */
+		int apply(int dmg);
+	}
+
+	/** Applies a deterministic damage change; {@code accurateOnly} leaves misses untouched. */
+	HitDist map(DamageMap f, boolean accurateOnly)
+	{
+		int maxOut = 0;
+		int n = acc.length;
+		int[] outAcc = new int[n];
+		int[] outMiss = new int[n];
+		for (int i = 0; i < n; i++)
+		{
+			outAcc[i] = Math.max(0, f.apply(i));
+			outMiss[i] = accurateOnly ? i : Math.max(0, f.apply(i));
+			maxOut = Math.max(maxOut, Math.max(outAcc[i], outMiss[i]));
+		}
+		HitDist d = new HitDist(maxOut + 1);
+		for (int i = 0; i < n; i++)
+		{
+			d.acc[outAcc[i]] += acc[i];
+			d.miss[outMiss[i]] += miss[i];
+		}
+		return d;
+	}
+
+	/** Weighted mix of distributions; weights should sum to 1. */
+	static HitDist mix(double[] weights, HitDist... dists)
+	{
+		int size = 1;
+		for (HitDist h : dists)
+		{
+			size = Math.max(size, h.acc.length);
+		}
+		HitDist d = new HitDist(size);
+		for (int k = 0; k < dists.length; k++)
+		{
+			for (int i = 0; i < dists[k].acc.length; i++)
+			{
+				d.acc[i] += weights[k] * dists[k].acc[i];
+				d.miss[i] += weights[k] * dists[k].miss[i];
+			}
+		}
+		return d;
+	}
+
+	/** Applies {@code chance} of replacing each hit (accurate, or all hits) with {@code effect}. */
+	HitDist withProc(double chance, HitDist effect, boolean accurateOnly)
+	{
+		double procMass = 0;
+		for (double v : acc)
+		{
+			procMass += v * chance;
+		}
+		if (!accurateOnly)
+		{
+			for (double v : miss)
+			{
+				procMass += v * chance;
+			}
+		}
+		int size = Math.max(acc.length, effect.acc.length);
+		HitDist d = new HitDist(size);
+		for (int i = 0; i < acc.length; i++)
+		{
+			d.acc[i] += acc[i] * (1 - chance);
+			d.miss[i] += miss[i] * (accurateOnly ? 1 : (1 - chance));
+		}
+		for (int i = 0; i < effect.acc.length; i++)
+		{
+			d.acc[i] += procMass * (effect.acc[i] + effect.miss[i]);
+		}
+		return d;
+	}
+
+	/** Per-hit proc that adds a flat amount of damage. */
+	HitDist withBonusProc(double chance, int bonus, boolean accurateOnly)
+	{
+		HitDist d = new HitDist(acc.length + bonus);
+		for (int i = 0; i < acc.length; i++)
+		{
+			d.acc[i] += acc[i] * (1 - chance);
+			d.acc[i + bonus] += acc[i] * chance;
+			if (accurateOnly)
+			{
+				d.miss[i] += miss[i];
+			}
+			else
+			{
+				d.miss[i] += miss[i] * (1 - chance);
+				d.acc[i + bonus] += miss[i] * chance;
+			}
+		}
+		return d;
+	}
+
+	/**
+	 * Each hit becomes min(hit, r) or max(hit, r) for r uniform in [offset, offset + range] (wiki calculator's
+	 * linearMin / linearMax transformers).
+	 */
+	HitDist linearLimit(int range, int offset, boolean takeMax, boolean accurateOnly)
+	{
+		int size = Math.max(acc.length, offset + range + 1);
+		HitDist d = new HitDist(size);
+		double each = 1.0 / (range + 1);
+		for (int i = 0; i < acc.length; i++)
+		{
+			for (int r = offset; r <= offset + range; r++)
+			{
+				int out = takeMax ? Math.max(i, r) : Math.min(i, r);
+				d.acc[out] += acc[i] * each;
+				if (accurateOnly)
+				{
+					continue;
+				}
+				d.miss[out] += miss[i] * each;
+			}
+			if (accurateOnly)
+			{
+				d.miss[i] += miss[i];
+			}
+		}
+		return d;
+	}
+
+	/**
+	 * Damage times numerator / divisor, but a hit at or above {@code minimum} never drops below it
+	 * (wiki calculator's multiplyTransformer).
+	 */
+	HitDist multiply(int numerator, int divisor, int minimum)
+	{
+		return map(dmg ->
+		{
+			int out = numerator * dmg / divisor;
+			if (minimum != 0)
+			{
+				out = dmg >= minimum ? Math.max(minimum, out) : Math.max(dmg, out);
+			}
+			return out;
+		}, false);
+	}
+
+	/** Accurate hits that rolled 0 are shown as 1. */
+	HitDist raiseAccurateZero()
+	{
+		int size = Math.max(2, acc.length);
+		HitDist d = new HitDist(size);
+		d.acc = Arrays.copyOf(acc, size);
+		d.miss = Arrays.copyOf(miss, size);
+		d.acc[1] += d.acc[0];
+		d.acc[0] = 0;
+		return d;
+	}
+
+	/** Scales the whole distribution's probability (used for conditional hits). */
+	HitDist scale(double p)
+	{
+		HitDist d = copy();
+		for (int i = 0; i < d.acc.length; i++)
+		{
+			d.acc[i] *= p;
+			d.miss[i] *= p;
+		}
+		d.miss[0] += 1 - p;
+		return d;
+	}
+
+	double accuracy()
+	{
+		double s = 0;
+		for (double v : acc)
+		{
+			s += v;
+		}
+		return s;
+	}
+
+	double expected()
+	{
+		double e = 0;
+		for (int i = 0; i < acc.length; i++)
+		{
+			e += i * (acc[i] + miss[i]);
+		}
+		return e;
+	}
+
+	int max()
+	{
+		for (int i = acc.length - 1; i >= 0; i--)
+		{
+			if (acc[i] > 1e-12 || miss[i] > 1e-12)
+			{
+				return i;
+			}
+		}
+		return 0;
+	}
+
+	private HitDist copy()
+	{
+		HitDist d = new HitDist(acc.length);
+		d.acc = acc.clone();
+		d.miss = miss.clone();
+		return d;
+	}
+}

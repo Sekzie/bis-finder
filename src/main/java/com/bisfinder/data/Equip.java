@@ -1,0 +1,106 @@
+package com.bisfinder.data;
+
+/**
+ * Stats for one item, as stored in equipment.json (generated from the OSRS Wiki DPS calculator data).
+ * Field names are short to keep the bundled JSON small.
+ */
+public final class Equip
+{
+	/** Item id. */
+	public int id;
+	/** Item name. */
+	public String n;
+	/** Canonical name: cosmetic / locked / imbued-variant recolours share their base item's name. */
+	public String cn;
+	/** Version, e.g. "Charged", "Uncharged", "Inactive". */
+	public String v;
+	/** Wiki slot name: head, cape, neck, weapon, body, shield, legs, hands, feet, ring, ammo. */
+	public String s;
+	/** Weapon category, e.g. "Bow", "Powered Staff". */
+	public String c;
+	/** Attack speed in ticks (weapons). */
+	public int sp;
+	/** 1 if two-handed. */
+	public int h;
+	/** Attack bonuses: stab, slash, crush, magic, ranged. */
+	public int[] o;
+	/** Other bonuses: melee strength, ranged strength, magic damage (tenths of a percent), prayer. */
+	public int[] b;
+	/** Defence bonuses: stab, slash, crush, magic, ranged. */
+	public int[] d;
+	/** Id of the charged version, for uncharged / inactive items. */
+	public Integer ch;
+	/** For ranged weapons that fire ammo: the ammo ids it accepts (empty = uses no ammo). */
+	public int[] am;
+
+	public String name()
+	{
+		return cn != null ? cn : n;
+	}
+
+	public String version()
+	{
+		return v == null ? "" : v;
+	}
+
+	public String category()
+	{
+		return c == null ? "" : c;
+	}
+
+	public boolean twoHanded()
+	{
+		return h == 1;
+	}
+
+	public int stab()
+	{
+		return o[0];
+	}
+
+	public int slash()
+	{
+		return o[1];
+	}
+
+	public int crush()
+	{
+		return o[2];
+	}
+
+	public int magic()
+	{
+		return o[3];
+	}
+
+	public int ranged()
+	{
+		return o[4];
+	}
+
+	public int str()
+	{
+		return b[0];
+	}
+
+	public int rangedStr()
+	{
+		return b[1];
+	}
+
+	public int magicDmg()
+	{
+		return b[2];
+	}
+
+	public int prayer()
+	{
+		return b[3];
+	}
+
+	/** Defence bonus by index: 0 stab, 1 slash, 2 crush, 3 magic, 4 ranged. */
+	public int defence(int index)
+	{
+		return d == null ? 0 : d[index];
+	}
+}

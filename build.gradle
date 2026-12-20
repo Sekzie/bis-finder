@@ -1,0 +1,54 @@
+plugins {
+	id 'java'
+}
+
+repositories {
+	mavenLocal()
+	maven {
+		url = 'https://repo.runelite.net'
+		content {
+			includeGroupByRegex("net\\.runelite.*")
+		}
+	}
+	mavenCentral()
+}
+
+def runeLiteVersion = 'latest.release'
+
+dependencies {
+	compileOnly group: 'net.runelite', name: 'client', version: runeLiteVersion
+
+	compileOnly 'org.projectlombok:lombok:1.18.30'
+	annotationProcessor 'org.projectlombok:lombok:1.18.30'
+
+	testImplementation 'junit:junit:4.13.2'
+	testImplementation group: 'net.runelite', name: 'client', version: runeLiteVersion
+	testImplementation group: 'net.runelite', name: 'jshell', version: runeLiteVersion
+}
+
+// Build output lives outside OneDrive: OneDrive locks files while syncing, which breaks Gradle's clean-up.
+layout.buildDirectory.set(file("${System.getProperty('user.home')}/.bis-finder/build"))
+
+group = 'com.bisfinder'
+version = '0.2.9'
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release.set(11)
+}
+
+// Launch RuneLite with this plugin loaded: gradlew runClient
+tasks.register('runClient', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.bisfinder.BisFinderPluginTest'
+	jvmArgs '-ea'
+	args '--developer-mode'
+}
+
+// Put the version above into the plugin, so the panel's "Version:" line always matches the build.
+processResources {
+	inputs.property('version', project.version)
+	filesMatching('com/bisfinder/version.properties') {
+		expand(version: project.version)
+	}
+}

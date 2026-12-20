@@ -1,0 +1,2713 @@
+package com.bisfinder.calc;
+
+import com.bisfinder.calc.CombatStyle.Stance;
+import com.bisfinder.calc.CombatStyle.Type;
+import com.bisfinder.data.Equip;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Player-vs-monster DPS using the standard OSRS formulas, following the OSRS Wiki DPS calculator's
+ * documented mechanics: set effects, weapon passives, slayer helm / salve, monster attributes,
+ * elemental weaknesses, special attacks and immunities.
+ */
+public final class DpsCalc
+{
+	private static final double SECONDS_PER_TICK = 0.6;
+
+	/** Special attack energy cost (%) for weapons whose spec this calculator models. */
+	public static final Map<String, Integer> SPEC_COSTS = new HashMap<>();
+
+	static
+	{
+		String[][] costs = {
+			{"25", "Abyssal dagger", "Dragon dagger", "Dragon longsword", "Dragon mace", "Osmumten's fang",
+				"Osmumten's fang (or)", "Dual macuahuitl", "Dragon knife", "Rosewood blowpipe"},
+			{"30", "Dragon halberd", "Crystal halberd"},
+			{"35", "Burning claws"},
+			{"40", "Dragon sword", "Armadyl crossbow"},
+			{"50", "Elder maul", "Dragon warhammer", "Bandos godsword", "Saradomin godsword", "Accursed sceptre",
+				"Accursed sceptre (a)", "Arclight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
+				"Blazing blowpipe", "Webweaver bow", "Magic shortbow (i)", "Ancient godsword", "Armadyl godsword",
+				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak"},
+			{"55", "Magic shortbow", "Dark bow", "Eldritch Nightmare staff", "Volatile Nightmare staff", "Dragon scimitar"},
+			{"60", "Granite hammer"},
+			{"65", "Heavy ballista", "Light ballista"},
+			{"75", "Zaryte crossbow"},
+			{"100", "Saradomin sword"},
+		};
+		for (String[] row : costs)
+		{
+			for (int i = 1; i < row.length; i++)
+			{
+				SPEC_COSTS.put(row[i], Integer.parseInt(row[0]));
+			}
+		}
+	}
+
+	private static final Set<String> GODSWORDS = set("Ancient godsword", "Armadyl godsword", "Bandos godsword",
+		"Saradomin godsword", "Zamorak godsword");
+	private static final Set<String> TZHAAR_WEAPONS = set("Tzhaar-ket-em", "Tzhaar-ket-om", "Tzhaar-ket-om (t)",
+		"Toktz-xil-ak", "Toktz-xil-ek", "Toktz-mej-tal");
+	private static final Set<String> TWO_HIT_WEAPONS = set("Torag's hammers", "Sulphur blades", "Glacial temotli",
+		"Earthbound tecpatl");
+	private static final Set<Integer> MELEE_IMMUNE_IDS = ids(494, 7533, 7706, 7708, 12214, 12215, 12219, 2042, 2043, 2044);
+	// Monster ID lists from the OSRS Wiki DPS calculator (src/lib/constants.ts)
+	private static final Set<Integer> DUSK_IDS = ids(7851, 7854, 7855, 7882, 7883, 7886, 7887, 7888, 7889);
+	private static final Set<Integer> CYCLOPES_IDS = ids(2463, 2465, 2467, 2464, 2466, 2468, 2137, 2138, 2139, 2140, 2141, 2142);
+	private static final Set<Integer> TEKTON_IDS = ids(7540, 7543, 7544, 7545);
+	private static final Set<Integer> GLOWING_CRYSTAL_IDS = ids(7568);
+	private static final Set<Integer> GUARDIAN_IDS = ids(7569, 7570, 7571, 7572);
+	private static final Set<Integer> OLM_HEAD_IDS = ids(7551, 7554);
+	private static final Set<Integer> OLM_MELEE_HAND_IDS = ids(7552, 7555);
+	private static final Set<Integer> OLM_MAGE_HAND_IDS = ids(7550, 7553);
+	private static final Set<Integer> ICE_DEMON_IDS = ids(7584, 7585);
+	private static final Set<Integer> AVIANSIE_IDS = ids(3169, 3170, 3171, 3172, 3173, 3174, 3175, 3176, 3177, 3178, 3179,
+		3180, 3181, 3182, 3183, 7037);
+	private static final Set<Integer> VERZIK_P1_IDS = ids(10830, 10831, 10832, 8369, 8370, 8371, 10847, 10848, 10849);
+	private static final Set<Integer> MAGIC_USES_DEFENCE_IDS = ids(7584, 7585, 10830, 10831, 10832, 8369, 8370, 8371,
+		10847, 10848, 10849, 10833, 10834, 10835, 8372, 8373, 8374, 10850, 10851, 10852, 8917, 8918, 8919, 8920,
+		11709, 11712, 9118);
+	private static final Set<Integer> NIGHTMARE_TOTEM_IDS = ids(9434, 9437, 9440, 9443, 9435, 9438, 9441, 9444);
+	private static final Set<Integer> P2_WARDEN_IDS = ids(11753, 11754, 11756, 11757);
+	private static final Set<Integer> GUARANTEED_ACCURACY_IDS = ids(5916, 14180);
+	private static final Set<Integer> ONE_HIT_IDS = ids(7223, 8584, 11193);
+	private static final Set<Integer> ALWAYS_MAX_MELEE = ids(11710, 11713, 12814, 11755, 11758, 14179, 14180);
+	private static final Set<Integer> ALWAYS_MAX_RANGED = ids(11711, 11714, 12815, 11717, 11715, 14179, 14180);
+	private static final Set<Integer> ALWAYS_MAX_MAGIC = ids(11709, 11712, 12816, 14151, 14150, 14179, 14180);
+	private static final Set<Integer> TITAN_ELEMENTAL_IDS = ids(14150, 14151);
+	private static final Set<Integer> TANGLEFOOT_IDS = ids(5848, 5853, 5854, 6291, 6353);
+
+	/** Result of evaluating one loadout. */
+	public static final class Eval
+	{
+		public final double dps;
+		/** Expected damage per attack (or per special attack). */
+		public final double expected;
+		public final double accuracy;
+		public final int maxHit;
+		/** Expected ticks between attacks. */
+		public final double speed;
+		public final List<String> notes;
+		/** Probability of each total damage per attack (only filled in for explained results). */
+		public double[] damagePmf;
+		/** The defence type the attack rolls against: stab, slash, crush, ranged (light/standard/heavy) or magic. */
+		public String attackType = "";
+
+		Eval(double dps, double expected, double accuracy, int maxHit, double speed, List<String> notes)
+		{
+			this.dps = dps;
+			this.expected = expected;
+			this.accuracy = accuracy;
+			this.maxHit = maxHit;
+			this.speed = speed;
+			this.notes = notes;
+		}
+	}
+
+	private final Loadout l;
+	private final PlayerSetup p;
+	private final Target t;
+	private final boolean spec;
+	private final List<String> notes;
+	private final Set<String> names;
+	private final Gear weapon;
+	private final String wn;
+	private final String category;
+	private final Type type;
+	private final Stance stance;
+
+	// Equipment totals
+	private int aStab, aSlash, aCrush, aMagic, aRanged, str, rstr, mdmg, prayerBonus;
+	private boolean ammoInvalid;
+
+	private DpsCalc(Loadout l, PlayerSetup p, Target t, boolean spec, boolean explain)
+	{
+		this.l = l;
+		this.p = p;
+		this.t = t;
+		this.spec = spec;
+		this.notes = explain ? new ArrayList<>() : null;
+		this.names = l.names();
+		this.weapon = l.weapon();
+		this.wn = weapon == null ? "" : weapon.name();
+		this.category = weapon == null ? "Unarmed" : weapon.stats.category();
+		this.type = l.style.type;
+		this.stance = l.style.stance;
+		sumEquipment();
+	}
+
+	/**
+	 * Whether melee special attacks (DWH, Elder maul, BGS, Arclight) can hit this monster at all. False for
+	 * monsters only polearms or specific weapons can melee (Zulrah, Kraken, Leviathan, flying monsters, ...).
+	 */
+	public static boolean meleeSpecsCanHit(com.bisfinder.data.Monster m)
+	{
+		if (MELEE_IMMUNE_IDS.contains(m.id) || AVIANSIE_IDS.contains(m.id) || GUARDIAN_IDS.contains(m.id)
+			|| TANGLEFOOT_IDS.contains(m.id) || m.has("flying"))
+		{
+			return false;
+		}
+		return !m.n.equals("Fire Warrior of Lesarkus") && !m.n.equals("Fareed");
+	}
+
+	public static Eval evaluate(Loadout l, PlayerSetup p, Target t, boolean spec, boolean explain)
+	{
+		return new DpsCalc(l, p, t, spec, explain).run();
+	}
+
+	private static Set<String> set(String... s)
+	{
+		return new LinkedHashSet<>(Arrays.asList(s));
+	}
+
+	private static Set<Integer> ids(Integer... i)
+	{
+		return new LinkedHashSet<>(Arrays.asList(i));
+	}
+
+	private void note(String s)
+	{
+		if (notes != null && !notes.contains(s))
+		{
+			notes.add(s);
+		}
+	}
+
+	// ---------------------------------------------------------------- equipment checks
+
+	private boolean wearing(String... n)
+	{
+		for (String s : n)
+		{
+			if (names.contains(s))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean wearingAll(String... n)
+	{
+		for (String s : n)
+		{
+			if (!names.contains(s))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private boolean melee()
+	{
+		return type.melee();
+	}
+
+	private boolean voidRobes()
+	{
+		return wearing("Void knight top", "Void knight top (or)", "Elite void top", "Elite void top (or)")
+			&& wearing("Void knight robe", "Void knight robe (or)", "Elite void robe", "Elite void robe (or)")
+			&& wearing("Void knight gloves");
+	}
+
+	private boolean eliteVoidRobes()
+	{
+		return wearing("Elite void top", "Elite void top (or)") && wearing("Elite void robe", "Elite void robe (or)")
+			&& wearing("Void knight gloves");
+	}
+
+	private boolean meleeVoid()
+	{
+		return voidRobes() && wearing("Void melee helm", "Void melee helm (or)");
+	}
+
+	private boolean rangedVoid()
+	{
+		return voidRobes() && wearing("Void ranger helm", "Void ranger helm (or)");
+	}
+
+	private boolean eliteRangedVoid()
+	{
+		return eliteVoidRobes() && wearing("Void ranger helm", "Void ranger helm (or)");
+	}
+
+	private boolean magicVoid()
+	{
+		return voidRobes() && wearing("Void mage helm", "Void mage helm (or)");
+	}
+
+	private boolean imbuedBlackMask()
+	{
+		return wearing("Black mask (i)", "Slayer helmet (i)", "V's helm");
+	}
+
+	private boolean blackMask()
+	{
+		return imbuedBlackMask() || wearing("Black mask", "Slayer helmet");
+	}
+
+	private boolean onTask()
+	{
+		return p.onSlayerTask && t.slayerMonster;
+	}
+
+	private boolean crystalBow()
+	{
+		return wn.equals("Crystal bow") || wn.contains("Bow of Faerdhinen");
+	}
+
+	private int crystalPieces()
+	{
+		return (wearing("Crystal helm") ? 1 : 0) + (wearing("Crystal legs") ? 2 : 0) + (wearing("Crystal body") ? 3 : 0);
+	}
+
+	private boolean fang()
+	{
+		return wn.startsWith("Osmumten's fang");
+	}
+
+	private boolean scythe()
+	{
+		return wn.toLowerCase().contains("of vitur");
+	}
+
+	private boolean godsword()
+	{
+		return GODSWORDS.contains(wn);
+	}
+
+	private boolean tzhaarWeapon()
+	{
+		return TZHAAR_WEAPONS.contains(wn);
+	}
+
+	private boolean obsidian()
+	{
+		return wearingAll("Obsidian helmet", "Obsidian platelegs", "Obsidian platebody");
+	}
+
+	private boolean bloodMoonSet()
+	{
+		return wearingAll("Dual macuahuitl", "Blood Moon helm", "Blood Moon chestplate", "Blood Moon tassets");
+	}
+
+	private boolean blowpipe()
+	{
+		return wn.equals("Toxic blowpipe") || wn.equals("Blazing blowpipe");
+	}
+
+	private boolean keris()
+	{
+		return wn.contains("Keris");
+	}
+
+	private boolean msb()
+	{
+		return wn.equals("Magic shortbow") || wn.equals("Magic shortbow (i)");
+	}
+
+	private boolean revWeaponBuff()
+	{
+		if (!p.inWilderness || weapon == null || !"Charged".equals(weapon.stats.version()))
+		{
+			return false;
+		}
+		switch (type)
+		{
+			case MAGIC:
+				return wearing("Accursed sceptre", "Accursed sceptre (a)", "Thammaron's sceptre", "Thammaron's sceptre (a)");
+			case RANGED:
+				return wearing("Craw's bow", "Webweaver bow");
+			default:
+				return wearing("Ursine chainmace", "Viggora's chainmace");
+		}
+	}
+
+	private boolean silverWeapon()
+	{
+		if (type == Type.RANGED && wearing("Silver bolts", "Blisterwood stake"))
+		{
+			return true;
+		}
+		return melee() && wearing("Blessed axe", "Ivandis flail", "Blisterwood flail", "Hallowed flail", "Silver sickle",
+			"Silver sickle (b)", "Emerald sickle", "Emerald sickle (b)", "Enchanted emerald sickle (b)", "Ruby sickle (b)",
+			"Enchanted ruby sickle (b)", "Blisterwood sickle", "Silverlight", "Darklight", "Arclight", "Rod of Ivandis", "Wolfbane");
+	}
+
+	private boolean leafBladed()
+	{
+		if (melee() && wearing("Leaf-bladed battleaxe", "Leaf-bladed spear", "Leaf-bladed sword"))
+		{
+			return true;
+		}
+		if (l.spell == Spell.MAGIC_DART)
+		{
+			return true;
+		}
+		return type == Type.RANGED && wearing("Broad arrows", "Broad bolts", "Amethyst broad bolts", "Seeking broad arrows");
+	}
+
+	private boolean ratBoneWeapon()
+	{
+		return wearing("Bone mace", "Bone shortbow", "Bone staff");
+	}
+
+	/** Whether the cape matches the god spell (normal, imbued or max cape). */
+	private boolean godCape(Spell s)
+	{
+		String god = s == Spell.SARADOMIN_STRIKE ? "Saradomin" : s == Spell.CLAWS_OF_GUTHIX ? "Guthix" : "Zamorak";
+		return wearing(god + " cape", "Imbued " + god.toLowerCase() + " cape", "Imbued " + god + " cape",
+			god + " max cape", "Imbued " + god.toLowerCase() + " max cape", "Imbued " + god + " max cape");
+	}
+
+	/** A demonbane bonus (%) scaled by how vulnerable this demon is (Duke Sucellus 70%, Yama 120%, ...). */
+	private int bane(int pct)
+	{
+		return pct * t.demonbaneVulnerability() / 100;
+	}
+
+	/** Demonbane spell with Mark of Darkness active, against a demon. */
+	private boolean markOfDarkness()
+	{
+		return p.markOfDarkness && l.spell != null && l.spell.isDemonbane() && t.has("demon");
+	}
+
+	private boolean usingDemonbane()
+	{
+		switch (type)
+		{
+			case MAGIC:
+				return l.spell != null && l.spell.isDemonbane();
+			case RANGED:
+				return wearing("Scorching bow");
+			default:
+				return wearing("Silverlight", "Darklight", "Arclight", "Emberlight", "Bone claws", "Burning claws");
+		}
+	}
+
+	private boolean corpbane()
+	{
+		if (weapon == null)
+		{
+			return false;
+		}
+		boolean stab = type == Type.STAB;
+		if (fang() || wn.endsWith("halberd") || (wn.contains("spear") && !wn.equals("Blue Moon spear")))
+		{
+			return stab;
+		}
+		return type == Type.MAGIC;
+	}
+
+	private boolean avarice()
+	{
+		return wearing("Amulet of avarice") && t.name.startsWith("Revenant");
+	}
+
+	private boolean pickaxe()
+	{
+		return category.equals("Pickaxe");
+	}
+
+	private boolean ogreBow()
+	{
+		return wearing("Ogre bow", "Comp ogre bow");
+	}
+
+	/** Obligator's passive: charged, not on Smash, melee. */
+	private boolean obligator()
+	{
+		return wn.equals("Obligator") && "Charged".equals(weapon.stats.version()) && melee()
+			&& !"Smash".equals(l.style.name);
+	}
+
+	private boolean usingAbyssal()
+	{
+		return melee() && wearing("Abyssal bludgeon", "Abyssal dagger", "Abyssal whip", "Abyssal tentacle");
+	}
+
+	/** Vampyre-slaying weapon good enough for this vampyre tier (2 or 3). */
+	private boolean vampyrebane(int tier)
+	{
+		if (type == Type.RANGED && wn.equals("Blisterwood stake"))
+		{
+			return true;
+		}
+		return (tier == 2 || melee()) && (wearing("Ivandis flail", "Blisterwood sickle", "Blisterwood flail", "Hallowed flail",
+			"Sunspear") || (tier == 2 && wearing("Rod of Ivandis")));
+	}
+
+	/** Highest of the player's offensive bonuses (wiki calculator's getHighestOffensiveStyle). */
+	private Type highestOffensive()
+	{
+		int[] v = {aStab, aSlash, aCrush, aRanged, aMagic};
+		Type[] ty = {Type.STAB, Type.SLASH, Type.CRUSH, Type.RANGED, Type.MAGIC};
+		int best = 0;
+		for (int i = 1; i < v.length; i++)
+		{
+			if (v[i] > v[best])
+			{
+				best = i;
+			}
+		}
+		return ty[best];
+	}
+
+	/** Araxxor's acidic / mirrorback araxytes die to a max hit from the right setup. */
+	private boolean araxyteMaxHit()
+	{
+		if (!t.name.equals("Acidic Araxyte") && !t.name.equals("Mirrorback Araxyte"))
+		{
+			return false;
+		}
+		if (wn.equals("Noxious halberd"))
+		{
+			return true;
+		}
+		if (type == Type.RANGED && highestOffensive() == Type.RANGED && !ammoInvalid
+			&& (wearing("Heavy ballista", "Light ballista") || category.equals("Crossbow")))
+		{
+			return true;
+		}
+		return type == Type.CRUSH && highestOffensive() == Type.CRUSH;
+	}
+
+	private boolean alwaysMax()
+	{
+		return (type == Type.MAGIC && ALWAYS_MAX_MAGIC.contains(t.id)) || (type == Type.RANGED && ALWAYS_MAX_RANGED.contains(t.id))
+			|| (melee() && ALWAYS_MAX_MELEE.contains(t.id));
+	}
+
+	private boolean glyphic()
+	{
+		return t.base.v != null && t.base.v.contains("Glyphic Attenuation");
+	}
+
+	/** Yama's Glyphic Attenuation: damage scales with the player's prayer bonus. */
+	private int glyphicFactor()
+	{
+		int bonus = (int) Math.floor(0.85 * prayerBonus);
+		if (prayerBonus >= 20)
+		{
+			bonus += 7;
+		}
+		if (prayerBonus >= 30)
+		{
+			bonus += 10;
+		}
+		if (prayerBonus >= 40)
+		{
+			bonus += 15;
+		}
+		if (prayerBonus >= 50)
+		{
+			bonus += 15;
+		}
+		return 100 + bonus;
+	}
+
+	/** Min / max hit after the end-of-chain monster rules shared by every style. */
+	private int[] finishMaxHit(int min, int max, boolean meleeStyle)
+	{
+		if (!meleeStyle && P2_WARDEN_IDS.contains(t.id))
+		{
+			// remaining accuracy after a third of the defence roll gives 15-40% damage (wiki calculator)
+			long delta = Math.max(attackRoll() - defenceRoll() / 3, 0);
+			int mod = (int) Math.max(15, Math.min(40, 15 + (25 * delta) / 42000));
+			int newMin = max * mod / 100;
+			int newMax = max * (mod + 20) / 100;
+			min = newMin;
+			max = newMax;
+			note("Wardens (P2): " + mod + "-" + (mod + 20) + "% of normal damage");
+		}
+		if (t.name.equals("Respiratory system"))
+		{
+			min += max / 2;
+		}
+		if (glyphic())
+		{
+			int f = glyphicFactor();
+			max = max * f / 100;
+			note("Glyphic Attenuation: +" + (f - 100) + "% damage from your prayer bonus (" + prayerBonus + ")");
+		}
+		return new int[]{min, max};
+	}
+
+	private boolean smokeStaff()
+	{
+		return wearing("Smoke battlestaff", "Mystic smoke staff", "Twinflame staff");
+	}
+
+	// ---------------------------------------------------------------- equipment totals
+
+	/** Whether the ammo slot's ranged bonuses count, and whether the weapon can fire at all. */
+	private int ammoState()
+	{
+		if (weapon == null || weapon.stats.am == null || weapon.stats.am.length == 0)
+		{
+			return 1; // allowed, bonuses ignored
+		}
+		Gear ammo = l.get(Slots.AMMO);
+		if (ammo != null)
+		{
+			for (int id : weapon.stats.am)
+			{
+				if (id == ammo.stats.id || id == ammo.displayId)
+				{
+					return 2; // included
+				}
+			}
+		}
+		return 0; // invalid
+	}
+
+	private void sumEquipment()
+	{
+		int ammo = ammoState();
+		ammoInvalid = ammo == 0 && type == Type.RANGED;
+		for (int slot = 0; slot < Slots.COUNT; slot++)
+		{
+			Gear g = l.get(slot);
+			if (g == null)
+			{
+				continue;
+			}
+			Equip e = g.stats;
+			boolean rangedStats = slot != Slots.AMMO || ammo == 2;
+			aStab += e.stab();
+			aSlash += e.slash();
+			aCrush += e.crush();
+			aMagic += e.magic();
+			if (rangedStats)
+			{
+				aRanged += e.ranged();
+				rstr += e.rangedStr();
+			}
+			str += e.str();
+			mdmg += e.magicDmg();
+			prayerBonus += e.prayer();
+		}
+		if (blowpipe() && l.dart != null)
+		{
+			rstr += l.dart.stats.rangedStr();
+		}
+		if (wn.equals("Tumeken's shadow"))
+		{
+			int factor = t.isToa() ? 4 : 3;
+			mdmg = Math.min(1000, mdmg * factor);
+			aMagic *= factor;
+			if (factor == 4)
+			{
+				note("Tumeken's shadow: x4 magic bonuses inside Tombs of Amascut");
+			}
+		}
+		if (wn.equals("Keris partisan of amascut") && !t.isToa())
+		{
+			str -= 22;
+			aStab -= 50;
+		}
+		if (l.spell != null && l.spell.book == Spell.Book.ANCIENT)
+		{
+			int virtus = 0;
+			for (int slot : new int[]{Slots.HEAD, Slots.BODY, Slots.LEGS})
+			{
+				Gear g = l.get(slot);
+				if (g != null && g.name().contains("Virtus"))
+				{
+					virtus++;
+				}
+			}
+			mdmg += 30 * virtus;
+		}
+		if (wearingAll("Void mage helm", "Elite void top", "Elite void robe", "Void knight gloves"))
+		{
+			mdmg += 50;
+		}
+		Gear cape = l.get(Slots.CAPE);
+		if (cape != null && ammo == 2 && weapon != null
+			&& (category.equals("Bow") || category.equals("Crossbow"))
+			&& !wn.contains("ballista") && !wn.equals("Eclipse atlatl"))
+		{
+			String cn = cape.name();
+			if (cn.equals("Dizana's max cape") || cn.equals("Blessed Dizana's quiver")
+				|| (cn.equals("Dizana's quiver") && "Charged".equals(cape.stats.version())))
+			{
+				aRanged += 10;
+				rstr += 1;
+				note("Dizana's quiver: +10 ranged accuracy, +1 ranged strength");
+			}
+		}
+	}
+
+	private int attackBonus()
+	{
+		switch (type)
+		{
+			case STAB:
+				return aStab;
+			case SLASH:
+				return aSlash;
+			case CRUSH:
+				return aCrush;
+			case RANGED:
+				return aRanged;
+			default:
+				return aMagic;
+		}
+	}
+
+	// ---------------------------------------------------------------- speed
+
+	private int attackSpeed()
+	{
+		int speed = weapon == null || weapon.stats.sp <= 0 ? 4 : weapon.stats.sp;
+		if (type == Type.RANGED && stance == Stance.RAPID)
+		{
+			speed -= 1;
+		}
+		else if (wn.equals("Obligator") && "Smash".equals(l.style.name))
+		{
+			speed = 3;
+		}
+		else if (l.style.isAutocast())
+		{
+			if (wn.equals("Harmonised Nightmare staff") && l.spell != null && l.spell.book == Spell.Book.STANDARD)
+			{
+				speed = 4;
+			}
+			else if (wn.equals("Twinflame staff"))
+			{
+				speed = 6;
+			}
+			else
+			{
+				speed = 5;
+			}
+		}
+		if (t.id == 7223 && ratBoneWeapon())
+		{
+			speed = 1; // Scurrius's giant rats
+		}
+		return Math.max(1, speed);
+	}
+
+	// ---------------------------------------------------------------- defence roll
+
+	private Type defenceStyle()
+	{
+		if (spec)
+		{
+			if (wearing("Dragon claws", "Dragon dagger", "Dragon halberd", "Dragon longsword", "Dragon scimitar",
+				"Crystal halberd", "Abyssal dagger", "Saradomin sword", "Arkan blade") || godsword())
+			{
+				return Type.SLASH;
+			}
+			if (wearing("Arclight", "Emberlight", "Dragon sword"))
+			{
+				return Type.STAB;
+			}
+			if (wearing("Voidwaker", "Saradomin's blessed sword"))
+			{
+				return Type.MAGIC;
+			}
+			if (wearing("Dragon mace", "Crimson kisten"))
+			{
+				return Type.CRUSH;
+			}
+		}
+		return type;
+	}
+
+	private String attackTypeLabel()
+	{
+		Type ds = defenceStyle();
+		if (ds != Type.RANGED)
+		{
+			return ds.name().toLowerCase();
+		}
+		switch (category.toLowerCase())
+		{
+			case "thrown":
+				return "ranged (light)";
+			case "crossbow":
+			case "chinchompas":
+				return "ranged (heavy)";
+			case "salamander":
+				return "ranged (mixed)";
+			default:
+				return "ranged (standard)";
+		}
+	}
+
+	private long defenceRoll()
+	{
+		Type ds = defenceStyle();
+		int level = ds == Type.MAGIC && !MAGIC_USES_DEFENCE_IDS.contains(t.id) ? t.magicLevel : t.defence;
+		int bonus;
+		switch (ds)
+		{
+			case STAB:
+				bonus = t.defBonus[0];
+				break;
+			case SLASH:
+				bonus = t.defBonus[1];
+				break;
+			case CRUSH:
+				bonus = t.defBonus[2];
+				break;
+			case MAGIC:
+				bonus = t.defBonus[3];
+				break;
+			default:
+				switch (category.toLowerCase())
+				{
+					case "thrown":
+						bonus = t.defBonus[4];
+						break;
+					case "crossbow":
+					case "chinchompas":
+						bonus = t.defBonus[6];
+						break;
+					case "salamander":
+						bonus = (t.defBonus[4] + t.defBonus[5] + t.defBonus[6]) / 3;
+						break;
+					default:
+						bonus = t.defBonus[5];
+						break;
+				}
+		}
+		long roll = (long) (level + 9) * (bonus + 64);
+		if (t.toaInvocation > 0)
+		{
+			roll = roll * (250 + t.toaInvocation) / 250;
+		}
+		return roll;
+	}
+
+	// ---------------------------------------------------------------- melee
+
+	private long meleeAttackRoll()
+	{
+		int eff = p.attack * p.meleeAccuracyPct / 100;
+		eff += 8 + (stance == Stance.ACCURATE ? 3 : stance == Stance.CONTROLLED ? 1 : 0);
+		if (meleeVoid())
+		{
+			eff = eff * 11 / 10;
+			note("Void melee: +10% accuracy and damage");
+		}
+		long base = (long) eff * (attackBonus() + 64);
+		long roll = base;
+
+		if (avarice())
+		{
+			roll = roll * (p.forinthrySurge ? 27 : 24) / 20;
+			note("Amulet of avarice vs revenants: +" + (p.forinthrySurge ? 35 : 20) + "%");
+		}
+		else if (wearing("Salve amulet (e)", "Salve amulet(ei)") && t.has("undead"))
+		{
+			roll = roll * 6 / 5;
+			note("Salve amulet (e): +20% vs undead");
+		}
+		else if (wearing("Salve amulet", "Salve amulet(i)") && t.has("undead"))
+		{
+			roll = roll * 7 / 6;
+			note("Salve amulet: +16.7% vs undead");
+		}
+		else if (blackMask() && onTask())
+		{
+			roll = roll * 7 / 6;
+			note("Slayer helm on task: +16.7% melee");
+		}
+		if (tzhaarWeapon() && obsidian())
+		{
+			roll += base / 10;
+			note("Obsidian armour + TzHaar weapon: +10%");
+		}
+		if (revWeaponBuff())
+		{
+			roll = roll * 3 / 2;
+			note("Wilderness weapon: +50%");
+		}
+		if (t.has("demon"))
+		{
+			if (wearing("Arclight", "Emberlight"))
+			{
+				roll += roll * bane(70) / 100;
+				note("Demonbane (Arclight/Emberlight): +70%");
+			}
+			if (wearing("Silverlight", "Darklight"))
+			{
+				roll += roll * bane(60) / 100;
+				note("Demonbane (Darklight): +60%");
+			}
+			if (wearing("Bone claws", "Burning claws"))
+			{
+				roll += roll * bane(5) / 100;
+			}
+		}
+		if (t.has("dragon"))
+		{
+			if (wearing("Dragon hunter lance"))
+			{
+				roll = roll * 6 / 5;
+				note("Dragon hunter lance: +20% vs dragons");
+			}
+			else if (wearing("Dragon hunter wand"))
+			{
+				roll = roll * 7 / 4;
+			}
+		}
+		if (wearing("Keris partisan of breaching") && t.has("kalphite"))
+		{
+			roll = roll * 133 / 100;
+		}
+		if (wearing("Keris partisan of the sun") && t.isToa() && t.currentHp < t.hp / 4)
+		{
+			roll = roll * 5 / 4;
+		}
+		if (wearing("Blisterwood flail", "Blisterwood sickle") && isVampyre())
+		{
+			roll = roll * 105 / 100;
+		}
+		if (wearing("Hallowed flail", "Sunspear") && isVampyre())
+		{
+			roll = roll * 125 / 100;
+		}
+		if (silverWeapon() && wearing("Efaritay's aid") && isVampyre())
+		{
+			roll = roll * 23 / 20;
+			note("Efaritay's aid + silver weapon: +15% accuracy vs vampyres");
+		}
+		if (wearing("Granite hammer") && t.has("golem"))
+		{
+			roll = roll * 13 / 10;
+		}
+		if (type == Type.CRUSH)
+		{
+			int inq = (wearing("Inquisitor's great helm") ? 1 : 0) + (wearing("Inquisitor's hauberk") ? 2 : 0)
+				+ (wearing("Inquisitor's plateskirt") ? 2 : 0);
+			if (inq > 0)
+			{
+				roll = roll * (200 + inq) / 200;
+				note("Inquisitor's armour: crush bonus");
+			}
+		}
+		if (spec)
+		{
+			if (godsword())
+			{
+				roll *= 2;
+			}
+			else if (fang() || wearing("Arkan blade", "Granite hammer"))
+			{
+				roll = roll * 3 / 2;
+			}
+			else if (wearing("Elder maul", "Dragon mace", "Dragon sword", "Dragon scimitar", "Abyssal whip", "Abyssal dagger"))
+			{
+				roll = roll * 5 / 4;
+			}
+			else if (wearing("Dragon dagger"))
+			{
+				roll = roll * 23 / 20;
+			}
+			else if (wearing("Brine sabre", "Barrelchest anchor"))
+			{
+				roll *= 2;
+			}
+			else if (bloodMoonSet())
+			{
+				roll = roll * 5 / 4;
+			}
+		}
+		return roll;
+	}
+
+	private int[] meleeMaxHit()
+	{
+		int eff = p.strength * p.meleeStrengthPct / 100;
+		if (wn.equals("Soulreaper axe") && !spec && p.soulreaperStacks > 0)
+		{
+			int stacks = Math.min(5, p.soulreaperStacks);
+			eff += p.strength * stacks * 6 / 100;
+			note("Soulreaper axe: " + stacks + " stacks (+" + (stacks * 6) + "% strength)");
+		}
+		eff += 8 + (stance == Stance.AGGRESSIVE ? 3 : stance == Stance.CONTROLLED ? 1 : 0);
+		if (meleeVoid())
+		{
+			eff = eff * 11 / 10;
+		}
+		int baseMax = (eff * (str + 64) + 320) / 640;
+		int min = 0;
+		int max = baseMax;
+
+		if (wearing("Crystal blessing"))
+		{
+			max = max * (40 + crystalPieces()) / 40;
+			if (crystalPieces() > 0)
+			{
+				note("Crystal blessing + crystal armour: +" + (crystalPieces() * 5 / 2.0) + "% damage");
+			}
+		}
+		if (avarice())
+		{
+			max = max * (p.forinthrySurge ? 27 : 24) / 20;
+		}
+		else if (wearing("Salve amulet (e)", "Salve amulet(ei)") && t.has("undead"))
+		{
+			max = max * 6 / 5;
+		}
+		else if (wearing("Salve amulet", "Salve amulet(i)") && t.has("undead"))
+		{
+			max = max * 7 / 6;
+		}
+		else if (blackMask() && onTask())
+		{
+			max = max * 7 / 6;
+		}
+		if (t.has("demon"))
+		{
+			if (wearing("Arclight", "Emberlight"))
+			{
+				max += max * bane(70) / 100;
+			}
+			if (wearing("Bone claws", "Burning claws"))
+			{
+				max += max * bane(5) / 100;
+			}
+		}
+		if (tzhaarWeapon() && obsidian())
+		{
+			max += baseMax / 10;
+		}
+		if (t.has("dragon"))
+		{
+			if (wearing("Dragon hunter lance"))
+			{
+				max = max * 6 / 5;
+			}
+			if (wearing("Dragon hunter wand"))
+			{
+				max = max * 7 / 5;
+			}
+		}
+		if (keris() && t.has("kalphite"))
+		{
+			max = wearing("Keris partisan of amascut") ? max * 115 / 100 : max * 133 / 100;
+			note("Keris: +33% vs kalphites");
+		}
+		if (wearing("Barronite mace") && t.has("golem"))
+		{
+			max = max * 23 / 20;
+		}
+		if (wearing("Granite hammer") && t.has("golem"))
+		{
+			max = max * 13 / 10;
+		}
+		if (revWeaponBuff())
+		{
+			max = max * 3 / 2;
+		}
+		if (wearing("Silverlight", "Darklight", "Silverlight (dyed)") && t.has("demon"))
+		{
+			max += max * bane(60) / 100;
+		}
+		if (wearing("Leaf-bladed battleaxe") && t.has("leafy"))
+		{
+			max = max * 47 / 40;
+		}
+		if (wearing("Colossal blade"))
+		{
+			max += Math.min(t.size * 2, 10);
+			note("Colossal blade: +" + Math.min(t.size * 2, 10) + " max hit (monster size)");
+		}
+		if (ratBoneWeapon() && t.has("rat"))
+		{
+			max += 10;
+		}
+		if (type == Type.CRUSH)
+		{
+			int inq = (wearing("Inquisitor's great helm") ? 1 : 0) + (wearing("Inquisitor's hauberk") ? 2 : 0)
+				+ (wearing("Inquisitor's plateskirt") ? 2 : 0);
+			if (inq > 0)
+			{
+				max = max * (200 + inq) / 200;
+			}
+		}
+		if (fang())
+		{
+			int shrink = max * 3 / 20;
+			min = shrink;
+			if (!spec)
+			{
+				max -= shrink;
+			}
+			note("Osmumten's fang: rolls accuracy twice (stab)");
+		}
+		if (obligator() && t.size >= 2)
+		{
+			int bonus = t.size == 2 ? 20 : 40;
+			max = max * (100 + bonus) / 100;
+			note("Obligator: +" + bonus + "% damage on a size-" + t.size + " monster");
+		}
+		if (spec)
+		{
+			if (godsword())
+			{
+				max = max * 11 / 10;
+			}
+			if (wearing("Bandos godsword", "Saradomin sword"))
+			{
+				max = max * 11 / 10;
+			}
+			else if (wearing("Armadyl godsword", "Dragon sword", "Dragon longsword", "Saradomin's blessed sword"))
+			{
+				max = max * 5 / 4;
+			}
+			else if (wearing("Dragon mace", "Dragon warhammer", "Arkan blade"))
+			{
+				max = max * 3 / 2;
+			}
+			else if (wearing("Voidwaker"))
+			{
+				min = max / 2;
+				max = max + min;
+			}
+			else if (wearing("Dragon halberd", "Crystal halberd"))
+			{
+				max = max * 11 / 10;
+			}
+			else if (wearing("Dragon dagger"))
+			{
+				max = max * 23 / 20;
+			}
+			else if (wearing("Abyssal dagger"))
+			{
+				max = max * 17 / 20;
+			}
+			else if (wearing("Barrelchest anchor"))
+			{
+				max = max * 110 / 100;
+			}
+			else if (bloodMoonSet())
+			{
+				max = max * 5 / 4;
+			}
+		}
+		return finishMaxHit(min, max, true);
+	}
+
+	// ---------------------------------------------------------------- ranged
+
+	private static int tbowScale(int current, int magic, boolean accuracy)
+	{
+		int factor = accuracy ? 10 : 14;
+		int base = accuracy ? 140 : 250;
+		int t2 = (3 * magic - factor) / 100;
+		int inner = (3 * magic / 10) - (10 * factor);
+		int t3 = inner * inner / 100;
+		int bonus = Math.max(0, Math.min(base, base + t2 - t3));
+		return (int) ((long) current * bonus / 100);
+	}
+
+	private int tbowMagic()
+	{
+		int cap = t.has("xerician") ? 350 : 250;
+		return Math.min(cap, Math.max(t.magicLevel, t.magicAttack));
+	}
+
+	private long rangedAttackRoll()
+	{
+		int eff = p.ranged * p.rangedAccuracyPct / 100;
+		if (stance == Stance.ACCURATE)
+		{
+			eff += 3;
+		}
+		eff += 8;
+		if (rangedVoid())
+		{
+			eff = eff * 11 / 10;
+			note("Void ranger: +10% accuracy");
+		}
+		long roll = (long) eff * (aRanged + 64);
+		if (crystalBow())
+		{
+			int pieces = crystalPieces();
+			roll = roll * (20 + pieces) / 20;
+			if (pieces > 0)
+			{
+				note("Crystal armour + crystal bow: +" + (pieces * 5) + "% accuracy, +" + (pieces * 5 / 2.0) + "% damage");
+			}
+		}
+		if (avarice())
+		{
+			roll = roll * (p.forinthrySurge ? 27 : 24) / 20;
+			note("Amulet of avarice vs revenants: +" + (p.forinthrySurge ? 35 : 20) + "%");
+		}
+		else if (wearing("Salve amulet(ei)") && t.has("undead"))
+		{
+			roll = roll * 6 / 5;
+			note("Salve amulet(ei): +20% vs undead");
+		}
+		else if (wearing("Salve amulet(i)") && t.has("undead"))
+		{
+			roll = roll * 7 / 6;
+		}
+		else if (imbuedBlackMask() && onTask())
+		{
+			roll = roll * 23 / 20;
+			note("Slayer helm (i) on task: +15% ranged");
+		}
+		if (wn.equals("Twisted bow"))
+		{
+			roll = tbowScale((int) Math.min(Integer.MAX_VALUE, roll), tbowMagic(), true);
+			note("Twisted bow: scales with the monster's magic (" + tbowMagic() + ")");
+		}
+		if (revWeaponBuff())
+		{
+			roll = roll * 3 / 2;
+			note("Wilderness weapon: +50%");
+		}
+		if (wearing("Dragon hunter crossbow") && t.has("dragon"))
+		{
+			roll = roll * 13 / 10;
+			note("Dragon hunter crossbow: +30% accuracy, +25% damage vs dragons");
+		}
+		if (wearing("Scorching bow") && t.has("demon"))
+		{
+			roll += roll * bane(30) / 100;
+		}
+		if (spec)
+		{
+			if (wearing("Zaryte crossbow", "Webweaver bow", "Armadyl crossbow") || blowpipe())
+			{
+				roll *= 2;
+			}
+			else if (msb())
+			{
+				roll = roll * 10 / 7;
+			}
+			else if (wearing("Heavy ballista", "Light ballista"))
+			{
+				roll = roll * 5 / 4;
+			}
+		}
+		return roll;
+	}
+
+	private int[] rangedMaxHit()
+	{
+		boolean strScaling = wearing("Eclipse atlatl", "Hunter's spear");
+		int lvl = strScaling ? p.strength : p.ranged;
+
+		if (wearing("Holy water"))
+		{
+			if (!t.has("demon"))
+			{
+				return new int[]{0, 0};
+			}
+			int hw = ((lvl + 10) * (64 + weapon.stats.rangedStr()) + 320) / 640;
+			hw += hw * bane(60) / 100;
+			if (t.name.equals("Nezikchened"))
+			{
+				hw += 5;
+			}
+			return new int[]{0, hw};
+		}
+		if (ogreBow())
+		{
+			// ogre bows ignore all other gear and bonuses
+			Gear ammo = l.get(Slots.AMMO);
+			int ammoStr = ammo == null ? 0 : ammo.stats.rangedStr();
+			return new int[]{0, ((lvl + 10) * (ammoStr + 64) + 320) / 640};
+		}
+
+		if (spec && (msb() || wearing("Magic longbow", "Magic comp bow", "Seercull")))
+		{
+			Gear ammo = l.get(Slots.AMMO);
+			int ammoStr = ammo == null ? 0 : ammo.stats.rangedStr();
+			return new int[]{0, ((lvl + 10) * (ammoStr + 64) + 320) / 640};
+		}
+
+		int eff = strScaling ? lvl * p.meleeStrengthPct / 100 : lvl * p.rangedStrengthPct / 100;
+		if (stance == Stance.ACCURATE)
+		{
+			eff += 3;
+		}
+		eff += 8;
+		if (eliteRangedVoid())
+		{
+			eff = eff * 9 / 8;
+			note("Elite void ranger: +12.5% damage");
+		}
+		else if (rangedVoid())
+		{
+			eff = eff * 11 / 10;
+		}
+		int bonus = strScaling ? str : rstr;
+		int max = (eff * (64 + bonus) + 320) / 640;
+		int min = 0;
+
+		if (crystalBow())
+		{
+			max = max * (40 + crystalPieces()) / 40;
+		}
+
+		boolean needRev = revWeaponBuff();
+		boolean needDragonbane = wearing("Dragon hunter crossbow") && t.has("dragon");
+		boolean needDemonbane = wearing("Scorching bow") && t.has("demon");
+		if (avarice())
+		{
+			max = max * (p.forinthrySurge ? 27 : 24) / 20;
+		}
+		else if ((wearing("Salve amulet(ei)") || (strScaling && wearing("Salve amulet (e)"))) && t.has("undead"))
+		{
+			max = max * 6 / 5;
+		}
+		else if ((wearing("Salve amulet(i)") || (strScaling && wearing("Salve amulet"))) && t.has("undead"))
+		{
+			max = max * 7 / 6;
+		}
+		else if (strScaling && blackMask() && onTask())
+		{
+			max = max * 7 / 6;
+		}
+		else if (imbuedBlackMask() && onTask())
+		{
+			int num = 23;
+			if (needRev)
+			{
+				needRev = false;
+				num += 10;
+			}
+			if (needDragonbane)
+			{
+				needDragonbane = false;
+				num += 5;
+			}
+			if (needDemonbane)
+			{
+				needDemonbane = false;
+				num += 6;
+			}
+			max = max * num / 20;
+		}
+		if (wn.equals("Twisted bow"))
+		{
+			max = tbowScale(max, tbowMagic(), false);
+		}
+		if (needRev)
+		{
+			max = max * 3 / 2;
+		}
+		if (needDragonbane)
+		{
+			max = max * 5 / 4;
+		}
+		if (needDemonbane)
+		{
+			max += max * bane(30) / 100;
+		}
+		if (ratBoneWeapon() && t.has("rat"))
+		{
+			max += 10;
+		}
+		if (wearing("Tonalztics of Ralos"))
+		{
+			max -= max / 4;
+		}
+		if (spec)
+		{
+			if (blowpipe())
+			{
+				max = max * 3 / 2;
+			}
+			else if (wearing("Webweaver bow"))
+			{
+				max -= max * 6 / 10;
+			}
+			else if (wearing("Heavy ballista", "Light ballista"))
+			{
+				max = max * 5 / 4;
+			}
+			if (wearing("Dark bow"))
+			{
+				boolean dragonArrows = wearing("Dragon arrow");
+				min = dragonArrows ? 8 : 5;
+				max = max * (dragonArrows ? 15 : 13) / 10;
+			}
+		}
+		return finishMaxHit(min, max, false);
+	}
+
+	// ---------------------------------------------------------------- magic
+
+	private boolean spellAllowed(Spell s)
+	{
+		if (s == null)
+		{
+			return true;
+		}
+		if (s == Spell.MAGIC_DART && !wearing("Slayer's staff", "Slayer's staff (e)", "Staff of the Dead",
+			"Toxic Staff of the Dead", "Staff of Light", "Staff of Balance"))
+		{
+			return false;
+		}
+		if (s.isDemonbane() && !t.has("demon"))
+		{
+			return false;
+		}
+		// god spells need a specific staff (as in the wiki calculator)
+		if (s == Spell.SARADOMIN_STRIKE && !wearing("Saradomin staff", "Staff of Light"))
+		{
+			return false;
+		}
+		if (s == Spell.CLAWS_OF_GUTHIX && !wearing("Guthix staff", "Void knight mace", "Staff of Balance"))
+		{
+			return false;
+		}
+		if (s == Spell.FLAMES_OF_ZAMORAK && !wearing("Zamorak staff", "Staff of the Dead", "Toxic Staff of the Dead",
+			"Thammaron's sceptre (a)", "Accursed sceptre (a)"))
+		{
+			return false;
+		}
+		return s != Spell.CRUMBLE_UNDEAD || t.has("undead");
+	}
+
+	private long magicAttackRoll()
+	{
+		int eff = p.magic * p.magicAccuracyPct / 100;
+		if (stance == Stance.ACCURATE)
+		{
+			eff += 2;
+		}
+		eff += 9;
+		if (magicVoid())
+		{
+			eff = eff * 29 / 20;
+			note("Void mage: +45% accuracy");
+		}
+		long base = (long) eff * (aMagic + 64);
+		long roll = base;
+
+		int additive = 0;
+		boolean mask = false;
+		if (avarice())
+		{
+			additive += p.forinthrySurge ? 35 : 20;
+			note("Amulet of avarice vs revenants: +" + (p.forinthrySurge ? 35 : 20) + "%");
+		}
+		else if (wearing("Salve amulet(ei)") && t.has("undead"))
+		{
+			additive += 20;
+			note("Salve amulet(ei): +20% vs undead");
+		}
+		else if (wearing("Salve amulet(i)") && t.has("undead"))
+		{
+			additive += 15;
+		}
+		else if (imbuedBlackMask() && onTask())
+		{
+			mask = true;
+		}
+		if (smokeStaff() && l.spell != null && l.spell.book == Spell.Book.STANDARD)
+		{
+			additive += 10;
+			note("Smoke battlestaff: +10% accuracy and damage (standard spells)");
+		}
+		if (additive != 0)
+		{
+			roll = roll * (100 + additive) / 100;
+		}
+		if (t.has("dragon"))
+		{
+			if (wearing("Dragon hunter crossbow"))
+			{
+				roll = roll * 13 / 10;
+			}
+			else if (wearing("Dragon hunter lance"))
+			{
+				roll = roll * 6 / 5;
+			}
+			else if (wearing("Dragon hunter wand"))
+			{
+				roll = roll * 7 / 4;
+				note("Dragon hunter wand: +75% accuracy, +40% damage vs dragons");
+			}
+		}
+		if (mask)
+		{
+			roll = roll * 23 / 20;
+			note("Slayer helm (i) on task: +15% magic");
+		}
+		if (l.spell != null && l.spell.isDemonbane() && t.has("demon"))
+		{
+			int pct = p.markOfDarkness ? 40 : 20;
+			if (wearing("Purging staff"))
+			{
+				pct *= 2;
+			}
+			pct = bane(pct);
+			roll += roll * pct / 100;
+			note("Demonbane spell" + (p.markOfDarkness ? " + Mark of Darkness" : "") + ": +" + pct + "% accuracy");
+		}
+		if (revWeaponBuff())
+		{
+			roll = roll * 3 / 2;
+		}
+		if (wearing("Tome of Water") && l.spell != null && "water".equals(l.spell.element))
+		{
+			roll = roll * 6 / 5;
+			note("Tome of Water: +20% accuracy (water spells)");
+		}
+		if (spec)
+		{
+			if (wearing("Accursed sceptre", "Accursed sceptre (a)", "Volatile Nightmare staff"))
+			{
+				roll = roll * 3 / 2;
+			}
+			else if (wearing("Eye of Ayak"))
+			{
+				roll *= 2;
+			}
+		}
+		String element = l.spell == null ? null : l.spell.element;
+		if (element != null && element.equals(t.weakness))
+		{
+			roll += base * t.weaknessPct / 100;
+			note("Elemental weakness (" + element + "): +" + t.weaknessPct + "% accuracy and damage");
+		}
+		return roll;
+	}
+
+	private int builtInMax()
+	{
+		int m = p.magic;
+		switch (wn)
+		{
+			case "Starter staff":
+				return 8;
+			case "Trident of the Seas":
+			case "Trident of the Seas (e)":
+				return Math.max(1, m / 3 - 5);
+			case "Thammaron's sceptre":
+				return Math.max(1, m / 3 - 8);
+			case "Accursed sceptre":
+				return Math.max(1, m / 3 - 6);
+			case "Trident of the Swamp":
+			case "Trident of the Swamp (e)":
+			case "Dawnbringer":
+				return Math.max(1, m / 3 - 2);
+			case "Sanguinesti staff":
+			case "Holy sanguinesti staff":
+				return Math.max(1, m / 3);
+			case "Tumeken's shadow":
+				return Math.max(1, m / 3 + 1);
+			case "Eye of Ayak":
+				return Math.max(1, m / 3 - 6);
+			case "Zorya's tome":
+				return Math.max(1, m / 3 - 10);
+			case "Warped sceptre":
+				return Math.max(1, (8 * m + 96) / 37);
+			case "Bone staff":
+				return Math.max(1, m / 3 - 5) + 10;
+			case "Swamp lizard":
+				return (m * (56 + 64) + 320) / 640;
+			case "Orange salamander":
+				return (m * (59 + 64) + 320) / 640;
+			case "Red salamander":
+				return (m * (77 + 64) + 320) / 640;
+			case "Black salamander":
+				return (m * (92 + 64) + 320) / 640;
+			case "Tecu salamander":
+				return (m * (104 + 64) + 320) / 640;
+			case "Crystal staff (basic)":
+			case "Corrupted staff (basic)":
+				return 23;
+			case "Crystal staff (attuned)":
+			case "Corrupted staff (attuned)":
+				return 31;
+			case "Crystal staff (perfected)":
+			case "Corrupted staff (perfected)":
+				return 39;
+			default:
+				break;
+		}
+		if (spec && wn.equals("Accursed sceptre (a)"))
+		{
+			return Math.max(1, m / 3 - 6);
+		}
+		if (spec && wn.equals("Eldritch Nightmare staff"))
+		{
+			return Math.max(1, Math.min(44, (99 + 44 * m) / 99));
+		}
+		if (spec && wn.equals("Volatile Nightmare staff"))
+		{
+			return Math.max(1, Math.min(58, (99 + 58 * m) / 99));
+		}
+		return 0;
+	}
+
+	/** Elemental spell upgrade from the raid fragments, for this element. */
+	private boolean fragment(String element)
+	{
+		if (element == null)
+		{
+			return false;
+		}
+		switch (element)
+		{
+			case "air":
+				return p.fragmentWind;
+			case "water":
+				return p.fragmentWater;
+			case "earth":
+				return p.fragmentEarth;
+			case "fire":
+				return p.fragmentFire;
+			default:
+				return false;
+		}
+	}
+
+	private int[] magicMaxHit()
+	{
+		Spell spell = l.spell;
+		int max;
+		if (spell != null)
+		{
+			if (spell == Spell.MAGIC_DART)
+			{
+				max = wearing("Slayer's staff (e)") && onTask() ? 13 + p.magic / 6 : 10 + p.magic / 10;
+			}
+			else
+			{
+				max = spell.maxHit(p.baseMagic);
+				if (fragment(spell.element))
+				{
+					max += 2;
+					note("Fragment (" + spell.element + " spells): +2 max hit");
+				}
+			}
+		}
+		else
+		{
+			max = builtInMax();
+		}
+		if (max == 0)
+		{
+			return new int[]{0, 0};
+		}
+		if (spec && wearing("Eye of Ayak"))
+		{
+			max = max * 13 / 10;
+		}
+		if (wearing("Chaos gauntlets") && spell != null && spell.displayName.contains("Bolt"))
+		{
+			max += 3;
+		}
+		if (p.charge && spell != null && spell.isGodSpell() && godCape(spell))
+		{
+			max += 10;
+			note("Charge + god cape: +10 max hit");
+		}
+		if (spell != null && spell.element != null)
+		{
+			String amulet = "Amulet of " + spell.element;
+			if (wearing("Elemental amulet", amulet))
+			{
+				max += 2;
+			}
+		}
+		int baseMax = max;
+		int dmgBonus = mdmg;
+		if (smokeStaff() && spell != null && spell.book == Spell.Book.STANDARD)
+		{
+			dmgBonus += 100;
+		}
+		boolean mask = false;
+		if (wearing("Salve amulet(ei)") && t.has("undead"))
+		{
+			dmgBonus += 200;
+		}
+		else if (wearing("Salve amulet(i)") && t.has("undead"))
+		{
+			dmgBonus += 150;
+		}
+		else if (avarice())
+		{
+			dmgBonus += p.forinthrySurge ? 350 : 200;
+		}
+		else if (imbuedBlackMask() && onTask())
+		{
+			mask = true;
+		}
+		dmgBonus += p.magicDamagePrayer;
+		max += max * dmgBonus / 1000;
+		if (mask)
+		{
+			max = max * 23 / 20;
+		}
+		if (t.has("dragon"))
+		{
+			if (wearing("Dragon hunter lance"))
+			{
+				max = max * 6 / 5;
+			}
+			else if (wearing("Dragon hunter wand"))
+			{
+				max = max * 7 / 5;
+			}
+			else if (wearing("Dragon hunter crossbow"))
+			{
+				max = max * 5 / 4;
+			}
+		}
+		if (revWeaponBuff())
+		{
+			max = max * 3 / 2;
+		}
+		if (spec)
+		{
+			if (wearing("Accursed sceptre", "Accursed sceptre (a)"))
+			{
+				max = max * 3 / 2;
+			}
+			else if (wearing("Zorya's tome"))
+			{
+				max = max * 160 / 100;
+			}
+		}
+		if (spell != null && spell.element != null && spell.element.equals(t.weakness))
+		{
+			max += baseMax * t.weaknessPct / 100;
+		}
+		// sunfire runes: fire spells hit at least 10% of the max (worked out before the tome bonus)
+		int min = 0;
+		if (p.sunfireRunes && spell != null && "fire".equals(spell.element))
+		{
+			min = max / 10;
+			note("Sunfire runes: minimum hit " + min);
+		}
+		Gear shield = l.get(Slots.SHIELD);
+		if (spell != null && spell.element != null && shield != null && "Charged".equals(shield.stats.version()))
+		{
+			String tome = shield.name();
+			if ((tome.equals("Tome of Fire") && spell.element.equals("fire"))
+				|| (tome.equals("Tome of Water") && spell.element.equals("water"))
+				|| (tome.equals("Tome of Earth") && spell.element.equals("earth")))
+			{
+				max = max * 11 / 10;
+				note(tome + ": +10% damage");
+			}
+		}
+		return finishMaxHit(min, max, false);
+	}
+
+	// ---------------------------------------------------------------- accuracy
+
+	static double normalAccuracy(long atk, long def)
+	{
+		if (atk < 0)
+		{
+			atk = Math.min(0, atk + 2);
+		}
+		if (def < 0)
+		{
+			def = Math.min(0, def + 2);
+		}
+		if (atk >= 0 && def >= 0)
+		{
+			return atk > def ? 1 - (def + 2.0) / (2.0 * (atk + 1)) : atk / (2.0 * (def + 1));
+		}
+		if (atk >= 0)
+		{
+			return 1 - 1.0 / (-def + 1) / (atk + 1);
+		}
+		if (def >= 0)
+		{
+			return 0;
+		}
+		long a = -def, d = -atk;
+		return a > d ? 1 - (d + 2.0) / (2.0 * (a + 1)) : a / (2.0 * (d + 1));
+	}
+
+	static double fangAccuracy(long atk, long def)
+	{
+		if (atk < 0 || def < 0)
+		{
+			return normalAccuracy(atk, def);
+		}
+		double a = atk, d = def;
+		return atk > def
+			? 1 - (d + 2) * (2 * d + 3) / (a + 1) / (a + 1) / 6
+			: a * (4 * a + 5) / 6 / (a + 1) / (d + 1);
+	}
+
+	private long attackRoll()
+	{
+		switch (type)
+		{
+			case RANGED:
+				// Royal Titans take 6x ranged accuracy while you're out of melee range
+				return (t.id == 12596 || t.id == 14147) && t.phase("Out of Melee Range") ? rangedAttackRoll() * 6 : rangedAttackRoll();
+			case MAGIC:
+				return magicAttackRoll();
+			default:
+				return meleeAttackRoll();
+		}
+	}
+
+	private double hitChance(long atk, long def)
+	{
+		if (GUARANTEED_ACCURACY_IDS.contains(t.id) || P2_WARDEN_IDS.contains(t.id))
+		{
+			return 1.0;
+		}
+		if (VERZIK_P1_IDS.contains(t.id) && wearing("Dawnbringer"))
+		{
+			return 1.0;
+		}
+		if (t.id == 7223)
+		{
+			return 1.0; // Scurrius's giant rats
+		}
+		if (t.name.equals("Tormented Demon") && !t.phase("Shielded"))
+		{
+			return 1.0;
+		}
+		if (t.id == 14707 && !t.phase("Normal"))
+		{
+			return 1.0; // Doom of Mokhaiotl while shielded / burrowing
+		}
+		if (t.id == 16640 && t.phase("Stunned") && melee())
+		{
+			return 1.0; // Bork stunned
+		}
+		if (TITAN_ELEMENTAL_IDS.contains(t.id) && type == Type.MAGIC)
+		{
+			double a = Math.min(1.0, Math.max(0, aMagic) / 100.0 + 0.3);
+			return magicVoid() ? Math.min(1.0, a * 1.45) : a;
+		}
+		if (t.name.equals("Eclipse Moon") && "Clone".equals(t.base.v) && melee())
+		{
+			return 1.0;
+		}
+		if (alwaysMax() || araxyteMaxHit())
+		{
+			return 1.0;
+		}
+		if (spec && wearing("Voidwaker", "Dawnbringer"))
+		{
+			return 1.0;
+		}
+		if (spec && (wearing("Seercull", "Magic longbow", "Magic comp bow")))
+		{
+			return 1.0;
+		}
+		double h = normalAccuracy(atk, def);
+		if (fang() && type == Type.STAB)
+		{
+			h = fangAccuracy(atk, def);
+		}
+		if (type == Type.MAGIC && wearing("Confliction gauntlets") && weapon != null && !weapon.stats.twoHanded())
+		{
+			double dbl = fangAccuracy(atk, def);
+			h = dbl / (1 + dbl - h);
+			note("Confliction gauntlets: re-roll missed accuracy");
+		}
+		if (type == Type.MAGIC && wearing("Brimstone ring"))
+		{
+			h = 0.75 * h + 0.25 * normalAccuracy(atk, def * 9 / 10);
+		}
+		return h;
+	}
+
+	// ---------------------------------------------------------------- immunity
+
+	private boolean isVampyre()
+	{
+		return t.has("vampyre1") || t.has("vampyre2") || t.has("vampyre3");
+	}
+
+	private boolean immune()
+	{
+		if (melee() && MELEE_IMMUNE_IDS.contains(t.id))
+		{
+			return !(t.name.equals("Zulrah") && category.equals("Polearm"));
+		}
+		if (type == Type.MAGIC && (DUSK_IDS.contains(t.id) || CYCLOPES_IDS.contains(t.id)))
+		{
+			return true;
+		}
+		if (type == Type.RANGED && (TEKTON_IDS.contains(t.id) || DUSK_IDS.contains(t.id) || GLOWING_CRYSTAL_IDS.contains(t.id)
+			|| CYCLOPES_IDS.contains(t.id)))
+		{
+			return true;
+		}
+		if (melee() && AVIANSIE_IDS.contains(t.id) && !category.equals("Salamander"))
+		{
+			return true;
+		}
+		if (GUARDIAN_IDS.contains(t.id) && !(melee() && pickaxe()))
+		{
+			return true;
+		}
+		if (t.name.equals("Fire Warrior of Lesarkus") && !(type == Type.RANGED && wearing("Ice arrows")))
+		{
+			return true;
+		}
+		if (t.name.equals("Fareed"))
+		{
+			Gear ammo = l.get(Slots.AMMO);
+			if ((type == Type.MAGIC && (l.spell == null || !"water".equals(l.spell.element)))
+				|| (type == Type.RANGED && (ammo == null || !ammo.name().contains("arrow"))))
+			{
+				return true;
+			}
+		}
+		if (t.name.equals("Eclipse Moon") && "Clone".equals(t.base.v) && !melee())
+		{
+			return true;
+		}
+		if (t.id == 14707 && t.phase("Shielded") && !usingDemonbane())
+		{
+			return true; // Doom of Mokhaiotl's shield only breaks to demonbane
+		}
+		if (TANGLEFOOT_IDS.contains(t.id))
+		{
+			return true; // needs magic secateurs and Farming, not modelled
+		}
+		if (t.has("flying") && melee())
+		{
+			if (t.name.equals("Vespula"))
+			{
+				return true;
+			}
+			return !(category.equals("Polearm") || category.equals("Salamander"));
+		}
+		if (t.has("vampyre3") && !vampyrebane(3))
+		{
+			return true;
+		}
+		if (t.has("vampyre2") && !vampyrebane(2) && !wearing("Efaritay's aid") && !silverWeapon())
+		{
+			return true;
+		}
+		if (t.has("leafy") && !leafBladed())
+		{
+			return true;
+		}
+		return !t.has("rat") && ratBoneWeapon();
+	}
+
+	// ---------------------------------------------------------------- distribution
+
+	private Eval run()
+	{
+		if (type == Type.MAGIC && !spellAllowed(l.spell))
+		{
+			return new Eval(0, 0, 0, 0, attackSpeed(), notes == null ? Collections.emptyList() : notes);
+		}
+		if (ammoInvalid)
+		{
+			return new Eval(0, 0, 0, 0, attackSpeed(), notes == null ? Collections.emptyList() : notes);
+		}
+		long atk = attackRoll();
+		long def = defenceRoll();
+		boolean maggotPunish = t.id == 15742 && t.phase("Melee Punish") && type == Type.CRUSH;
+		double acc = hitChance(atk, maggotPunish ? def * 15 / 100 : def);
+		if (maggotPunish)
+		{
+			note("Maggot King (Melee Punish): his defence drops to 15% and crush hits deal 50% more");
+		}
+		int[] mm = type == Type.RANGED ? rangedMaxHit() : type == Type.MAGIC ? magicMaxHit() : meleeMaxHit();
+		int min = Math.max(0, mm[0]);
+		int max = Math.max(min, mm[1]);
+		double speed = attackSpeed();
+
+		if (max == 0 || immune())
+		{
+			if (max > 0)
+			{
+				note("This monster is immune to this attack");
+			}
+			return new Eval(0, 0, acc, 0, speed, notes == null ? Collections.emptyList() : notes);
+		}
+
+		List<HitDist> splats;
+		if (ONE_HIT_IDS.contains(t.id))
+		{
+			splats = new ArrayList<>(Collections.singletonList(HitDist.single(1.0, t.hp)));
+		}
+		else if (t.name.equals("Respiratory system") && usingDemonbane())
+		{
+			splats = new ArrayList<>(Collections.singletonList(HitDist.single(acc, t.hp)));
+		}
+		else
+		{
+			splats = buildSplats(acc, min, max, atk);
+			splats = phaseSplats(splats, maggotPunish);
+			splats = applyTargetEffects(splats);
+			if (alwaysMax() || araxyteMaxHit())
+			{
+				int top = 0;
+				for (HitDist h : splats)
+				{
+					top += h.max();
+				}
+				splats = new ArrayList<>(Collections.singletonList(HitDist.single(1.0, top)));
+				note("This monster always takes your max hit");
+			}
+		}
+
+		double expected = 0;
+		int maxHit = 0;
+		for (HitDist h : splats)
+		{
+			expected += h.expected();
+			maxHit += h.max();
+		}
+
+		if (tdUnshieldedBonus())
+		{
+			speed -= 1;
+		}
+		if (t.id == 16677 && t.phase("Phase 4 Explosions - With Speed-Up"))
+		{
+			speed = 2;
+		}
+		if (bloodMoonSet() && melee())
+		{
+			double proc = spec ? 1 - (1 - acc) * (1 - acc) : acc / 3 + acc * acc * 2 / 9;
+			speed -= proc;
+			note("Blood Moon set: chance for a faster next attack");
+		}
+		double dps = expected / (speed * SECONDS_PER_TICK);
+		Eval result = new Eval(dps, expected, acc, maxHit, speed, notes == null ? Collections.emptyList() : notes);
+		result.attackType = attackTypeLabel();
+		if (notes != null)
+		{
+			result.damagePmf = totalDamage(splats);
+		}
+		return result;
+	}
+
+	private List<HitDist> buildSplats(double acc, int min, int max, long atk)
+	{
+		HitDist std = HitDist.linear(acc, min, max);
+		List<HitDist> splats = new ArrayList<>();
+		splats.add(std);
+		boolean raiseZero = true;
+
+		if (type == Type.RANGED && wearing("Tonalztics of Ralos") && weapon != null && "Charged".equals(weapon.stats.version()))
+		{
+			splats.add(std);
+		}
+		if (type == Type.RANGED && wearing("Dark bow"))
+		{
+			splats.clear();
+			HitDist one = std;
+			if (spec)
+			{
+				final int lo = min;
+				one = std.map(d -> Math.max(lo, Math.min(48, d)), false);
+			}
+			splats.add(one);
+			splats.add(one);
+		}
+		if (spec && wearing("Dragon claws"))
+		{
+			raiseZero = false;
+			splats.clear();
+			splats.add(clawSpec(acc, max));
+		}
+		if (spec && wearing("Burning claws"))
+		{
+			raiseZero = false;
+			splats.clear();
+			splats.add(burningClawSpec(acc, max));
+		}
+		if (spec && wearing("Dragon halberd", "Crystal halberd") && t.size > 1)
+		{
+			double acc2 = hitChance(atk * 3 / 4, defenceRoll());
+			splats.add(HitDist.linear(acc2, min, max));
+		}
+		if (spec && (wearing("Dragon dagger", "Dragon knife", "Rosewood blowpipe") || msb()))
+		{
+			splats.clear();
+			splats.add(std);
+			splats.add(std);
+		}
+		if (spec && wearing("Webweaver bow"))
+		{
+			splats.clear();
+			for (int i = 0; i < 4; i++)
+			{
+				splats.add(std);
+			}
+		}
+		if (spec && wearing("Abyssal dagger"))
+		{
+			splats.add(HitDist.linear(1.0, min, max).scale(acc));
+		}
+		if (spec && wearing("Saradomin sword"))
+		{
+			splats.add(HitDist.linear(1.0, 1, 16).scale(acc));
+		}
+		if (spec && wearing("Granite hammer"))
+		{
+			splats.replaceAll(h -> h.map(d -> d + 5, false));
+		}
+		if (melee() && wearingAll("Verac's helm", "Verac's brassard", "Verac's plateskirt", "Verac's flail"))
+		{
+			splats.set(0, HitDist.mix(new double[]{0.75, 0.25}, std, HitDist.linear(1.0, 1, max + 1)));
+			note("Verac's set: 25% chance to ignore defence");
+		}
+		if (type == Type.RANGED && wearingAll("Karil's coif", "Karil's leathertop", "Karil's leatherskirt",
+			"Karil's crossbow", "Amulet of the Damned"))
+		{
+			splats.add(HitDist.mix(new double[]{0.25, 0.75}, std.map(d -> d / 2, false), HitDist.zero()));
+		}
+		if (melee() && scythe())
+		{
+			splats.clear();
+			int hits = Math.min(Math.max(t.size, 1), 3);
+			for (int i = 0; i < hits; i++)
+			{
+				splats.add(HitDist.linear(acc, min, Math.max(min, max >> i)));
+			}
+			note("Scythe: " + hits + " hit" + (hits > 1 ? "s" : "") + " on a size-" + t.size + " monster");
+		}
+		if (melee() && wearing("Dual macuahuitl"))
+		{
+			splats.clear();
+			int first = max / 2;
+			int second = max - first;
+			splats.add(HitDist.linear(acc, min, Math.max(min, first)));
+			HitDist two = HitDist.linear(acc, min, Math.max(min, second));
+			splats.add(spec && bloodMoonSet() ? two : two.scale(acc));
+		}
+		if (melee() && TWO_HIT_WEAPONS.contains(wn))
+		{
+			splats.clear();
+			int first = max / 2;
+			splats.add(HitDist.linear(acc, min, Math.max(min, first)));
+			splats.add(HitDist.linear(acc, min, Math.max(min, max - first)));
+		}
+		if (melee() && keris() && t.has("kalphite"))
+		{
+			splats.set(0, HitDist.mix(new double[]{50.0 / 51, 1.0 / 51}, std, std.map(d -> d * 3, false)));
+		}
+		if (obligator())
+		{
+			// re-rolls a hit up to 1-3 extra times, keeping the highest (more re-rolls vs low crush defence)
+			int rerolls = 2 + (t.defBonus[0] > t.defBonus[2] ? 1 : 0) + (t.defBonus[1] > t.defBonus[2] ? 1 : 0);
+			final int top = max;
+			for (int i = 1; i < rerolls; i++)
+			{
+				splats.replaceAll(h -> h.linearLimit(top, 0, true, true));
+			}
+		}
+		if (melee() && wearing("Gadderhammer") && t.has("shade"))
+		{
+			splats.set(0, HitDist.mix(new double[]{0.95, 0.05}, std.map(d -> d * 5 / 4, false), std.map(d -> d * 2, false)));
+			note("Gadderhammer vs shades: +25% damage (5% chance of double)");
+		}
+		if (melee() && GUARDIAN_IDS.contains(t.id) && pickaxe())
+		{
+			int pick;
+			switch (wn)
+			{
+				case "Bronze pickaxe":
+				case "Iron pickaxe":
+					pick = 1;
+					break;
+				case "Steel pickaxe":
+					pick = 6;
+					break;
+				case "Black pickaxe":
+					pick = 11;
+					break;
+				case "Mithril pickaxe":
+					pick = 21;
+					break;
+				case "Adamant pickaxe":
+					pick = 31;
+					break;
+				case "Rune pickaxe":
+				case "Gilded pickaxe":
+					pick = 41;
+					break;
+				default:
+					pick = 61;
+					break;
+			}
+			final int num = 50 + p.mining + pick;
+			splats.replaceAll(h -> h.map(d -> d * num / 150, false));
+			note("Guardians: pickaxe damage scales with Mining (" + p.mining + ")");
+		}
+		if (wearing("Sanguinesti staff", "Holy sanguinesti staff"))
+		{
+			splats.replaceAll(h -> HitDist.mix(new double[]{0.8, 0.2}, h, h.map(d -> d + 8, true)));
+		}
+		if (type == Type.MAGIC && markOfDarkness())
+		{
+			// added to each hit after the max hit is worked out, as in the wiki calculator
+			int pct = wearing("Purging staff") ? 50 : 25;
+			int vuln = t.demonbaneVulnerability();
+			splats.replaceAll(h -> h.map(d -> d + (d * pct / 100) * vuln / 100, false));
+			note("Mark of Darkness: +" + pct * vuln / 100 + "% demonbane damage");
+		}
+		if (type == Type.MAGIC && wearingAll("Ahrim's staff", "Ahrim's hood", "Ahrim's robetop", "Ahrim's robeskirt",
+			"Amulet of the Damned"))
+		{
+			splats.replaceAll(h -> HitDist.mix(new double[]{0.75, 0.25}, h, h.map(d -> d * 13 / 10, false)));
+		}
+		if (melee() && wearing("Berserker necklace", "Berserker necklace (or)") && tzhaarWeapon())
+		{
+			splats.replaceAll(h -> h.map(d -> d * 6 / 5, false));
+			note("Berserker necklace + TzHaar weapon: +20% damage");
+		}
+		if (isVampyre())
+		{
+			int[] f = vampyreDamage();
+			if (f != null)
+			{
+				boolean efaritay = wearing("Efaritay's aid");
+				splats.replaceAll(h -> (efaritay ? h.map(d -> d * 11 / 10, false) : h).map(d -> d * f[0] / f[1], false));
+				note("Vampyre-slaying weapon: +" + (f[0] * 100 / f[1] - 100) + "% damage" + (efaritay ? " (+10% Efaritay's aid)" : ""));
+			}
+		}
+
+		if (type == Type.RANGED && category.equals("Crossbow"))
+		{
+			splats.replaceAll(this::applyBolts);
+		}
+		Gear ammo = l.get(Slots.AMMO);
+		if (type == Type.RANGED && ammo != null && ammo.name().contains("Seeking") && ammoState() == 2)
+		{
+			splats.replaceAll(h -> h.map(d -> Math.max(d, 3), true));
+			note("Seeking arrows: minimum hit 3");
+		}
+		if (raiseZero)
+		{
+			splats.replaceAll(HitDist::raiseAccurateZero);
+		}
+		if (type == Type.MAGIC && wn.equals("Twinflame staff") && l.spell != null && l.spell.book == Spell.Book.STANDARD
+			&& (l.spell.displayName.contains("Bolt") || l.spell.displayName.contains("Blast") || l.spell.displayName.contains("Wave")))
+		{
+			splats.replaceAll(h -> h.map(d -> d + d * 4 / 10, false));
+			note("Twinflame staff: second hitsplat of 40% (bolt, blast and wave spells)");
+		}
+		return splats;
+	}
+
+	/** Damage multiplier (numerator, divisor) of vampyre-slaying weapons, or null. */
+	private int[] vampyreDamage()
+	{
+		if (wearing("Blisterwood flail", "Hallowed flail", "Blisterwood stake"))
+		{
+			return new int[]{125, 100};
+		}
+		if (wearing("Sunspear"))
+		{
+			return new int[]{150, 100};
+		}
+		if (wearing("Blisterwood sickle"))
+		{
+			return new int[]{23, 20};
+		}
+		if (wearing("Ivandis flail"))
+		{
+			return new int[]{6, 5};
+		}
+		if (wearing("Rod of Ivandis") && !t.has("vampyre3"))
+		{
+			return new int[]{11, 10};
+		}
+		if (silverWeapon() && t.has("vampyre1"))
+		{
+			return new int[]{11, 10};
+		}
+		return null;
+	}
+
+	private HitDist applyBolts(HitDist h)
+	{
+		boolean zcb = wearing("Zaryte crossbow");
+		boolean zcbSpec = zcb && spec;
+		double kand = p.kandarinDiary ? 1.1 : 1.0;
+		double ascension = wearing("Ascension crossbows") ? 0.5 : 1.0;
+		int lvl = p.ranged;
+		int max = h.max();
+		if (wearing("Opal bolts (e)", "Opal dragon bolts (e)"))
+		{
+			int bonus = lvl / (zcb ? 9 : 10);
+			note("Opal bolts (e): Lucky Lightning");
+			return zcbSpec ? h.map(d -> d + bonus, true) : h.withBonusProc(0.05 * kand, bonus, false);
+		}
+		if (wearing("Pearl bolts (e)", "Pearl dragon bolts (e)"))
+		{
+			int div = t.has("fiery") ? 15 : 20;
+			int bonus = lvl / (zcb ? div - 2 : div);
+			return zcbSpec ? h.map(d -> d + bonus, true) : h.withBonusProc(0.06 * kand, bonus, false);
+		}
+		if (wearing("Diamond bolts (e)", "Diamond dragon bolts (e)", "Diamond ascension bolts (e)"))
+		{
+			HitDist effect = HitDist.linear(1.0, 0, max * (zcb ? 126 : 115) / 100);
+			note("Diamond bolts (e): Armour Piercing");
+			return zcbSpec ? HitDist.mix(new double[]{h.accuracy(), 1 - h.accuracy()}, effect, HitDist.zero())
+				: h.withProc(0.1 * kand * ascension, effect, false);
+		}
+		if (wearing("Dragonstone bolts (e)", "Dragonstone dragon bolts (e)") && !t.has("fiery") && !t.has("dragon"))
+		{
+			int bonus = lvl * 2 / (zcb ? 9 : 10);
+			return zcbSpec ? h.map(d -> d + bonus, true) : h.withBonusProc(0.06 * kand, bonus, true);
+		}
+		if (wearing("Onyx bolts (e)", "Onyx dragon bolts (e)", "Onyx ascension bolts (e)") && !t.has("undead"))
+		{
+			HitDist effect = HitDist.linear(1.0, 0, max * (zcb ? 132 : 120) / 100);
+			return zcbSpec ? HitDist.mix(new double[]{h.accuracy(), 1 - h.accuracy()}, effect, HitDist.zero())
+				: h.withProc(0.11 * kand * ascension, effect, true);
+		}
+		if (wearing("Ruby bolts (e)", "Ruby dragon bolts (e)"))
+		{
+			int dmg = Math.min(zcb ? 110 : 100, t.currentHp * (zcb ? 22 : 20) / 100);
+			note("Ruby bolts (e): Blood Forfeit (" + dmg + " damage at full HP)");
+			HitDist effect = HitDist.single(1.0, dmg);
+			return zcbSpec ? HitDist.mix(new double[]{h.accuracy(), 1 - h.accuracy()}, effect, HitDist.zero())
+				: h.withProc(0.06 * kand, effect, false);
+		}
+		return h;
+	}
+
+	private List<HitDist> applyTargetEffects(List<HitDist> splats)
+	{
+		List<HitDist> out = new ArrayList<>(splats.size());
+		boolean corpHalf = t.name.equals("Corporeal Beast") && !corpbane();
+		if (corpHalf)
+		{
+			note("Corporeal Beast: damage halved (use a stab spear/halberd or magic)");
+		}
+		for (HitDist h : splats)
+		{
+			HitDist d = h;
+			if (corpHalf)
+			{
+				d = d.map(x -> x / 2, false);
+			}
+			if (t.name.equals("Zulrah"))
+			{
+				d = zulrahCap(d);
+			}
+			if ((t.name.equals("Kraken") || t.name.equals("Cave kraken")) && type == Type.RANGED)
+			{
+				d = d.multiply(1, 7, 1);
+			}
+			d = monsterRules(d);
+			if (t.magicResistance > 0 && type == Type.MAGIC)
+			{
+				final int mr = t.magicResistance;
+				d = d.map(x -> x - mr, true);
+			}
+			if (t.flatArmour > 0 && type != Type.MAGIC)
+			{
+				final int fa = t.flatArmour;
+				d = d.map(x -> x - fa, true);
+			}
+			out.add(d);
+		}
+		return out;
+	}
+
+	/** Tormented Demon unshielded: magic spells, heavy ranged and crush get bonus damage from slow attacks. */
+	private boolean tdUnshieldedBonus()
+	{
+		if (!t.name.equals("Tormented Demon") || !t.phase("Unshielded"))
+		{
+			return false;
+		}
+		switch (type)
+		{
+			case MAGIC:
+				return l.spell != null;
+			case RANGED:
+				return attackTypeLabel().contains("heavy");
+			case CRUSH:
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	/** Phase effects on the player's own hits (before the monster's damage rules). */
+	private List<HitDist> phaseSplats(List<HitDist> splats, boolean maggotPunish)
+	{
+		if (splats.isEmpty())
+		{
+			return splats;
+		}
+		boolean multiHit = scythe() || TWO_HIT_WEAPONS.contains(wn) || wn.equals("Dual macuahuitl");
+		if (maggotPunish)
+		{
+			if (multiHit)
+			{
+				splats.set(0, splats.get(0).map(d -> d * 150 / 100, false));
+			}
+			else
+			{
+				splats.replaceAll(h -> h.map(d -> d * 150 / 100, false));
+			}
+		}
+		boolean madAngel = t.id == 16305 || t.id == 16309 || t.id == 16314 || t.id == 16315;
+		if (madAngel && (t.phase("Sword Cleave") || t.phase("Perfect Lightning")))
+		{
+			int top = splats.get(0).max();
+			if (t.phase("Perfect Lightning"))
+			{
+				splats.set(0, HitDist.single(1.0, top));
+				note("Mad Angel (Perfect Lightning): your first hit is a guaranteed max hit");
+			}
+			else
+			{
+				// first hit always lands, and anything below half the max is raised to half
+				int low = top / 2;
+				splats.set(0, HitDist.linear(1.0, 0, top).map(d -> Math.max(d, low), false));
+				note("Mad Angel (Sword Cleave): your first hit always lands for at least half your max");
+			}
+		}
+		if (tdUnshieldedBonus())
+		{
+			int speed = attackSpeed();
+			int bonus = Math.max(0, speed * speed - 16);
+			if (bonus > 0)
+			{
+				splats.replaceAll(h -> h.map(d -> d + bonus, true));
+				note("Tormented Demon (unshielded): +" + bonus + " damage per hit, next attack 1 tick sooner");
+			}
+		}
+		return splats;
+	}
+
+	/** Monster-specific damage rules from the wiki calculator (limits, resistances, phase-less defaults). */
+	private HitDist monsterRules(HitDist d)
+	{
+		if (t.name.equals("Fragment of Seren"))
+		{
+			d = d.linearLimit(2, 22, false, false);
+		}
+		if (VERZIK_P1_IDS.contains(t.id) && !wearing("Dawnbringer"))
+		{
+			d = d.linearLimit(melee() ? 10 : 3, 0, false, false);
+			note("Verzik (P1): hits are capped unless you use the Dawnbringer");
+		}
+		if (TEKTON_IDS.contains(t.id) && type == Type.MAGIC)
+		{
+			d = d.multiply(1, 5, 1);
+			note("Tekton: magic damage divided by 5");
+		}
+		if (GLOWING_CRYSTAL_IDS.contains(t.id) && type == Type.MAGIC)
+		{
+			d = d.multiply(1, 3, 0);
+		}
+		if ((OLM_MELEE_HAND_IDS.contains(t.id) || OLM_HEAD_IDS.contains(t.id)) && type == Type.MAGIC)
+		{
+			d = d.multiply(1, 3, 0);
+			note("Great Olm: this part takes a third of magic damage");
+		}
+		if ((OLM_MAGE_HAND_IDS.contains(t.id) || OLM_MELEE_HAND_IDS.contains(t.id)) && type == Type.RANGED)
+		{
+			d = d.multiply(1, 3, 0);
+			note("Great Olm: this part takes a third of ranged damage");
+		}
+		if (ICE_DEMON_IDS.contains(t.id) && !(l.spell != null && "fire".equals(l.spell.element)) && !usingDemonbane())
+		{
+			d = d.multiply(1, 3, 0);
+			note("Ice demon: a third of the damage unless you use fire spells or demonbane");
+		}
+		if (t.name.equals("Slagilith") && !pickaxe())
+		{
+			d = d.multiply(1, 3, 0);
+			note("Slagilith: a third of the damage unless you use a pickaxe");
+		}
+		if (NIGHTMARE_TOTEM_IDS.contains(t.id) && type == Type.MAGIC)
+		{
+			d = d.multiply(2, 1, 0);
+		}
+		if (t.name.equals("Slash Bash") || t.name.equals("Zogre") || t.name.equals("Skogre"))
+		{
+			Gear ammo = l.get(Slots.AMMO);
+			if (l.spell == Spell.CRUMBLE_UNDEAD)
+			{
+				d = d.multiply(1, 2, 0);
+			}
+			else if (type != Type.RANGED || ammo == null || !ammo.name().contains(" brutal") || !wn.equals("Comp ogre bow"))
+			{
+				d = d.multiply(1, 4, 0);
+				note("Zogres: a quarter of the damage unless you use a comp ogre bow with brutal arrows");
+			}
+		}
+		if ((t.id == 14009 || t.id == 14010 || t.id == 14013 || t.id == 14014) && t.phase("With Pillar"))
+		{
+			d = d.multiply(13, 10, 0);
+			note("Hueycoatl with pillar: +30% damage");
+		}
+		if (t.name.equals("Abyssal Sire") && t.phase("Transition"))
+		{
+			d = d.multiply(1, 2, 0);
+		}
+		if (t.id == 16677 && t.phase != null && t.phase.startsWith("Phase 4 Explosions"))
+		{
+			// damage x 2 / attack speed, plus 0 or 1 at random
+			final double f = 2.0 / attackSpeed();
+			HitDist a = d.map(x -> (int) (f * x), true);
+			HitDist b = d.map(x -> x == 0 ? 0 : (int) (f * x) + 1, true);
+			d = HitDist.mix(new double[]{0.5, 0.5}, a, b);
+		}
+		if (t.name.equals("Tormented Demon") && !t.phase("Unshielded") && !usingDemonbane() && !usingAbyssal())
+		{
+			d = d.multiply(4, 5, 1);
+			note("Tormented Demon (shielded): -20% damage unless you use demonbane or abyssal weapons");
+		}
+		if (t.has("vampyre2") && !vampyrebane(2))
+		{
+			if (wearing("Efaritay's aid"))
+			{
+				d = d.multiply(1, 2, 0);
+			}
+			else if (silverWeapon())
+			{
+				d = d.map(x -> Math.min(x, 10), false);
+			}
+		}
+		if (t.name.equals("The Hueycoatl") && t.base.v != null && t.base.v.startsWith("Tail"))
+		{
+			boolean crush = type == Type.CRUSH && aCrush > aSlash && aCrush > aStab;
+			boolean earth = l.spell != null && "earth".equals(l.spell.element);
+			d = d.linearLimit(crush || earth ? 9 : 4, 0, false, false);
+			if (crush)
+			{
+				d = d.map(x -> Math.max(1, x), false);
+			}
+		}
+		return d;
+	}
+
+	/** Distribution of the total damage of one attack (hitsplats treated as independent). */
+	private static double[] totalDamage(List<HitDist> splats)
+	{
+		double[] total = {1.0};
+		for (HitDist h : splats)
+		{
+			double[] pmf = new double[h.acc.length];
+			for (int i = 0; i < pmf.length; i++)
+			{
+				pmf[i] = h.acc[i] + h.miss[i];
+			}
+			double[] next = new double[total.length + pmf.length - 1];
+			for (int a = 0; a < total.length; a++)
+			{
+				if (total[a] == 0)
+				{
+					continue;
+				}
+				for (int b = 0; b < pmf.length; b++)
+				{
+					next[a + b] += total[a] * pmf[b];
+				}
+			}
+			total = next;
+		}
+		return total;
+	}
+
+	/**
+	 * Average time to kill in seconds, the way the OSRS Wiki calculator does it: expected number of
+	 * attacks to bring the monster from full HP to 0, accounting for overkill, times attack speed.
+	 */
+	public static double timeToKill(Eval e, int hp)
+	{
+		double[] p = e.damagePmf;
+		if (p == null || p.length < 2 || e.expected <= 0)
+		{
+			return e.dps > 0 ? hp / e.dps : 0;
+		}
+		double miss = p[0];
+		if (miss >= 1)
+		{
+			return 0;
+		}
+		double[] htk = new double[hp + 1];
+		int max = p.length - 1;
+		for (int h = 1; h <= hp; h++)
+		{
+			double v = 1.0;
+			for (int d = 1; d <= Math.min(h - 1, max); d++)
+			{
+				v += p[d] * htk[h - d];
+			}
+			htk[h] = v / (1 - miss);
+		}
+		return htk[hp] * e.speed * SECONDS_PER_TICK;
+	}
+
+	/**
+	 * Average time to kill, recalculating the damage at each monster HP when it depends on HP (Vardorvis's
+	 * stats, ruby bolts, Keris partisan of the sun), as the wiki calculator does. Otherwise the same as
+	 * {@link #timeToKill(Eval, int)}.
+	 */
+	public static double timeToKill(Loadout l, PlayerSetup p, Target t, Eval e)
+	{
+		boolean ruby = l.style.type == Type.RANGED && l.weapon() != null && "Crossbow".equals(l.weapon().stats.category())
+			&& (l.names().contains("Ruby bolts (e)") || l.names().contains("Ruby dragon bolts (e)"));
+		boolean keris = l.names().contains("Keris partisan of the sun") && t.isToa();
+		if (!t.hpDependent() && !ruby && !keris)
+		{
+			return timeToKill(e, t.hp);
+		}
+		if (e.expected <= 0)
+		{
+			return 0;
+		}
+		Map<String, double[]> cache = new HashMap<>();
+		double[] htk = new double[t.hp + 1];
+		for (int h = 1; h <= t.hp; h++)
+		{
+			Target at = t.atHp(h);
+			String key = at.defence + "/" + (ruby ? Math.min(501, h) : 0) + "/" + (keris && h < t.hp / 4);
+			double[] pmf = cache.get(key);
+			if (pmf == null)
+			{
+				pmf = evaluate(l, p, at, false, true).damagePmf;
+				cache.put(key, pmf);
+			}
+			if (pmf == null || pmf.length == 0 || pmf[0] >= 1)
+			{
+				return e.dps > 0 ? t.hp / e.dps : 0;
+			}
+			double v = 1.0;
+			for (int d = 1; d <= Math.min(h - 1, pmf.length - 1); d++)
+			{
+				v += pmf[d] * htk[h - d];
+			}
+			htk[h] = v / (1 - pmf[0]);
+		}
+		return htk[t.hp] * e.speed * SECONDS_PER_TICK;
+	}
+
+	/** Zulrah re-rolls hits over 50 into 45-50. */
+	private static HitDist zulrahCap(HitDist h)
+	{
+		HitDist d = h.map(x -> Math.min(x, 50), false);
+		double over = 0;
+		for (int i = 51; i < h.acc.length; i++)
+		{
+			over += h.acc[i] + h.miss[i];
+		}
+		if (over > 0 && d.acc.length > 50)
+		{
+			d.acc[50] -= over;
+			for (int i = 45; i <= 50; i++)
+			{
+				d.acc[i] += over / 6;
+			}
+		}
+		return d;
+	}
+
+	/** Dragon claws special: expected total folded into one hitsplat-equivalent distribution. */
+	private static HitDist clawSpec(double acc, int max)
+	{
+		// Sum of the four hitsplats for each accuracy outcome, as on the OSRS Wiki.
+		Map<Integer, Double> totals = new HashMap<>();
+		for (int roll = 0; roll < 4; roll++)
+		{
+			int low = max * (4 - roll) / 4;
+			int high = max + low - 1;
+			double pass = Math.pow(1 - acc, roll) * acc;
+			double each = pass / (high - low + 1);
+			for (int dmg = low; dmg <= high; dmg++)
+			{
+				int total;
+				switch (roll)
+				{
+					case 0:
+						total = dmg / 2 + dmg / 4 + dmg / 8 + dmg / 8 + 1;
+						break;
+					case 1:
+						total = dmg / 2 + dmg / 4 + dmg / 4 + 1;
+						break;
+					case 2:
+						total = dmg / 2 + dmg / 2 + 1;
+						break;
+					default:
+						total = dmg + 1;
+						break;
+				}
+				totals.merge(total, each, Double::sum);
+			}
+		}
+		double fail = Math.pow(1 - acc, 4);
+		totals.merge(2, fail * 2 / 3, Double::sum);
+		totals.merge(0, fail / 3, Double::sum);
+		return fromTotals(totals);
+	}
+
+	private static HitDist burningClawSpec(double acc, int max)
+	{
+		Map<Integer, Double> totals = new HashMap<>();
+		for (int roll = 0; roll < 3; roll++)
+		{
+			int low = max * (3 - roll) / 4;
+			int high = max + low;
+			double pass = Math.pow(1 - acc, roll) * acc;
+			double each = pass / (high - low + 1);
+			for (int dmg = low; dmg <= high; dmg++)
+			{
+				int total;
+				switch (roll)
+				{
+					case 0:
+						total = dmg / 2 + dmg / 4 + dmg / 4;
+						break;
+					case 1:
+						total = (dmg / 2 - 1) * 2 + 2;
+						break;
+					default:
+						total = dmg - 2 + 2;
+						break;
+				}
+				totals.merge(Math.max(0, total), each, Double::sum);
+			}
+		}
+		double fail = Math.pow(1 - acc, 3);
+		totals.merge(0, fail / 5, Double::sum);
+		totals.merge(1, fail * 2 / 5, Double::sum);
+		totals.merge(2, fail * 2 / 5, Double::sum);
+		return fromTotals(totals);
+	}
+
+	private static HitDist fromTotals(Map<Integer, Double> totals)
+	{
+		int top = 0;
+		for (int k : totals.keySet())
+		{
+			top = Math.max(top, k);
+		}
+		HitDist d = HitDist.single(0, top);
+		d.miss[0] = 0;
+		for (Map.Entry<Integer, Double> e : totals.entrySet())
+		{
+			d.acc[e.getKey()] += e.getValue();
+		}
+		return d;
+	}
+}

@@ -1,0 +1,270 @@
+package com.bisfinder;
+
+import lombok.AllArgsConstructor;
+import net.runelite.client.config.Config;
+import net.runelite.client.config.ConfigGroup;
+import net.runelite.client.config.ConfigItem;
+import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Range;
+
+@ConfigGroup(BisFinderConfig.GROUP)
+public interface BisFinderConfig extends Config
+{
+	String GROUP = "bisfinder";
+
+	@AllArgsConstructor
+	enum AttackPotion
+	{
+		NONE("None", 0, 0),
+		ATTACK("Attack potion", 3, 10),
+		SUPER_ATTACK("Super attack", 5, 15);
+
+		private final String label;
+		final int flat;
+		final int pct;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@AllArgsConstructor
+	enum StrengthPotion
+	{
+		NONE("None", 0, 0),
+		STRENGTH("Strength potion", 3, 10),
+		SUPER_STRENGTH("Super strength", 5, 15);
+
+		private final String label;
+		final int flat;
+		final int pct;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@AllArgsConstructor
+	enum RangedPotion
+	{
+		NONE("None", 0, 0),
+		RANGING("Ranging potion", 4, 10);
+
+		private final String label;
+		final int flat;
+		final int pct;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@AllArgsConstructor
+	enum MagicPotion
+	{
+		NONE("None", 0, 0),
+		MAGIC_POTION("Magic potion", 4, 0),
+		IMBUED_HEART("Imbued heart", 1, 10),
+		SATURATED_HEART("Saturated heart", 4, 10);
+
+		private final String label;
+		final int flat;
+		final int pct;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@AllArgsConstructor
+	enum MeleePrayer
+	{
+		AUTO("Auto (best)", 100, 100, 100),
+		NONE("None", 100, 100, 100),
+		ULTIMATE("Ultimate Strength + Incredible Reflexes", 115, 115, 100),
+		CHIVALRY("Chivalry", 115, 118, 120),
+		PIETY("Piety", 120, 123, 125),
+		ZEAL("Zeal", 125, 128, 125);
+
+		private final String label;
+		final int accuracy;
+		final int strength;
+		final int defence;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@AllArgsConstructor
+	enum RangedPrayer
+	{
+		AUTO("Auto (best)", 100, 100, 100),
+		NONE("None", 100, 100, 100),
+		EAGLE_EYE("Eagle Eye", 115, 115, 100),
+		DEADEYE("Deadeye", 118, 118, 105),
+		RIGOUR("Rigour", 120, 123, 125);
+
+		private final String label;
+		final int accuracy;
+		final int strength;
+		final int defence;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@AllArgsConstructor
+	enum MagicPrayer
+	{
+		AUTO("Auto (best)", 100, 0, 100, 100),
+		NONE("None", 100, 0, 100, 100),
+		MYSTIC_MIGHT("Mystic Might", 115, 20, 100, 115),
+		MYSTIC_VIGOUR("Mystic Vigour", 118, 30, 105, 118),
+		AUGURY("Augury", 125, 40, 125, 125);
+
+		private final String label;
+		final int accuracy;
+		/** Tenths of a percent. */
+		final int damage;
+		final int defence;
+		final int magicDefence;
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@ConfigSection(name = "Boosts", description = "Potions and prayers to assume", position = 0)
+	String boosts = "boosts";
+
+	@ConfigSection(name = "Unlocks", description = "What your account has unlocked", position = 1)
+	String unlocks = "unlocks";
+
+	@ConfigItem(keyName = "superCombat", name = "Super combat", description = "Assume a super combat potion for melee",
+		position = 1, section = boosts)
+	default boolean superCombat()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "smellingSalts", name = "Smelling salts",
+		description = "Assume smelling salts (+11 +16% to all combat stats; overrides other potions)", position = 1, section = boosts)
+	default boolean smellingSalts()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "overload", name = "Overload (+)",
+		description = "Assume an overload (+6 +16% to all combat stats; overrides other potions)", position = 1, section = boosts)
+	default boolean overload()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "attackPotion", name = "Attack potion", description = "Attack boost when not using super combat",
+		position = 2, section = boosts)
+	default AttackPotion attackPotion()
+	{
+		return AttackPotion.NONE;
+	}
+
+	@ConfigItem(keyName = "strengthPotion", name = "Strength potion", description = "Strength boost when not using super combat",
+		position = 3, section = boosts)
+	default StrengthPotion strengthPotion()
+	{
+		return StrengthPotion.NONE;
+	}
+
+	@ConfigItem(keyName = "rangedPotion", name = "Ranged potion", description = "Ranged boost", position = 4, section = boosts)
+	default RangedPotion rangedPotion()
+	{
+		return RangedPotion.NONE;
+	}
+
+	@ConfigItem(keyName = "magicPotion", name = "Magic boost", description = "Magic boost", position = 5, section = boosts)
+	default MagicPotion magicPotion()
+	{
+		return MagicPotion.NONE;
+	}
+
+	@ConfigItem(keyName = "meleePrayer", name = "Melee prayer", description = "Offensive melee prayer", position = 6, section = boosts)
+	default MeleePrayer meleePrayer()
+	{
+		return MeleePrayer.NONE;
+	}
+
+	@ConfigItem(keyName = "rangedPrayer", name = "Ranged prayer", description = "Offensive ranged prayer", position = 7, section = boosts)
+	default RangedPrayer rangedPrayer()
+	{
+		return RangedPrayer.NONE;
+	}
+
+	@ConfigItem(keyName = "magicPrayer", name = "Magic prayer", description = "Offensive magic prayer", position = 8, section = boosts)
+	default MagicPrayer magicPrayer()
+	{
+		return MagicPrayer.NONE;
+	}
+
+	@ConfigItem(keyName = "onlyWearable", name = "Only gear I can wear",
+		description = "Skip items whose level requirements you don't meet", position = 9, section = unlocks)
+	default boolean onlyWearable()
+	{
+		return true;
+	}
+
+	@Range(min = 0, max = 5)
+	@ConfigItem(keyName = "soulreaperStacks", name = "Soulreaper axe stacks",
+		description = "Stacks to assume for the Soulreaper axe (+6% strength each)", position = 9, section = boosts)
+	default int soulreaperStacks()
+	{
+		return 5;
+	}
+
+	/** Everything selected in the panel last time, so it opens the way you left it. */
+	@ConfigItem(keyName = "panelState", name = "Panel state", description = "Last selections in the panel", hidden = true)
+	default String panelState()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = "ancients", name = "Ancient Magicks", description = "Consider Ancient spells (Barrage, Blitz...)", position = 10, section = unlocks)
+	default boolean ancients()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "arceuus", name = "Arceuus spellbook", description = "Consider Demonbane and Grasp spells", position = 11, section = unlocks)
+	default boolean arceuus()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "kandarinDiary", name = "Kandarin hard diary", description = "+10% enchanted bolt proc chance", position = 12, section = unlocks)
+	default boolean kandarinDiary()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "assumeCharged", name = "Assume items are charged",
+		description = "Treat uncharged / inactive items (bowfa, scythe, trident, blowpipe...) as charged", position = 13, section = unlocks)
+	default boolean assumeCharged()
+	{
+		return true;
+	}
+}
