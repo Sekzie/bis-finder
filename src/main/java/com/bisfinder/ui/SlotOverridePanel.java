@@ -3,6 +3,8 @@ package com.bisfinder.ui;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Slots;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,12 +13,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JToggleButton;
 import net.runelite.client.ui.FontManager;
 
 /**
@@ -70,7 +73,7 @@ class SlotOverridePanel extends JPanel
 		header.addActionListener(e -> toggle());
 
 		hint.setFont(FontManager.getRunescapeSmallFont());
-		body.setLayout(new javax.swing.BoxLayout(body, javax.swing.BoxLayout.Y_AXIS));
+		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		body.add(fit(hint));
 		for (Object[] s : SLOTS)
 		{
@@ -87,7 +90,7 @@ class SlotOverridePanel extends JPanel
 			JPanel row = new JPanel(new BorderLayout(4, 0));
 			JLabel label = new JLabel((String) s[1]);
 			label.setFont(FontManager.getRunescapeSmallFont());
-			label.setPreferredSize(new java.awt.Dimension(44, label.getPreferredSize().height));
+			label.setPreferredSize(new Dimension(44, label.getPreferredSize().height));
 			row.add(label, BorderLayout.WEST);
 			row.add(box, BorderLayout.CENTER);
 			row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
@@ -114,10 +117,10 @@ class SlotOverridePanel extends JPanel
 	}
 
 	/** Lets a row stretch across the panel but stay at its natural height. */
-	private static java.awt.Component fit(javax.swing.JComponent c)
+	private static Component fit(JComponent c)
 	{
 		c.setAlignmentX(LEFT_ALIGNMENT);
-		c.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
+		c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
 		return c;
 	}
 

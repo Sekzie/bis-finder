@@ -7,6 +7,10 @@ import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
 import net.runelite.client.config.Range;
 
+/**
+ * Plugin settings. The potions and prayers here are also shown (and kept in sync) in the side panel;
+ * the panel's other choices are saved in the hidden {@code panelState} item.
+ */
 @ConfigGroup(BisFinderConfig.GROUP)
 public interface BisFinderConfig extends Config
 {
@@ -164,76 +168,101 @@ public interface BisFinderConfig extends Config
 	}
 
 	@ConfigItem(keyName = "smellingSalts", name = "Smelling salts",
-		description = "Assume smelling salts (+11 +16% to all combat stats; overrides other potions)", position = 1, section = boosts)
+		description = "Assume smelling salts (+11 +16% to all combat stats; overrides other potions)", position = 2, section = boosts)
 	default boolean smellingSalts()
 	{
 		return false;
 	}
 
 	@ConfigItem(keyName = "overload", name = "Overload (+)",
-		description = "Assume an overload (+6 +16% to all combat stats; overrides other potions)", position = 1, section = boosts)
+		description = "Assume an overload (+6 +16% to all combat stats; overrides other potions)", position = 3, section = boosts)
 	default boolean overload()
 	{
 		return false;
 	}
 
 	@ConfigItem(keyName = "attackPotion", name = "Attack potion", description = "Attack boost when not using super combat",
-		position = 2, section = boosts)
+		position = 4, section = boosts)
 	default AttackPotion attackPotion()
 	{
 		return AttackPotion.NONE;
 	}
 
 	@ConfigItem(keyName = "strengthPotion", name = "Strength potion", description = "Strength boost when not using super combat",
-		position = 3, section = boosts)
+		position = 5, section = boosts)
 	default StrengthPotion strengthPotion()
 	{
 		return StrengthPotion.NONE;
 	}
 
-	@ConfigItem(keyName = "rangedPotion", name = "Ranged potion", description = "Ranged boost", position = 4, section = boosts)
+	@ConfigItem(keyName = "rangedPotion", name = "Ranged potion", description = "Ranged boost", position = 6, section = boosts)
 	default RangedPotion rangedPotion()
 	{
 		return RangedPotion.NONE;
 	}
 
-	@ConfigItem(keyName = "magicPotion", name = "Magic boost", description = "Magic boost", position = 5, section = boosts)
+	@ConfigItem(keyName = "magicPotion", name = "Magic boost", description = "Magic boost", position = 7, section = boosts)
 	default MagicPotion magicPotion()
 	{
 		return MagicPotion.NONE;
 	}
 
-	@ConfigItem(keyName = "meleePrayer", name = "Melee prayer", description = "Offensive melee prayer", position = 6, section = boosts)
+	@ConfigItem(keyName = "meleePrayer", name = "Melee prayer", description = "Offensive melee prayer", position = 8, section = boosts)
 	default MeleePrayer meleePrayer()
 	{
 		return MeleePrayer.NONE;
 	}
 
-	@ConfigItem(keyName = "rangedPrayer", name = "Ranged prayer", description = "Offensive ranged prayer", position = 7, section = boosts)
+	@ConfigItem(keyName = "rangedPrayer", name = "Ranged prayer", description = "Offensive ranged prayer", position = 9, section = boosts)
 	default RangedPrayer rangedPrayer()
 	{
 		return RangedPrayer.NONE;
 	}
 
-	@ConfigItem(keyName = "magicPrayer", name = "Magic prayer", description = "Offensive magic prayer", position = 8, section = boosts)
+	@ConfigItem(keyName = "magicPrayer", name = "Magic prayer", description = "Offensive magic prayer", position = 10, section = boosts)
 	default MagicPrayer magicPrayer()
 	{
 		return MagicPrayer.NONE;
 	}
 
+	@Range(min = 0, max = 5)
+	@ConfigItem(keyName = "soulreaperStacks", name = "Soulreaper axe stacks",
+		description = "Stacks to assume for the Soulreaper axe (+6% strength each)", position = 11, section = boosts)
+	default int soulreaperStacks()
+	{
+		return 5;
+	}
+
 	@ConfigItem(keyName = "onlyWearable", name = "Only gear I can wear",
-		description = "Skip items whose level requirements you don't meet", position = 9, section = unlocks)
+		description = "Skip items whose level requirements you don't meet", position = 12, section = unlocks)
 	default boolean onlyWearable()
 	{
 		return true;
 	}
 
-	@Range(min = 0, max = 5)
-	@ConfigItem(keyName = "soulreaperStacks", name = "Soulreaper axe stacks",
-		description = "Stacks to assume for the Soulreaper axe (+6% strength each)", position = 9, section = boosts)
-	default int soulreaperStacks()
+	@ConfigItem(keyName = "ancients", name = "Ancient Magicks", description = "Consider Ancient spells (Barrage, Blitz...)", position = 13, section = unlocks)
+	default boolean ancients()
 	{
-		return 5;
+		return true;
+	}
+
+	@ConfigItem(keyName = "arceuus", name = "Arceuus spellbook", description = "Consider Demonbane and Grasp spells", position = 14, section = unlocks)
+	default boolean arceuus()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "kandarinDiary", name = "Kandarin hard diary", description = "+10% enchanted bolt proc chance", position = 15, section = unlocks)
+	default boolean kandarinDiary()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "assumeCharged", name = "Assume items are charged",
+		description = "Treat uncharged / inactive items (bowfa, scythe, trident, blowpipe...) as charged", position = 16, section = unlocks)
+	default boolean assumeCharged()
+	{
+		return true;
 	}
 
 	/** Everything selected in the panel last time, so it opens the way you left it. */
@@ -241,30 +270,5 @@ public interface BisFinderConfig extends Config
 	default String panelState()
 	{
 		return "";
-	}
-
-	@ConfigItem(keyName = "ancients", name = "Ancient Magicks", description = "Consider Ancient spells (Barrage, Blitz...)", position = 10, section = unlocks)
-	default boolean ancients()
-	{
-		return true;
-	}
-
-	@ConfigItem(keyName = "arceuus", name = "Arceuus spellbook", description = "Consider Demonbane and Grasp spells", position = 11, section = unlocks)
-	default boolean arceuus()
-	{
-		return true;
-	}
-
-	@ConfigItem(keyName = "kandarinDiary", name = "Kandarin hard diary", description = "+10% enchanted bolt proc chance", position = 12, section = unlocks)
-	default boolean kandarinDiary()
-	{
-		return true;
-	}
-
-	@ConfigItem(keyName = "assumeCharged", name = "Assume items are charged",
-		description = "Treat uncharged / inactive items (bowfa, scythe, trident, blowpipe...) as charged", position = 13, section = unlocks)
-	default boolean assumeCharged()
-	{
-		return true;
 	}
 }

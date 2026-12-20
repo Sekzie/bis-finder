@@ -79,11 +79,13 @@ public enum Spell
 		this.baseMax = baseMax;
 	}
 
+	/** Saradomin Strike, Claws of Guthix or Flames of Zamorak (boosted by Charge with the matching cape). */
 	public boolean isGodSpell()
 	{
 		return this == SARADOMIN_STRIKE || this == CLAWS_OF_GUTHIX || this == FLAMES_OF_ZAMORAK;
 	}
 
+	/** Arceuus Demonbane spells (boosted against demons, more so with Mark of Darkness). */
 	public boolean isDemonbane()
 	{
 		return displayName.contains("Demonbane");

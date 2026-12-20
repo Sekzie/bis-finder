@@ -3,6 +3,7 @@ package com.bisfinder.calc;
 import com.bisfinder.calc.CombatStyle.Stance;
 import com.bisfinder.calc.CombatStyle.Type;
 import com.bisfinder.data.Equip;
+import com.bisfinder.data.Monster;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -147,7 +148,7 @@ public final class DpsCalc
 	 * Whether melee special attacks (DWH, Elder maul, BGS, Arclight) can hit this monster at all. False for
 	 * monsters only polearms or specific weapons can melee (Zulrah, Kraken, Leviathan, flying monsters, ...).
 	 */
-	public static boolean meleeSpecsCanHit(com.bisfinder.data.Monster m)
+	public static boolean meleeSpecsCanHit(Monster m)
 	{
 		if (MELEE_IMMUNE_IDS.contains(m.id) || AVIANSIE_IDS.contains(m.id) || GUARDIAN_IDS.contains(m.id)
 			|| TANGLEFOOT_IDS.contains(m.id) || m.has("flying"))
@@ -157,6 +158,11 @@ public final class DpsCalc
 		return !m.n.equals("Fire Warrior of Lesarkus") && !m.n.equals("Fareed");
 	}
 
+	/**
+	 * DPS, accuracy, max hit and hit distribution of a loadout against a target.
+	 * @param spec    evaluate the weapon's special attack instead of its normal attack
+	 * @param explain collect human-readable notes on the bonuses applied (slower; for the shown result only)
+	 */
 	public static Eval evaluate(Loadout l, PlayerSetup p, Target t, boolean spec, boolean explain)
 	{
 		return new DpsCalc(l, p, t, spec, explain).run();
@@ -1739,6 +1745,7 @@ public final class DpsCalc
 		return a > d ? 1 - (d + 2.0) / (2.0 * (a + 1)) : a / (2.0 * (d + 1));
 	}
 
+	/** Osmumten's fang: two attack rolls against one defence roll, the higher attack roll kept (as in the wiki calculator). */
 	static double fangAccuracy(long atk, long def)
 	{
 		if (atk < 0 || def < 0)

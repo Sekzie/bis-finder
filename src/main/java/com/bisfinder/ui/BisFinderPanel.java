@@ -2,19 +2,38 @@ package com.bisfinder.ui;
 
 import com.bisfinder.BisFinderConfig;
 import com.bisfinder.calc.DefenceCalc;
+import com.bisfinder.calc.DpsCalc;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
+import com.bisfinder.calc.Spell;
 import com.bisfinder.calc.Target;
 import com.bisfinder.data.Monster;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.GridLayout;
+import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
@@ -22,11 +41,14 @@ import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JSeparator;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
+import javax.swing.ListCellRenderer;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -35,7 +57,14 @@ import net.runelite.client.game.SpriteManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.client.ui.components.IconTextField;
+import net.runelite.client.util.LinkBrowser;
 
+/**
+ * The side panel: monster, goal, boosts and other settings at the top, the Find BIS Setup button, then a tab per
+ * combat style with its best setup, and the version / About / Send Feedback footer. All choices are saved through
+ * {@link #initPrayers} and {@link #initState} so the panel reopens the way it was left.
+ */
 public class BisFinderPanel extends PluginPanel
 {
 	/** What the user asked to calculate. */
@@ -44,7 +73,6 @@ public class BisFinderPanel extends PluginPanel
 		public Monster monster;
 		public boolean onTask;
 		public boolean inWilderness;
-		public boolean usePotions = true;
 		public Optimizer.Goal goal = Optimizer.Goal.MAX_DPS;
 		public DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
 		/** Max defence keeps at least this % of the best DPS. */
@@ -56,7 +84,6 @@ public class BisFinderPanel extends PluginPanel
 		public BisFinderConfig.StrengthPotion strengthPotion;
 		public BisFinderConfig.RangedPotion rangedPotion;
 		public BisFinderConfig.MagicPotion magicPotion;
-		public boolean usePrayers = true;
 		public BisFinderConfig.MeleePrayer meleePrayer;
 		public BisFinderConfig.RangedPrayer rangedPrayer;
 		public BisFinderConfig.MagicPrayer magicPrayer;
@@ -65,7 +92,7 @@ public class BisFinderPanel extends PluginPanel
 		public boolean rangedAuto;
 		public boolean magicAuto;
 		/** Spell for autocast weapons, or null for the best one. */
-		public com.bisfinder.calc.Spell spell;
+		public Spell spell;
 		public boolean markOfDarkness;
 		public boolean charge;
 		public boolean sunfireRunes;
@@ -79,7 +106,7 @@ public class BisFinderPanel extends PluginPanel
 		public final Target.Reductions reductions = new Target.Reductions();
 		public final Target.Raid raid = new Target.Raid();
 		/** Slots fixed by the player (slot index -> item). */
-		public final Map<Integer, Gear> locks = new java.util.HashMap<>();
+		public final Map<Integer, Gear> locks = new HashMap<>();
 	}
 
 	/**
@@ -94,7 +121,7 @@ public class BisFinderPanel extends PluginPanel
 	private final Predicate<Monster> taskCheck;
 	private final Predicate<Monster> wildernessCheck;
 
-	private final net.runelite.client.ui.components.IconTextField search = new net.runelite.client.ui.components.IconTextField();
+	private final IconTextField search = new IconTextField();
 	private final JCheckBox bossesOnly = new JCheckBox("Bosses only", true);
 	private final JComboBox<Monster> monsterBox = new JComboBox<>();
 	private final JCheckBox onTask = new JCheckBox("Slayer task");
@@ -154,6 +181,14 @@ public class BisFinderPanel extends PluginPanel
 	private final JPanel results = new JPanel(cards);
 	/** The result tab the player last picked; kept across recalculations. */
 	private Optimizer.Group shownGroup;
+	/** Special energy already spent on the defence reductions of the last request. */
+	private SpecPlan specPlan = new SpecPlan(0, "");
+	/** Saves a potion / prayer choice to the plugin settings (config key, value). */
+	private BiConsumer<String, Object> boostSave = (k, v) -> { };
+	/** Saves the rest of the panel's state (see {@link #stateString()}). */
+	private Consumer<String> stateSave = s -> { };
+	/** True while the panel is being filled in by code, so those changes aren't saved back. */
+	private boolean restoring;
 
 	public BisFinderPanel(List<Monster> monsters, ItemManager itemManager, SpriteManager spriteManager,
 		Predicate<Monster> taskCheck, Predicate<Monster> wildernessCheck, Consumer<Request> onCalculate)
@@ -175,13 +210,13 @@ public class BisFinderPanel extends PluginPanel
 		searchRow.add(search, BorderLayout.CENTER);
 		searchRow.add(bossesOnly, BorderLayout.EAST);
 		search.setToolTipText("Type part of a monster's name to filter the list below");
-		search.setIcon(net.runelite.client.ui.components.IconTextField.Icon.SEARCH);
-		search.setPreferredSize(new java.awt.Dimension(0, 28));
+		search.setIcon(IconTextField.Icon.SEARCH);
+		search.setPreferredSize(new Dimension(0, 28));
 		// set the colours up front (as RuneLite's own search boxes do), otherwise the dark box only appears after a click
 		search.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		search.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
 		// grey hint text inside the empty box (supported by RuneLite's look and feel)
-		for (java.awt.Component c : search.getComponents())
+		for (Component c : search.getComponents())
 		{
 			if (c instanceof JTextField)
 			{
@@ -211,10 +246,10 @@ public class BisFinderPanel extends PluginPanel
 		bossesOnly.addActionListener(e -> filter());
 		monsterBox.addActionListener(e -> monsterChanged());
 		// show a prompt instead of a blank box when nothing is picked
-		javax.swing.ListCellRenderer<? super Monster> base = monsterBox.getRenderer();
+		ListCellRenderer<? super Monster> base = monsterBox.getRenderer();
 		monsterBox.setRenderer((list, value, index, selected, focus) ->
 		{
-			java.awt.Component c = base.getListCellRendererComponent(list, value, index, selected, focus);
+			Component c = base.getListCellRendererComponent(list, value, index, selected, focus);
 			if (value == null && index == -1 && c instanceof JLabel)
 			{
 				((JLabel) c).setText("Select a monster...");
@@ -264,7 +299,7 @@ public class BisFinderPanel extends PluginPanel
 		boosts.add(rangedPotionRow);
 		boosts.add(magicPotionRow);
 		// thin line between the potions and the prayers
-		javax.swing.JSeparator split = new javax.swing.JSeparator();
+		JSeparator split = new JSeparator();
 		split.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
 		JPanel splitRow = new JPanel(new BorderLayout());
 		splitRow.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
@@ -333,19 +368,19 @@ public class BisFinderPanel extends PluginPanel
 		JButton go = new JButton("Find BIS Setup");
 		go.setFont(FontManager.getRunescapeBoldFont());
 		go.setBackground(ColorScheme.BRAND_ORANGE);
-		go.setForeground(java.awt.Color.WHITE);
+		go.setForeground(Color.WHITE);
 		go.setFocusPainted(false);
-		go.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-		go.addMouseListener(new java.awt.event.MouseAdapter()
+		go.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		go.addMouseListener(new MouseAdapter()
 		{
 			@Override
-			public void mouseEntered(java.awt.event.MouseEvent e)
+			public void mouseEntered(MouseEvent e)
 			{
 				go.setBackground(ColorScheme.BRAND_ORANGE.brighter());
 			}
 
 			@Override
-			public void mouseExited(java.awt.event.MouseEvent e)
+			public void mouseExited(MouseEvent e)
 			{
 				go.setBackground(ColorScheme.BRAND_ORANGE);
 			}
@@ -467,14 +502,14 @@ public class BisFinderPanel extends PluginPanel
 		JPanel resetRow = new JPanel(new BorderLayout());
 		resetRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
 		resetRow.add(reset, BorderLayout.CENTER);
-		resetRow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 32));
+		resetRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
 		top.add(resetRow);
 		// full-width, taller button with a little space around it
 		JPanel goRow = new JPanel(new BorderLayout());
 		goRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 4, 0));
-		go.setPreferredSize(new java.awt.Dimension(0, 34));
+		go.setPreferredSize(new Dimension(0, 34));
 		goRow.add(go, BorderLayout.CENTER);
-		goRow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 44));
+		goRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
 		top.add(goRow);
 		top.add(left(status));
 		top.add(left(summary));
@@ -504,11 +539,9 @@ public class BisFinderPanel extends PluginPanel
 		}
 	}
 
-	private SpecPlan specPlan = new SpecPlan(0, "");
-
 	private static SpecPlan specPlan(Target.Reductions r)
 	{
-		java.util.List<String> parts = new java.util.ArrayList<>();
+		List<String> parts = new ArrayList<>();
 		int used = 0;
 		if (r.dwh > 0)
 		{
@@ -537,7 +570,7 @@ public class BisFinderPanel extends PluginPanel
 
 	private static String[] spellNames()
 	{
-		com.bisfinder.calc.Spell[] all = com.bisfinder.calc.Spell.values();
+		Spell[] all = Spell.values();
 		String[] out = new String[all.length + 1];
 		out[0] = AUTO_SPELL;
 		for (int i = 0; i < all.length; i++)
@@ -547,13 +580,16 @@ public class BisFinderPanel extends PluginPanel
 		return out;
 	}
 
-	private com.bisfinder.calc.Spell selectedSpell()
+	private Spell selectedSpell()
 	{
 		int i = spell.getSelectedIndex();
-		return i <= 0 ? null : com.bisfinder.calc.Spell.values()[i - 1];
+		return i <= 0 ? null : Spell.values()[i - 1];
 	}
 
-	/** Attack / strength potion choices only matter when Super combat is unticked. */
+	/**
+	 * Shows only the potion rows that matter: attack / strength when Super combat is unticked, and none of the
+	 * single-stat rows when Smelling salts or an Overload covers every stat.
+	 */
 	private void updatePotionRows()
 	{
 		boolean allStats = overload.isSelected() || smellingSalts.isSelected();
@@ -570,7 +606,6 @@ public class BisFinderPanel extends PluginPanel
 
 	private static final String FEEDBACK_URL = "https://forms.gle/gA3vfZt6hBVHGUHG8";
 
-	/** "Version: X" and a Send Feedback button (opens the feedback form in the browser). */
 	/** Text of the About section (HTML, wrapped to the panel width). */
 	private static final String ABOUT_TEXT = "<html><div style='width:" + WRAP_WIDTH + "px'>"
 		+ "<b>What it does</b><br>"
@@ -601,13 +636,13 @@ public class BisFinderPanel extends PluginPanel
 		JLabel l = small("<html><u>" + text + "</u></html>");
 		l.setForeground(ColorScheme.BRAND_ORANGE);
 		l.setToolTipText(url);
-		l.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-		l.addMouseListener(new java.awt.event.MouseAdapter()
+		l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		l.addMouseListener(new MouseAdapter()
 		{
 			@Override
-			public void mouseClicked(java.awt.event.MouseEvent e)
+			public void mouseClicked(MouseEvent e)
 			{
-				net.runelite.client.util.LinkBrowser.browse(url);
+				LinkBrowser.browse(url);
 			}
 		});
 		JPanel row = left(l);
@@ -642,13 +677,13 @@ public class BisFinderPanel extends PluginPanel
 		JButton feedback = new JButton("Send Feedback");
 		feedback.setFont(FontManager.getRunescapeSmallFont());
 		feedback.setToolTipText("Report a bug or suggest an idea (opens a Google Form in your browser)");
-		feedback.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-		feedback.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(FEEDBACK_URL));
+		feedback.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		feedback.addActionListener(e -> LinkBrowser.browse(FEEDBACK_URL));
 		JPanel feedbackRow = new JPanel(new BorderLayout());
 		feedbackRow.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
 		feedbackRow.add(feedback, BorderLayout.CENTER);
 
-		for (javax.swing.JComponent c : new javax.swing.JComponent[]{versionRow, about, feedbackRow})
+		for (JComponent c : new JComponent[]{versionRow, about, feedbackRow})
 		{
 			c.setAlignmentX(LEFT_ALIGNMENT);
 			footer.add(c);
@@ -659,11 +694,11 @@ public class BisFinderPanel extends PluginPanel
 	/** The plugin version, filled in from build.gradle when the plugin is built. */
 	private static String version()
 	{
-		try (java.io.InputStream in = BisFinderPanel.class.getResourceAsStream("/com/bisfinder/version.properties"))
+		try (InputStream in = BisFinderPanel.class.getResourceAsStream("/com/bisfinder/version.properties"))
 		{
 			if (in != null)
 			{
-				java.util.Properties pr = new java.util.Properties();
+				Properties pr = new Properties();
 				pr.load(in);
 				String v = pr.getProperty("version", "");
 				if (!v.isEmpty() && !v.contains("$"))
@@ -672,7 +707,7 @@ public class BisFinderPanel extends PluginPanel
 				}
 			}
 		}
-		catch (java.io.IOException e)
+		catch (IOException e)
 		{
 			// fall through
 		}
@@ -685,7 +720,7 @@ public class BisFinderPanel extends PluginPanel
 		box.setFont(FontManager.getRunescapeSmallFont());
 		JPanel p = new JPanel(new BorderLayout(4, 0));
 		JLabel l = small(label);
-		l.setPreferredSize(new java.awt.Dimension(84, l.getPreferredSize().height));
+		l.setPreferredSize(new Dimension(84, l.getPreferredSize().height));
 		p.add(l, BorderLayout.WEST);
 		p.add(box, BorderLayout.CENTER);
 		p.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
@@ -704,7 +739,7 @@ public class BisFinderPanel extends PluginPanel
 		return l;
 	}
 
-	private static JPanel left(java.awt.Component c)
+	private static JPanel left(Component c)
 	{
 		JPanel p = new JPanel(new BorderLayout());
 		p.add(c, BorderLayout.WEST);
@@ -771,7 +806,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 		raidPanel.setVisible(m.isRaid());
 		setPhases(m);
-		setMeleeSpecs(com.bisfinder.calc.DpsCalc.meleeSpecsCanHit(m));
+		setMeleeSpecs(DpsCalc.meleeSpecsCanHit(m));
 		boolean toa = m.tagged("toa");
 		invocation.setEnabled(toa);
 		pathLevel.setEnabled(toa && m.tagged("toaPath"));
@@ -834,11 +869,11 @@ public class BisFinderPanel extends PluginPanel
 			return;
 		}
 		String keep = pendingPhase != null ? pendingPhase : (String) phase.getSelectedItem();
-		String[] list = m == null ? new String[0] : com.bisfinder.calc.Target.phasesFor(m);
+		String[] list = m == null ? new String[0] : Target.phasesFor(m);
 		boolean was = restoring;
 		restoring = true;
 		phase.setModel(new DefaultComboBoxModel<>(list));
-		if (keep != null && java.util.Arrays.asList(list).contains(keep))
+		if (keep != null && Arrays.asList(list).contains(keep))
 		{
 			phase.setSelectedItem(keep);
 		}
@@ -855,7 +890,7 @@ public class BisFinderPanel extends PluginPanel
 	 * Sets the prayer dropdowns from the saved settings; {@code save} stores a new choice
 	 * (config key, value) so it's remembered next time.
 	 */
-	public void initPrayers(BisFinderConfig config, java.util.function.BiConsumer<String, Object> save)
+	public void initPrayers(BisFinderConfig config, BiConsumer<String, Object> save)
 	{
 		this.boostSave = save;
 		meleePrayer.setSelectedItem(config.meleePrayer());
@@ -891,10 +926,6 @@ public class BisFinderPanel extends PluginPanel
 		magicPrayer.addActionListener(e -> save.accept("magicPrayer", magicPrayer.getSelectedItem()));
 	}
 
-	private java.util.function.BiConsumer<String, Object> boostSave = (k, v) -> { };
-	private Consumer<String> stateSave = s -> { };
-	private boolean restoring;
-
 	/**
 	 * Restores the panel from the saved state and remembers every later change.
 	 * The state is a small "key=value" list (see {@link #stateString()}).
@@ -904,10 +935,10 @@ public class BisFinderPanel extends PluginPanel
 		restoring = true;
 		try
 		{
-			java.util.Properties pr = new java.util.Properties();
+			Properties pr = new Properties();
 			if (saved != null && !saved.isEmpty())
 			{
-				pr.load(new java.io.StringReader(saved));
+				pr.load(new StringReader(saved));
 			}
 			bossesOnly.setSelected(Boolean.parseBoolean(pr.getProperty("bossesOnly", "true")));
 			String savedPhase = pr.getProperty("phase", "");
@@ -945,7 +976,7 @@ public class BisFinderPanel extends PluginPanel
 			elderMaul.setValue(intOr(pr.getProperty("elderMaul"), 0));
 			bgs.setValue(intOr(pr.getProperty("bgs"), 0));
 			arclight.setValue(intOr(pr.getProperty("arclight"), 0));
-			com.bisfinder.calc.Spell savedSpell = enumOr(com.bisfinder.calc.Spell.class, pr.getProperty("spell"), null);
+			Spell savedSpell = enumOr(Spell.class, pr.getProperty("spell"), null);
 			// checkbox first: setting the dropdown refreshes the section's "(active)" note
 			markOfDarkness.setSelected(Boolean.parseBoolean(pr.getProperty("markOfDarkness", "false")));
 			charge.setSelected(Boolean.parseBoolean(pr.getProperty("charge", "false")));
@@ -956,7 +987,7 @@ public class BisFinderPanel extends PluginPanel
 			fragmentFire.setSelected(Boolean.parseBoolean(pr.getProperty("fragmentFire", "false")));
 			forinthrySurge.setSelected(Boolean.parseBoolean(pr.getProperty("forinthrySurge", "false")));
 			spell.setSelectedIndex(savedSpell == null ? 0 : savedSpell.ordinal() + 1);
-			Map<Integer, Integer> locks = new java.util.HashMap<>();
+			Map<Integer, Integer> locks = new HashMap<>();
 			for (String part : pr.getProperty("locks", "").split(","))
 			{
 				String[] kv = part.split(":");
@@ -967,7 +998,7 @@ public class BisFinderPanel extends PluginPanel
 			}
 			overrides.setPendingLocks(locks);
 		}
-		catch (java.io.IOException | RuntimeException e)
+		catch (IOException | RuntimeException e)
 		{
 			// a broken saved state just means starting blank
 		}
@@ -978,8 +1009,8 @@ public class BisFinderPanel extends PluginPanel
 		this.stateSave = save;
 
 		// remember every change from now on
-		java.awt.event.ActionListener act = e -> saveState();
-		for (javax.swing.AbstractButton b : new javax.swing.AbstractButton[]{bossesOnly, onTask, wilderness, challengeMode, markOfDarkness, charge, sunfireRunes,
+		ActionListener act = e -> saveState();
+		for (AbstractButton b : new AbstractButton[]{bossesOnly, onTask, wilderness, challengeMode, markOfDarkness, charge, sunfireRunes,
 			fragmentWind, fragmentWater, fragmentEarth, fragmentFire, forinthrySurge})
 		{
 			b.addActionListener(act);
@@ -1021,7 +1052,7 @@ public class BisFinderPanel extends PluginPanel
 
 	private String stateString()
 	{
-		java.util.Properties pr = new java.util.Properties();
+		Properties pr = new Properties();
 		Monster m = (Monster) monsterBox.getSelectedItem();
 		pr.setProperty("monster", m == null ? "" : m.id + "|" + (m.v == null ? "" : m.v));
 		pr.setProperty("bossesOnly", String.valueOf(bossesOnly.isSelected()));
@@ -1051,12 +1082,12 @@ public class BisFinderPanel extends PluginPanel
 		StringBuilder locks = new StringBuilder();
 		overrides.lockIds().forEach((slot, id) -> locks.append(slot).append(':').append(id).append(','));
 		pr.setProperty("locks", locks.toString());
-		java.io.StringWriter w = new java.io.StringWriter();
+		StringWriter w = new StringWriter();
 		try
 		{
 			pr.store(w, null);
 		}
-		catch (java.io.IOException e)
+		catch (IOException e)
 		{
 			return "";
 		}
@@ -1108,6 +1139,10 @@ public class BisFinderPanel extends PluginPanel
 			markOfDarkness.setSelected(false);
 			charge.setSelected(false);
 			sunfireRunes.setSelected(false);
+			fragmentWind.setSelected(false);
+			fragmentWater.setSelected(false);
+			fragmentEarth.setSelected(false);
+			fragmentFire.setSelected(false);
 			forinthrySurge.setSelected(false);
 			spell.setSelectedIndex(0);
 			overrides.reset();
@@ -1135,6 +1170,7 @@ public class BisFinderPanel extends PluginPanel
 		overrides.setOwned(owned);
 	}
 
+	/** The status line under the button (bank state, skipped items, ...). */
 	public void setStatus(String text)
 	{
 		// wrapped to the panel width so long messages don't run off the side
@@ -1142,13 +1178,15 @@ public class BisFinderPanel extends PluginPanel
 			: "<html><div style='width:" + WRAP_WIDTH + "px'>" + text + "</div></html>");
 	}
 
+	/** A one-off message in place of the result summary, e.g. "Log in first.". */
 	public void showMessage(String text)
 	{
 		summary.setText("<html><div style='width:" + WRAP_WIDTH + "px'>" + text + "</div></html>");
 	}
 
+	/** Shows one tab per combat style and opens the one the player was looking at (or the best one). */
 	public void showResults(Monster m, Map<Optimizer.Group, Optimizer.Result> byGroup, Map<Optimizer.Group, String> assumptions,
-		java.util.Set<Integer> lockedSlots)
+		Set<Integer> lockedSlots)
 	{
 		tabs.removeAll();
 		results.removeAll();
@@ -1203,10 +1241,5 @@ public class BisFinderPanel extends PluginPanel
 		tabs.revalidate();
 		results.revalidate();
 		repaint();
-	}
-
-	static Color good()
-	{
-		return ColorScheme.PROGRESS_COMPLETE_COLOR;
 	}
 }

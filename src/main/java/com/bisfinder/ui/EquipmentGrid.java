@@ -8,10 +8,11 @@ import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Graphics;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.util.Set;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import net.runelite.api.SpriteID;
@@ -42,7 +43,7 @@ public class EquipmentGrid extends JPanel
 		{Slots.RING, 2, 4, SpriteID.EQUIPMENT_SLOT_RING},
 	};
 
-	public EquipmentGrid(Loadout loadout, java.util.Set<Integer> lockedSlots, ItemManager itemManager, SpriteManager spriteManager)
+	public EquipmentGrid(Loadout loadout, Set<Integer> lockedSlots, ItemManager itemManager, SpriteManager spriteManager)
 	{
 		setLayout(null);
 		setOpaque(false);

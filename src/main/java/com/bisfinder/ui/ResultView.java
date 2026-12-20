@@ -2,11 +2,17 @@ package com.bisfinder.ui;
 
 import com.bisfinder.calc.CombatStyle;
 import com.bisfinder.calc.Optimizer;
+import com.bisfinder.calc.Slots;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
@@ -22,7 +28,7 @@ class ResultView extends JPanel
 	private static final Color GOOD = new Color(0x4c, 0xd1, 0x37);
 	private static final Color MUTED = new Color(0xa5, 0xa5, 0xa5);
 
-	ResultView(Optimizer.Result r, String assumptions, java.util.Set<Integer> lockedSlots, int specUsed, String specUsedBy,
+	ResultView(Optimizer.Result r, String assumptions, Set<Integer> lockedSlots, int specUsed, String specUsedBy,
 		ItemManager itemManager, SpriteManager spriteManager)
 	{
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -36,7 +42,7 @@ class ResultView extends JPanel
 			styleText = r.loadout.spell.displayName + " (autocast)";
 		}
 		int prayer = 0;
-		for (int slot = 0; slot < com.bisfinder.calc.Slots.COUNT; slot++)
+		for (int slot = 0; slot < Slots.COUNT; slot++)
 		{
 			if (r.loadout.get(slot) != null)
 			{
@@ -45,7 +51,7 @@ class ResultView extends JPanel
 		}
 
 		// results table, laid out like the OSRS Wiki DPS calculator's
-		JPanel table = new JPanel(new java.awt.GridLayout(0, 2, 1, 1));
+		JPanel table = new JPanel(new GridLayout(0, 2, 1, 1));
 		table.setBackground(ColorScheme.BORDER_COLOR);
 		table.setBorder(BorderFactory.createLineBorder(ColorScheme.BORDER_COLOR));
 		addRow(table, "DPS", String.format("%.3f", r.eval.dps), GOOD, true,
@@ -90,7 +96,7 @@ class ResultView extends JPanel
 		add(gridRow);
 
 		int remaining = Math.max(0, 100 - specUsed);
-		java.util.List<Optimizer.SpecOption> affordable = new java.util.ArrayList<>();
+		List<Optimizer.SpecOption> affordable = new ArrayList<>();
 		for (Optimizer.SpecOption s : r.specs)
 		{
 			if (s.cost <= remaining)
@@ -98,7 +104,7 @@ class ResultView extends JPanel
 				affordable.add(s);
 			}
 		}
-		affordable.sort(java.util.Comparator.comparingDouble((Optimizer.SpecOption s) -> -s.perEnergy(remaining)));
+		affordable.sort(Comparator.comparingDouble((Optimizer.SpecOption s) -> -s.perEnergy(remaining)));
 		if (affordable.size() > 3)
 		{
 			affordable = affordable.subList(0, 3);
@@ -131,7 +137,7 @@ class ResultView extends JPanel
 			}
 		}
 
-		java.util.List<String> allNotes = new java.util.ArrayList<>(r.eval.notes);
+		List<String> allNotes = new ArrayList<>(r.eval.notes);
 		if (r.incoming != null)
 		{
 			allNotes.addAll(r.incoming.notes);

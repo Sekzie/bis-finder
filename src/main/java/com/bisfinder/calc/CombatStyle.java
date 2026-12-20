@@ -32,6 +32,7 @@ public final class CombatStyle
 		this.stance = stance;
 	}
 
+	/** Whether this style casts the chosen spell instead of using the weapon itself. */
 	public boolean isAutocast()
 	{
 		return stance == Stance.AUTOCAST || stance == Stance.DEFENSIVE_AUTOCAST;

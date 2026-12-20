@@ -2,7 +2,9 @@ package com.bisfinder.calc;
 
 import com.bisfinder.data.Monster;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -68,6 +70,11 @@ public final class DefenceCalc
 	{
 	}
 
+	/**
+	 * Damage per second the monster's regular attacks deal to the player in this loadout.
+	 * @param protect the overhead prayer used (AUTO picks the one that blocks the most)
+	 * @param explain collect notes on how the number was reached
+	 */
 	public static Incoming evaluate(Loadout l, PlayerSetup p, Target t, Protect protect, boolean explain)
 	{
 		List<String> notes = explain ? new ArrayList<>() : null;
@@ -132,14 +139,14 @@ public final class DefenceCalc
 	 * Bosses whose attacks are telegraphed, so players switch protection prayers to block every regular attack.
 	 * Auto assumes switching on these.
 	 */
-	private static final Set<String> PRAYER_SWITCH = new java.util.HashSet<>(java.util.Arrays.asList(
+	private static final Set<String> PRAYER_SWITCH = new HashSet<>(Arrays.asList(
 		"Yama", "Zulrah", "TzTok-Jad", "JalTok-Jad", "Corrupted Hunllef", "Crystalline Hunllef", "The Leviathan",
 		"Phantom Muspah"));
 
 	/** Bosses that only melee you while you're in melee range (ranged / magic only from a distance). */
-	private static final Set<String> MELEE_WHEN_CLOSE = new java.util.HashSet<>(java.util.Arrays.asList("Araxxor"));
+	private static final Set<String> MELEE_WHEN_CLOSE = new HashSet<>(Arrays.asList("Araxxor"));
 	/** Bosses that pick the one style that hits you hardest instead of mixing their attacks. */
-	private static final Set<String> PICKS_BEST_STYLE = new java.util.HashSet<>(java.util.Arrays.asList("Araxxor"));
+	private static final Set<String> PICKS_BEST_STYLE = new HashSet<>(Arrays.asList("Araxxor"));
 
 	/**
 	 * Share of damage that still gets through a protection prayer, for bosses where prayer only reduces it

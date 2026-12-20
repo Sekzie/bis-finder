@@ -1,6 +1,9 @@
 package com.bisfinder.data;
 
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /** A monster as stored in monsters.json (generated from the OSRS Wiki DPS calculator data). */
 public final class Monster
@@ -39,7 +42,7 @@ public final class Monster
 	}
 
 	/** Regular attacks (empty if none can be modelled). */
-	public java.util.List<Attack> ak;
+	public List<Attack> ak;
 	/** Attack speed in ticks. */
 	public int spd;
 	/** Offensive accuracy bonuses: melee attack, ranged, magic. */
@@ -62,23 +65,25 @@ public final class Monster
 	public String we;
 	public int ws;
 
+	/** Wiki monster attribute, e.g. "demon", "undead", "dragon", "flying". */
 	public boolean has(String attribute)
 	{
 		return at != null && Arrays.asList(at).contains(attribute);
 	}
 
+	/** Raid tag (see {@link #rt}), e.g. "toa", "tob". */
 	public boolean tagged(String tag)
 	{
 		return rt != null && Arrays.asList(rt).contains(tag);
 	}
 
 	/** Monsters only found in the Wilderness. */
-	private static final java.util.Set<String> WILDERNESS_ONLY = new java.util.HashSet<>(Arrays.asList(
+	private static final Set<String> WILDERNESS_ONLY = new HashSet<>(Arrays.asList(
 		"Artio", "Callisto", "Calvar'ion", "Vet'ion", "Spindel", "Venenatis", "Chaos Elemental", "Chaos Fanatic",
 		"Crazy archaeologist", "Scorpia", "Scorpia's offspring", "Lava dragon", "Elder Chaos druid", "Mammoth", "Rogue",
 		"Deadly red spider", "Zombie pirate", "Ent"));
 	/** Monsters found both in and out of the Wilderness. */
-	private static final java.util.Set<String> WILDERNESS_SOMETIMES = new java.util.HashSet<>(Arrays.asList(
+	private static final Set<String> WILDERNESS_SOMETIMES = new HashSet<>(Arrays.asList(
 		"Chaos druid", "Ice warrior", "Ice giant", "Green dragon", "Black dragon", "Blue dragon", "Skeleton Hellhound",
 		"Hill giant", "Moss giant", "Black demon", "Greater demon", "Lesser demon", "Hellhound", "Earth warrior",
 		"Bandit", "Dark warrior", "Giant spider", "Poison spider", "Scorpion", "Skeleton", "Bear", "Grizzly bear"));
@@ -102,6 +107,7 @@ public final class Monster
 		return has("xerician") || tagged("toa") || tagged("tob") || tagged("tobEm");
 	}
 
+	/** Name plus version, e.g. "Zulrah (Serpentine)". */
 	public String displayName()
 	{
 		return v == null || v.isEmpty() ? n : n + " (" + v + ")";

@@ -13,9 +13,7 @@ import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +34,7 @@ import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -49,6 +48,11 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 
+/**
+ * BIS Finder: reads the player's bank, inventory and worn gear and works out the best loadout against a chosen
+ * monster using only owned items. The maths lives in {@code calc}, the bundled item and monster data in
+ * {@code data}, and the side panel in {@code ui}.
+ */
 @Slf4j
 @PluginDescriptor(
 	name = "BIS Finder",
@@ -58,6 +62,11 @@ import net.runelite.client.ui.NavigationButton;
 public class BisFinderPlugin extends Plugin
 {
 	private static final String BANK_KEY = "bankItems";
+	/** Item params holding wear requirements: (skill, level) pairs. */
+	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
+	/** Wiki slot names by RuneLite equipment slot index. */
+	private static final String[] SLOT_NAMES = {"head", "cape", "neck", "weapon", "body", "shield", null, "legs", null,
+		"hands", "feet", null, "ring", "ammo"};
 
 	@Inject
 	private Client client;
@@ -91,6 +100,10 @@ public class BisFinderPlugin extends Plugin
 
 	/** Item ids last seen in the bank (also saved per account so it survives restarts). */
 	private final Set<Integer> bankIds = new LinkedHashSet<>();
+	/** Items in the last calculation skipped because the player can't wear them yet. */
+	private int lastSkipped;
+	/** Items in the last calculation whose stats came from RuneLite (not in the bundled data yet). */
+	private int lastFromRuneLite;
 
 	@Provides
 	BisFinderConfig provideConfig(ConfigManager configManager)
@@ -101,7 +114,6 @@ public class BisFinderPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
-		migrateOldSettings();
 		data = new GameData(gson);
 		executor = Executors.newSingleThreadExecutor(r ->
 		{
@@ -110,7 +122,7 @@ public class BisFinderPlugin extends Plugin
 			return t;
 		});
 		panel = new BisFinderPanel(data.getMonsters(), itemManager, spriteManager,
-			this::isOnTask, this::isWilderness, this::calculate);
+			this::isOnTask, Monster::wildernessOnly, this::calculate);
 		panel.initPrayers(config, (key, value) -> configManager.setConfiguration(BisFinderConfig.GROUP, key, value));
 		panel.initState(config.panelState(), state -> configManager.setConfiguration(BisFinderConfig.GROUP, "panelState", state));
 		navButton = NavigationButton.builder()
@@ -129,28 +141,6 @@ public class BisFinderPlugin extends Plugin
 		executor.shutdownNow();
 		bankIds.clear();
 		data = null;
-	}
-
-	/** The plugin used to be called "Best Setup": carry its saved settings over once. */
-	private void migrateOldSettings()
-	{
-		String old = "bestsetup";
-		String[] keys = {"superCombat", "smellingSalts", "overload", "attackPotion", "strengthPotion", "rangedPotion",
-			"magicPotion", "meleePrayer", "rangedPrayer", "magicPrayer", "soulreaperStacks", "onlyWearable", "ancients",
-			"arceuus", "kandarinDiary", "assumeCharged"};
-		for (String key : keys)
-		{
-			String value = configManager.getConfiguration(old, key);
-			if (value != null && configManager.getConfiguration(BisFinderConfig.GROUP, key) == null)
-			{
-				configManager.setConfiguration(BisFinderConfig.GROUP, key, value);
-			}
-		}
-		String bank = configManager.getRSProfileConfiguration(old, BANK_KEY);
-		if (bank != null && configManager.getRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY) == null)
-		{
-			configManager.setRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY, bank);
-		}
 	}
 
 	/** On login, use the bank list saved last time so the panel doesn't wait for the bank to be opened. */
@@ -209,8 +199,9 @@ public class BisFinderPlugin extends Plugin
 		});
 	}
 
-	// ------------------------------------------------------------------ slayer task / wilderness
+	// ------------------------------------------------------------------ slayer task
 
+	/** Whether the Slayer plugin's current task covers this monster. */
 	private boolean isOnTask(Monster m)
 	{
 		if (!m.sl)
@@ -241,13 +232,9 @@ public class BisFinderPlugin extends Plugin
 		return s;
 	}
 
-	private boolean isWilderness(Monster m)
-	{
-		return m.wildernessOnly();
-	}
-
 	// ------------------------------------------------------------------ calculation
 
+	/** Reads the player's state on the client thread, then runs the search on {@link #executor}. */
 	private void calculate(BisFinderPanel.Request req)
 	{
 		clientThread.invokeLater(() ->
@@ -466,6 +453,7 @@ public class BisFinderPlugin extends Plugin
 		return prayer == null || prayer.toString().equals("None") ? "no prayer" : prayer.toString();
 	}
 
+	/** Whether a prayer unlock varbit (Rigour, Augury, ...) is set. */
 	private boolean unlocked(int varbit)
 	{
 		return client.getVarbitValue(varbit) > 0;
@@ -474,15 +462,16 @@ public class BisFinderPlugin extends Plugin
 	/** Knight Waves training done (needed for Chivalry and Piety). */
 	private boolean knightWaves()
 	{
-		return client.getVarbitValue(net.runelite.api.gameval.VarbitID.KR_KNIGHTWAVES_STATE) >= 8;
+		return client.getVarbitValue(VarbitID.KR_KNIGHTWAVES_STATE) >= 8;
 	}
 
+	/** Best melee prayer this account can use: its prayer and combat levels plus quest / scroll unlocks. */
 	private BisFinderConfig.MeleePrayer bestMeleePrayer()
 	{
 		int pray = client.getRealSkillLevel(Skill.PRAYER);
 		int def = client.getRealSkillLevel(Skill.DEFENCE);
 		if (pray >= 84 && def >= 70 && client.getRealSkillLevel(Skill.ATTACK) >= 75 && client.getRealSkillLevel(Skill.STRENGTH) >= 75
-			&& unlocked(net.runelite.api.gameval.VarbitID.PRAYER_ZEAL_UNLOCKED))
+			&& unlocked(VarbitID.PRAYER_ZEAL_UNLOCKED))
 		{
 			return BisFinderConfig.MeleePrayer.ZEAL;
 		}
@@ -500,11 +489,11 @@ public class BisFinderPlugin extends Plugin
 	private BisFinderConfig.RangedPrayer bestRangedPrayer()
 	{
 		int pray = client.getRealSkillLevel(Skill.PRAYER);
-		if (pray >= 74 && client.getRealSkillLevel(Skill.DEFENCE) >= 70 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_RIGOUR_UNLOCKED))
+		if (pray >= 74 && client.getRealSkillLevel(Skill.DEFENCE) >= 70 && unlocked(VarbitID.PRAYER_RIGOUR_UNLOCKED))
 		{
 			return BisFinderConfig.RangedPrayer.RIGOUR;
 		}
-		if (pray >= 62 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_DEADEYE_UNLOCKED))
+		if (pray >= 62 && unlocked(VarbitID.PRAYER_DEADEYE_UNLOCKED))
 		{
 			return BisFinderConfig.RangedPrayer.DEADEYE;
 		}
@@ -514,17 +503,18 @@ public class BisFinderPlugin extends Plugin
 	private BisFinderConfig.MagicPrayer bestMagicPrayer()
 	{
 		int pray = client.getRealSkillLevel(Skill.PRAYER);
-		if (pray >= 77 && client.getRealSkillLevel(Skill.DEFENCE) >= 70 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_AUGURY_UNLOCKED))
+		if (pray >= 77 && client.getRealSkillLevel(Skill.DEFENCE) >= 70 && unlocked(VarbitID.PRAYER_AUGURY_UNLOCKED))
 		{
 			return BisFinderConfig.MagicPrayer.AUGURY;
 		}
-		if (pray >= 63 && unlocked(net.runelite.api.gameval.VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED))
+		if (pray >= 63 && unlocked(VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED))
 		{
 			return BisFinderConfig.MagicPrayer.MYSTIC_VIGOUR;
 		}
 		return pray >= 45 ? BisFinderConfig.MagicPrayer.MYSTIC_MIGHT : BisFinderConfig.MagicPrayer.NONE;
 	}
 
+	/** The player's boosted levels, prayers and situational settings for this request. Client thread only. */
 	private PlayerSetup playerSetup(BisFinderPanel.Request req)
 	{
 		PlayerSetup p = new PlayerSetup();
@@ -616,6 +606,7 @@ public class BisFinderPlugin extends Plugin
 		return p;
 	}
 
+	/** Fills {@link #bankIds} from this account's saved list if the bank hasn't been seen this session. */
 	private void loadSavedBank()
 	{
 		if (!bankIds.isEmpty())
@@ -623,11 +614,6 @@ public class BisFinderPlugin extends Plugin
 			return;
 		}
 		String saved = configManager.getRSProfileConfiguration(BisFinderConfig.GROUP, BANK_KEY);
-		if (saved == null || saved.isEmpty())
-		{
-			// saved under the plugin's old name, before it was renamed to BIS Finder
-			saved = configManager.getRSProfileConfiguration("bestsetup", BANK_KEY);
-		}
 		if (saved == null || saved.isEmpty())
 		{
 			return;
@@ -662,12 +648,6 @@ public class BisFinderPlugin extends Plugin
 		return ids;
 	}
 
-	/** Item params holding wear requirements: (skill, level) pairs. */
-	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
-	private int lastSkipped;
-	/** Items in the last calculation whose stats came from RuneLite (not in the bundled data yet). */
-	private int lastFromRuneLite;
-
 	/** Whether the player meets the item's skill requirements. Must run on the client thread. */
 	private boolean canWear(int itemId)
 	{
@@ -689,7 +669,10 @@ public class BisFinderPlugin extends Plugin
 		return true;
 	}
 
-	/** Must run on the client thread. */
+	/**
+	 * Every wearable item in the bank, inventory and worn equipment, one entry per distinct set of stats.
+	 * Must run on the client thread.
+	 */
 	private List<Gear> collectOwnedGear()
 	{
 		Set<Integer> ids = new LinkedHashSet<>(bankIds);
@@ -736,10 +719,6 @@ public class BisFinderPlugin extends Plugin
 		lastFromRuneLite = fromRuneLite;
 		return new ArrayList<>(byStats.values());
 	}
-
-	/** Wiki slot names by RuneLite equipment slot index. */
-	private static final String[] SLOT_NAMES = {"head", "cape", "neck", "weapon", "body", "shield", null, "legs", null,
-		"hands", "feet", null, "ring", "ammo"};
 
 	/**
 	 * Stats for an item missing from the bundled data. A new variant of a known item (same name, or a name with

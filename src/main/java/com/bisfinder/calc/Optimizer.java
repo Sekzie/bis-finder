@@ -3,6 +3,7 @@ package com.bisfinder.calc;
 import com.bisfinder.calc.CombatStyle.Type;
 import com.bisfinder.data.Equip;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -164,6 +165,7 @@ public final class Optimizer
 		this.minDpsFraction = Math.max(0, Math.min(1, fraction));
 	}
 
+	/** A search over the player's owned gear for one target and set of boosts. */
 	public Optimizer(List<Gear> owned, PlayerSetup p, Target t)
 	{
 		this.p = p;
@@ -211,7 +213,7 @@ public final class Optimizer
 		if (goal != Goal.MAX_DPS)
 		{
 			int[] off = offensive(g, group);
-			int[] out = java.util.Arrays.copyOf(off, off.length + 5);
+			int[] out = Arrays.copyOf(off, off.length + 5);
 			for (int i = 0; i < 5; i++)
 			{
 				out[off.length + i] = g.stats.defence(i);
@@ -655,6 +657,7 @@ public final class Optimizer
 		return current;
 	}
 
+	/** The best setup for one combat style under the current goal, or null if the style can't be used. */
 	public Result best(Group group)
 	{
 		if (goal == Goal.MAX_DEFENCE)

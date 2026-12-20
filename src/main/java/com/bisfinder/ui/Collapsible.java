@@ -1,6 +1,10 @@
 package com.bisfinder.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Graphics;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -40,25 +44,21 @@ class Collapsible extends JPanel
 		refresh();
 	}
 
+	/** Summary shown as "Title: note" while the section is collapsed. */
 	void setClosedNote(String note)
 	{
 		this.closedNote = note == null ? "" : note;
 		refresh();
 	}
 
+	/** Shown as "Title: note" while the section is open (empty for just the title). */
 	void setOpenNote(String note)
 	{
 		this.openNote = note == null ? "" : note;
 		refresh();
 	}
 
-	void setExpanded(boolean expanded)
-	{
-		header.setSelected(expanded);
-		refresh();
-	}
-
-	private static final java.awt.Color OPEN_COLOR = new java.awt.Color(38, 115, 52);
+	private static final Color OPEN_COLOR = new Color(38, 115, 52);
 
 	/**
 	 * Section header button. RuneLite's look and feel ignores background colours on toggle buttons,
@@ -72,19 +72,19 @@ class Collapsible extends JPanel
 		}
 
 		@Override
-		protected void paintComponent(java.awt.Graphics g)
+		protected void paintComponent(Graphics g)
 		{
 			if (!isSelected())
 			{
 				super.paintComponent(g);
 				return;
 			}
-			java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+			Graphics2D g2 = (Graphics2D) g.create();
 			g2.setColor(getModel().isRollover() ? OPEN_COLOR.brighter() : OPEN_COLOR);
 			g2.fillRect(0, 0, getWidth(), getHeight());
 			g2.setFont(getFont());
-			g2.setColor(java.awt.Color.WHITE);
-			java.awt.FontMetrics fm = g2.getFontMetrics();
+			g2.setColor(Color.WHITE);
+			FontMetrics fm = g2.getFontMetrics();
 			String text = getText();
 			int x = Math.max(2, (getWidth() - fm.stringWidth(text)) / 2);
 			int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();

@@ -55,6 +55,7 @@ public final class Target
 		public int partyMaxHp = 99;
 	}
 
+	/** A monster at full HP, outside a raid, in its default phase. */
 	public Target(Monster m, Reductions r)
 	{
 		this(m, r, null);
@@ -65,6 +66,7 @@ public final class Target
 		this(m, r, raid, null, -1);
 	}
 
+	/** @param phase one of {@link #phasesFor}, or null for the boss's default phase */
 	public Target(Monster m, Reductions r, Raid raid, String phase)
 	{
 		this(m, r, raid, phase, -1);
@@ -130,6 +132,7 @@ public final class Target
 		}
 	}
 
+	/** Whether this target is in the given fight phase. */
 	public boolean phase(String p)
 	{
 		return p.equals(phase);

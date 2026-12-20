@@ -1,8 +1,8 @@
 # BIS Finder: to do
 
 ## Plugin Hub roadmap (in order of importance)
-1. Licensing: research done (see below). Still to do: contact Weird Gloop via the wiki's Special:Contact page and get an
-   answer in writing about the data files; choose the plugin's license.
+1. Licensing: DONE. Code is BSD-2 (LICENSE); bundled data stays CC BY-NC-SA 3.0 (DATA-LICENSE.md). Weird Gloop
+   contacted via the wiki's Special:Contact page (waiting for a reply; not strictly required, see findings below).
 2. Git + GitHub: DONE. Private repo https://github.com/Sekzie/bis-finder (commits use the GitHub noreply email).
    Make it public (Settings > General > Danger Zone) only when ready to submit to the Hub.
 3. Hub files: DONE (README, LICENSE BSD-2 by Sekzie, DATA-LICENSE.md, icon.png 48x48, runelite-plugin.properties).
@@ -12,7 +12,7 @@
 5. Weekly GitHub Action: DONE (.github/workflows/data-refresh.yml, Mondays 06:00 UTC + manual run). Data PR with a
    summary and tests; formula-change issue (scripts/check_formulas.py, baseline scripts/upstream-formulas.json).
    Permissions set and a manual test run passed (green, 28s) on 2026-12-20.
-6. NEXT, after Weird Gloop replies: make the repo public, then submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
+6. NEXT, after Weird Gloop replies (or about a week with no reply): make the repo public, then submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
 
 ### Licensing findings (not legal advice)
 - osrs-dps-calc code is GPL-3.0; its data (cdn/json) has no licence of its own and is described as wiki data.
@@ -26,6 +26,11 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.2
+- Code clean-up: removed unused imports, fields and methods and the old "Best Setup" settings migration; inline
+  class names replaced by imports; doc comments added to the main classes and entry points; settings listed in order.
+- Reset All now also clears the four elemental fragment ticks.
+
 ## Done in v0.2.9
 - Collapsed headers read "Monster: ..." and "Goal: ..."; About has clickable credit links (OSRS Wiki, Wiki DPS
   calculator, DPS calculator team on GitHub).
@@ -38,17 +43,12 @@
 - "Auto (best)" prayer label fits; search box background shows on first open; Defence reduction note shortened to
   "(no melee)"; Monster is now a collapsible section (shows the picked monster in its header when collapsed).
 
-Ideas and bugs noted 2026-12-20, with what's needed for each.
-
 ## Done 2026-12-20
 - **Spell choice:** "Magic (Spell, Mark of Darkness)" section with a Spell dropdown (Auto, or any spell). If the chosen spell can't be used (level, spellbook setting, or e.g. Demonbane on a non-demon), the best spell is used and the "Assumes" line says so.
 - **Summary line:** now wraps over two lines inside the panel.
 - **Ammo with Bowfa / crystal bow / blowpipe / thrown weapons:** the ammo slot is left empty unless an item helps without being fired.
 - **Mark of Darkness:** Demonbane spells get 40% accuracy instead of 20% (doubled with Purging staff) and +25% damage (50% with Purging staff). All demonbane bonuses, weapons included, now scale with the demon's vulnerability (Duke Sucellus 70%, Yama 120%, ...), as in the wiki calculator.
 - Build output moved to `%USERPROFILE%\.bis-finder\build`, because OneDrive locks files in the project folder while it syncs.
-
-## Still open from that list
-- Charge (god spells) and other magic buffs.
 
 ## Audit against the wiki DPS calculator (2026-12-20, v0.2.0)
 Compared every rule in the wiki calculator's source (PlayerVsNPCCalc, BaseCalc, SpellMax, Equipment) with ours. Added:
@@ -74,7 +74,6 @@ Compared every rule in the wiki calculator's source (PlayerVsNPCCalc, BaseCalc, 
 
 ## Earlier ideas still open
 - Recoil damage (Ring of recoil / suffering, Echo boots) based on damage taken.
-- Optional daily auto-update of monster/item data (off by default), plus a weekly GitHub Action that refreshes the bundled data.
+- Optional in-plugin data update (off by default) between releases.
 - Sideload a built jar so the plugin runs from the normal Jagex Launcher RuneLite.
-- Credit sources and sort out licensing (wiki DPS calculator data is GPL) before any Plugin Hub submission.
 - Rename the `best-setup` folder to `bis-finder`.
