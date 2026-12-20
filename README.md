@@ -36,7 +36,21 @@ Item and monster data comes from the **OSRS Wiki** and the **Wiki DPS calculator
 ([osrs-dps-calc](https://github.com/weirdgloop/osrs-dps-calc)): a huge thank you to both teams. The data is bundled in
 the plugin (no network requests while you play). See [DATA-LICENSE.md](DATA-LICENSE.md) for the licences.
 
-Refresh the bundled data with `python scripts/update_data.py`.
+## Keeping the data current
+
+A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and can also be run by hand from the
+**Actions** tab:
+
+- It refreshes the data with `scripts/update_data.py`. If anything changed, it runs the tests and opens a pull request
+  listing the added and changed items and monsters.
+- It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
+  those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
+
+To release: merge the data pull request, bump `version` in `build.gradle`, and update the commit in the Plugin Hub
+entry.
+
+Items released after the last data update still work: new variants of known items use the known item's data, and
+new armour, jewellery, capes and shields use RuneLite's own item stats (without special effects).
 
 ## Building
 

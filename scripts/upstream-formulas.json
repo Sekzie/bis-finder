@@ -1,0 +1,21 @@
+{
+  "src/lib/PlayerVsNPCCalc.ts": "4ae16d9bd978980c01e1c5ecf9e691423633a77fe00583a62325e333cc2676b5",
+  "src/lib/BaseCalc.ts": "ab8e61b0346b577721308b6facda88f8ab849835ca13c97b9a19b349d80b238d",
+  "src/lib/NPCVsPlayerCalc.ts": "e35fd36da90e21e75e3bdac4fc8014aa262a0e92006b2e7c2ed6a5ce2fb75cce",
+  "src/lib/HitDist.ts": "1a6fb105cb87dbfde6dd4a0bd2b3a01a6c896241b7a7d64fab35b5bf0bc89b45",
+  "src/lib/Math.ts": "e17c14176ad7a17cb919ae174e5ebb66c4a68424f7f135cb4d8b0e24013ff1da",
+  "src/lib/MonsterScaling.ts": "c489ad468c54845c057c483ff9ee7de54f07be2b54ff0fa88880baff8640ef7b",
+  "src/lib/Equipment.ts": "16bfea1dddb5b94bc9a645842cc530148f3b4621ce667d667d70df21e24afc4f",
+  "src/lib/constants.ts": "7b0a8367d15f22639a3dba962d6168318059cbd0c0aa48f7d64461e2202d1d53",
+  "src/lib/scaling/ChambersOfXeric.ts": "cba9324156cb48a06d251a60743548bed0e1210c052c2214ca48b31227260220",
+  "src/lib/scaling/TheatreOfBlood.ts": "4eb50b10abcb92b4dea9af95f9c09b995a7e7600d4acffe61016d426bdbadd43",
+  "src/lib/scaling/TombsOfAmascut.ts": "9a6cb28baf523f88038132288aebcc8a45f2260953d0a0c92144c257afa29f58",
+  "src/lib/scaling/Vardorvis.ts": "51d2d478320f0e4e1d290945f509103f2ed9f1258aff0d329056db8fe0fab8e4",
+  "src/lib/scaling/Phases.ts": "f5b13a0967c0bd73383c598d5549d404f8a38e5dd946e9c51e9963fca50af7c2",
+  "src/lib/scaling/DefenceReduction.ts": "70c50e017d72f5c231826ea5b98473853db692c7d7a6be363152569e3844b8c3",
+  "src/lib/dists/bolts.ts": "2d3a2fe57f7f5bdc4fdb6cb991e75e527a9a72b0e8118f95f4500fce58c54515",
+  "src/lib/dists/claws.ts": "7546257236f489aff79dfb6ff40d1dc9eb551d4a24a2c3682b90d3cf6901b8ae",
+  "src/types/SpellMax.ts": "7220efe78ed175efcb1aa06b947ded867a597cb319aee7f4554941f10be2208c",
+  "src/types/Spell.ts": "916c3c4364adba5cf5f86bfa0c9c4b686802157ecf31073733a77cc1269bee56",
+  "src/enums/Prayer.ts": "5451e36f1936a54b97fd036006b5336f3679867833e607f519caae11f26ea652"
+}

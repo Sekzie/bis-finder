@@ -9,7 +9,9 @@
    The test launcher in src/test is the Hub template's own, so it stays.
 4. New items: DONE in v0.3.0. New variants of known items (same name, or + "(or)"/"(l)"/...) use that item's data;
    other new armour/jewellery/capes/shields use RuneLite's stats (no effects). New weapons and ammo wait for a data update.
-5. Weekly GitHub Action: refresh the data, open a PR when it changes, warn when the wiki calculator's formulas change.
+5. Weekly GitHub Action: DONE (.github/workflows/data-refresh.yml, Mondays 06:00 UTC + manual run). Data PR with a
+   summary and tests; formula-change issue (scripts/check_formulas.py, baseline scripts/upstream-formulas.json).
+   You: allow Actions to create pull requests (Settings > Actions > General) and do one manual test run.
 6. Submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
 
 ### Licensing findings (not legal advice)
