@@ -722,4 +722,34 @@ public class CalcTest
 		assertTrue(DpsCalc.meleeSpecsCanHit(monster("Araxxor", null)));
 		assertTrue(DpsCalc.meleeSpecsCanHit(monster("General Graardor", null)));
 	}
+
+	@Test
+	public void newVariantsUseTheirBaseItem()
+	{
+		assertEquals("Abyssal whip", data.byName("Abyssal whip").n);
+		assertEquals("Abyssal whip", data.byName("Abyssal whip (deadman)").n);
+		assertEquals(null, data.byName("Totally new item"));
+	}
+
+	@Test
+	public void newItemsFromRuneLiteStatsAreUsed()
+	{
+		// a made-up new helmet, built the way the plugin builds one from RuneLite's item stats
+		Equip helm = new Equip();
+		helm.id = 999999;
+		helm.n = "Brand new helm";
+		helm.s = "head";
+		helm.o = new int[]{0, 40, 0, 0, 0};
+		helm.b = new int[]{12, 0, 0, 0};
+		helm.d = new int[]{0, 0, 0, 0, 0};
+		helm.fromRuneLite = true;
+
+		List<Gear> owned = new ArrayList<>();
+		owned.add(gear("Abyssal whip"));
+		owned.add(gear("Neitiznot faceguard"));
+		owned.add(new Gear(helm.id, helm.n, helm));
+		Optimizer.Result r = new Optimizer(owned, maxed(true), new Target(monster("General Graardor", null), null)).best(Optimizer.Group.MELEE);
+		assertEquals("Brand new helm", r.loadout.get(Slots.HEAD).name());
+		assertTrue(r.eval.notes.toString(), r.eval.notes.stream().anyMatch(n -> n.startsWith("Brand new helm: new item")));
+	}
 }

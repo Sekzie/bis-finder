@@ -32,6 +32,11 @@ public final class Equip
 	public Integer ch;
 	/** For ranged weapons that fire ammo: the ammo ids it accepts (empty = uses no ammo). */
 	public int[] am;
+	/**
+	 * True for an item missing from the bundled data whose stats came from RuneLite instead (a new release):
+	 * its bonuses count, but any special effect isn't modelled until the data is updated.
+	 */
+	public transient boolean fromRuneLite;
 
 	public String name()
 	{

@@ -40,7 +40,9 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.RuneScapeProfileChanged;
+import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.ItemStats;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -258,6 +260,7 @@ public class BisFinderPlugin extends Plugin
 			loadSavedBank();
 			List<Gear> owned = collectOwnedGear();
 			int skipped = lastSkipped;
+			int newItems = lastFromRuneLite;
 			PlayerSetup p = playerSetup(req);
 			if (client.getLocalPlayer() != null)
 			{
@@ -292,9 +295,22 @@ public class BisFinderPlugin extends Plugin
 						{
 							panel.setStatus("Bank not loaded yet: only inventory and worn gear used. Open your bank to include it.");
 						}
-						else if (skipped > 0)
+						else
 						{
-							panel.setStatus("Skipped " + skipped + " item" + (skipped > 1 ? "s" : "") + " you can't wear yet.");
+							List<String> parts = new ArrayList<>();
+							if (skipped > 0)
+							{
+								parts.add("Skipped " + skipped + " item" + (skipped > 1 ? "s" : "") + " you can't wear yet.");
+							}
+							if (newItems > 0)
+							{
+								parts.add(newItems + " newer item" + (newItems > 1 ? "s use" : " uses")
+									+ " RuneLite's stats (special effects not included yet).");
+							}
+							if (!parts.isEmpty())
+							{
+								panel.setStatus(String.join(" ", parts));
+							}
 						}
 					});
 				}
@@ -649,6 +665,8 @@ public class BisFinderPlugin extends Plugin
 	/** Item params holding wear requirements: (skill, level) pairs. */
 	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
 	private int lastSkipped;
+	/** Items in the last calculation whose stats came from RuneLite (not in the bundled data yet). */
+	private int lastFromRuneLite;
 
 	/** Whether the player meets the item's skill requirements. Must run on the client thread. */
 	private boolean canWear(int itemId)
@@ -681,13 +699,23 @@ public class BisFinderPlugin extends Plugin
 		boolean charge = config.assumeCharged();
 		boolean onlyWearable = config.onlyWearable();
 		int skipped = 0;
+		int fromRuneLite = 0;
 		Map<Integer, Gear> byStats = new LinkedHashMap<>();
 		for (int id : ids)
 		{
 			Equip e = data.item(id);
 			if (e == null)
 			{
-				continue;
+				// not in the bundled data yet (e.g. released after the last data update)
+				e = newItem(id);
+				if (e == null)
+				{
+					continue;
+				}
+				if (e.fromRuneLite)
+				{
+					fromRuneLite++;
+				}
 			}
 			Equip stats = charge ? data.charged(e) : e;
 			String name = itemManager.getItemComposition(id).getName();
@@ -705,7 +733,54 @@ public class BisFinderPlugin extends Plugin
 			byStats.putIfAbsent(stats.id, g);
 		}
 		lastSkipped = skipped;
+		lastFromRuneLite = fromRuneLite;
 		return new ArrayList<>(byStats.values());
+	}
+
+	/** Wiki slot names by RuneLite equipment slot index. */
+	private static final String[] SLOT_NAMES = {"head", "cape", "neck", "weapon", "body", "shield", null, "legs", null,
+		"hands", "feet", null, "ring", "ammo"};
+
+	/**
+	 * Stats for an item missing from the bundled data. A new variant of a known item (same name, or a name with
+	 * " (or)", " (l)", ... added) uses that item's data in full. Other new armour, jewellery, capes and shields use
+	 * RuneLite's own item stats, without special effects. New weapons and ammo are skipped: their attack styles
+	 * and which weapons fire them aren't known until the data is updated.
+	 */
+	private Equip newItem(int id)
+	{
+		ItemStats stats = itemManager.getItemStats(id);
+		if (stats == null || !stats.isEquipable() || stats.getEquipment() == null)
+		{
+			return null;
+		}
+		String name = itemManager.getItemComposition(id).getName();
+		if (name == null || name.isEmpty() || name.equals("null"))
+		{
+			return null;
+		}
+		Equip known = data.byName(name);
+		if (known != null)
+		{
+			return known;
+		}
+		ItemEquipmentStats s = stats.getEquipment();
+		int slot = s.getSlot();
+		String wikiSlot = slot >= 0 && slot < SLOT_NAMES.length ? SLOT_NAMES[slot] : null;
+		if (wikiSlot == null || wikiSlot.equals("weapon") || wikiSlot.equals("ammo"))
+		{
+			return null;
+		}
+		Equip e = new Equip();
+		e.id = id;
+		e.n = name;
+		e.s = wikiSlot;
+		e.o = new int[]{s.getAstab(), s.getAslash(), s.getAcrush(), s.getAmagic(), s.getArange()};
+		e.b = new int[]{s.getStr(), s.getRstr(), Math.round(s.getMdmg() * 10), s.getPrayer()};
+		e.d = new int[]{s.getDstab(), s.getDslash(), s.getDcrush(), s.getDmagic(), s.getDrange()};
+		e.h = s.isTwoHanded() ? 1 : 0;
+		e.fromRuneLite = true;
+		return e;
 	}
 
 	/** 16x16 sidebar icon: "BIS" in a pixel font on a gold tile. */

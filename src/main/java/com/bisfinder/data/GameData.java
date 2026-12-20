@@ -19,6 +19,10 @@ public final class GameData
 	private final List<Monster> monsters;
 	private final Map<Integer, Equip> equipment = new HashMap<>();
 	private final Map<Integer, Integer> aliases;
+	private final Map<String, Equip> byName = new HashMap<>();
+	/** Variant suffixes whose items share their base item's stats (ornament kits, locked, Deadman, ...). */
+	private static final String[] VARIANT_SUFFIXES = {" (or)", " (l)", " (deadman)", " (cr)", " (bh)", " (g)", " (t)", " (h1)",
+		" (h2)", " (h3)", " (h4)", " (h5)", " (Last Man Standing)"};
 
 	public GameData(Gson gson)
 	{
@@ -31,6 +35,7 @@ public final class GameData
 		for (Equip e : items)
 		{
 			equipment.put(e.id, e);
+			byName.putIfAbsent(e.n, e);
 		}
 		aliases = read(gson, "aliases.json", new TypeToken<Map<Integer, Integer>>()
 		{
@@ -63,6 +68,31 @@ public final class GameData
 			}
 		}
 		return e;
+	}
+
+	/**
+	 * An item we know by name, for new item ids of an existing item (a new recolour, ornament or locked variant).
+	 * Tries the exact name first, then the name without a variant suffix such as " (or)". Null if unknown.
+	 */
+	public Equip byName(String name)
+	{
+		if (name == null)
+		{
+			return null;
+		}
+		Equip e = byName.get(name);
+		if (e != null)
+		{
+			return e;
+		}
+		for (String suffix : VARIANT_SUFFIXES)
+		{
+			if (name.endsWith(suffix))
+			{
+				return byName.get(name.substring(0, name.length() - suffix.length()));
+			}
+		}
+		return null;
 	}
 
 	/** The charged version of an uncharged / inactive item, or the item itself. */

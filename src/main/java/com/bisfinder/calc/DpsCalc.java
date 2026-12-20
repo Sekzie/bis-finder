@@ -1912,6 +1912,14 @@ public final class DpsCalc
 
 	private Eval run()
 	{
+		for (int slot = 0; slot < Slots.COUNT; slot++)
+		{
+			Gear g = l.get(slot);
+			if (g != null && g.stats.fromRuneLite)
+			{
+				note(g.displayName + ": new item, stats only (effects not included until the data is updated)");
+			}
+		}
 		if (type == Type.MAGIC && !spellAllowed(l.spell))
 		{
 			return new Eval(0, 0, 0, 0, attackSpeed(), notes == null ? Collections.emptyList() : notes);

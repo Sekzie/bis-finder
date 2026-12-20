@@ -7,7 +7,8 @@
    Make it public (Settings > General > Danger Zone) only when ready to submit to the Hub.
 3. Hub files: DONE (README, LICENSE BSD-2 by Sekzie, DATA-LICENSE.md, icon.png 48x48, runelite-plugin.properties).
    The test launcher in src/test is the Hub template's own, so it stays.
-4. Fall back to RuneLite's own item stats for equipment missing from our data (new items work on release day).
+4. New items: DONE in v0.3.0. New variants of known items (same name, or + "(or)"/"(l)"/...) use that item's data;
+   other new armour/jewellery/capes/shields use RuneLite's stats (no effects). New weapons and ammo wait for a data update.
 5. Weekly GitHub Action: refresh the data, open a PR when it changes, warn when the wiki calculator's formulas change.
 6. Submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
 
