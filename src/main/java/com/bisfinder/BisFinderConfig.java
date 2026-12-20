@@ -265,6 +265,13 @@ public interface BisFinderConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "confirmReset", name = "Ask before Reset All",
+		description = "Show a warning before the panel's Reset All button clears everything", position = 17)
+	default boolean confirmReset()
+	{
+		return true;
+	}
+
 	/** Everything selected in the panel last time, so it opens the way you left it. */
 	@ConfigItem(keyName = "panelState", name = "Panel state", description = "Last selections in the panel", hidden = true)
 	default String panelState()

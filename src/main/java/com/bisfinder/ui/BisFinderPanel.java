@@ -186,6 +186,8 @@ public class BisFinderPanel extends PluginPanel
 	private SpecPlan specPlan = new SpecPlan(0, "");
 	/** Saves a potion / prayer choice to the plugin settings (config key, value). */
 	private BiConsumer<String, Object> boostSave = (k, v) -> { };
+	/** The plugin settings, read live (for the "ask before Reset All" option). */
+	private BisFinderConfig settings;
 	/** Saves the rest of the panel's state (see {@link #stateString()}). */
 	private Consumer<String> stateSave = s -> { };
 	/** True while the panel is being filled in by code, so those changes aren't saved back. */
@@ -483,15 +485,7 @@ public class BisFinderPanel extends PluginPanel
 		reset.setFont(FontManager.getRunescapeSmallFont());
 		colour(reset, RESET_RED);
 		reset.setToolTipText("Clear the monster, boosts, reductions and slot overrides to start a fresh setup");
-		reset.addActionListener(e ->
-		{
-			int answer = JOptionPane.showConfirmDialog(this, RESET_WARNING, "Reset All",
-				JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-			if (answer == JOptionPane.YES_OPTION)
-			{
-				resetAll();
-			}
-		});
+		reset.addActionListener(e -> confirmAndReset());
 		JPanel resetRow = new JPanel(new BorderLayout());
 		resetRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
 		resetRow.add(reset, BorderLayout.CENTER);
@@ -917,6 +911,7 @@ public class BisFinderPanel extends PluginPanel
 	public void initPrayers(BisFinderConfig config, BiConsumer<String, Object> save)
 	{
 		this.boostSave = save;
+		this.settings = config;
 		meleePrayer.setSelectedItem(config.meleePrayer());
 		rangedPrayer.setSelectedItem(config.rangedPrayer());
 		magicPrayer.setSelectedItem(config.magicPrayer());
@@ -1124,6 +1119,33 @@ public class BisFinderPanel extends PluginPanel
 		{
 			stateSave.accept(stateString());
 		}
+	}
+
+	/**
+	 * Asks before resetting, unless the player ticked "Don't show this again" (it can be turned back on in the
+	 * plugin settings under "Ask before Reset All").
+	 */
+	private void confirmAndReset()
+	{
+		if (settings != null && !settings.confirmReset())
+		{
+			resetAll();
+			return;
+		}
+		JCheckBox dontAsk = new JCheckBox("Don't show this again");
+		dontAsk.setFont(FontManager.getRunescapeSmallFont());
+		Object[] message = {RESET_WARNING, dontAsk};
+		int answer = JOptionPane.showConfirmDialog(this, message, "Reset All",
+			JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+		if (answer != JOptionPane.YES_OPTION)
+		{
+			return;
+		}
+		if (dontAsk.isSelected())
+		{
+			boostSave.accept("confirmReset", false);
+		}
+		resetAll();
 	}
 
 	/** Everything back to a blank start: no monster, no boosts, no reductions, no overrides, no results. */

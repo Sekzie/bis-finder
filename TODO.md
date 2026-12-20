@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.4
+- Reset All popup has a "Don't show this again" tick; turn the warning back on with "Ask before Reset All" in the plugin settings.
+
 ## Done in v0.3.3
 - Reset All is red and asks for confirmation (warning popup listing what gets reset) before clearing anything.
 
