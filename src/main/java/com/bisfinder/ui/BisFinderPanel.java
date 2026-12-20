@@ -43,6 +43,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSeparator;
 import javax.swing.JSpinner;
@@ -367,24 +368,7 @@ public class BisFinderPanel extends PluginPanel
 
 		JButton go = new JButton("Find BIS Setup");
 		go.setFont(FontManager.getRunescapeBoldFont());
-		go.setBackground(ColorScheme.BRAND_ORANGE);
-		go.setForeground(Color.WHITE);
-		go.setFocusPainted(false);
-		go.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		go.addMouseListener(new MouseAdapter()
-		{
-			@Override
-			public void mouseEntered(MouseEvent e)
-			{
-				go.setBackground(ColorScheme.BRAND_ORANGE.brighter());
-			}
-
-			@Override
-			public void mouseExited(MouseEvent e)
-			{
-				go.setBackground(ColorScheme.BRAND_ORANGE);
-			}
-		});
+		colour(go, ColorScheme.BRAND_ORANGE);
 		go.addActionListener(e ->
 		{
 			Monster m = (Monster) monsterBox.getSelectedItem();
@@ -497,8 +481,17 @@ public class BisFinderPanel extends PluginPanel
 		top.add(overrides);
 		JButton reset = new JButton("Reset All");
 		reset.setFont(FontManager.getRunescapeSmallFont());
+		colour(reset, RESET_RED);
 		reset.setToolTipText("Clear the monster, boosts, reductions and slot overrides to start a fresh setup");
-		reset.addActionListener(e -> resetAll());
+		reset.addActionListener(e ->
+		{
+			int answer = JOptionPane.showConfirmDialog(this, RESET_WARNING, "Reset All",
+				JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+			if (answer == JOptionPane.YES_OPTION)
+			{
+				resetAll();
+			}
+		});
 		JPanel resetRow = new JPanel(new BorderLayout());
 		resetRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
 		resetRow.add(reset, BorderLayout.CENTER);
@@ -712,6 +705,37 @@ public class BisFinderPanel extends PluginPanel
 			// fall through
 		}
 		return "dev";
+	}
+
+	/** Red for the Reset All button, so it doesn't get pressed by mistake. */
+	private static final Color RESET_RED = new Color(170, 40, 40);
+
+	private static final String RESET_WARNING = "<html><div style='width:220px'>"
+		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, potions, prayers, "
+		+ "spell and buffs, raid settings, defence reductions and slot overrides. Your results will be cleared too.<br><br>"
+		+ "Your saved bank items are kept.<br><br>Reset everything?</div></html>";
+
+	/** Solid-coloured button with white text that lightens on hover. */
+	private static void colour(JButton b, Color c)
+	{
+		b.setBackground(c);
+		b.setForeground(Color.WHITE);
+		b.setFocusPainted(false);
+		b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		b.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseEntered(MouseEvent e)
+			{
+				b.setBackground(c.brighter());
+			}
+
+			@Override
+			public void mouseExited(MouseEvent e)
+			{
+				b.setBackground(c);
+			}
+		});
 	}
 
 	/** A label + dropdown row. */

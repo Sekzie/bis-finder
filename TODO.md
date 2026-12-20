@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.3
+- Reset All is red and asks for confirmation (warning popup listing what gets reset) before clearing anything.
+
 ## Done in v0.3.2
 - Code clean-up: removed unused imports, fields and methods and the old "Best Setup" settings migration; inline
   class names replaced by imports; doc comments added to the main classes and entry points; settings listed in order.
