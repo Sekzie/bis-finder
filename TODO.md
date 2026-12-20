@@ -11,8 +11,8 @@
    other new armour/jewellery/capes/shields use RuneLite's stats (no effects). New weapons and ammo wait for a data update.
 5. Weekly GitHub Action: DONE (.github/workflows/data-refresh.yml, Mondays 06:00 UTC + manual run). Data PR with a
    summary and tests; formula-change issue (scripts/check_formulas.py, baseline scripts/upstream-formulas.json).
-   You: allow Actions to create pull requests (Settings > Actions > General) and do one manual test run.
-6. Submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
+   Permissions set and a manual test run passed (green, 28s) on 2026-12-20.
+6. NEXT, after Weird Gloop replies: make the repo public, then submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
 
 ### Licensing findings (not legal advice)
 - osrs-dps-calc code is GPL-3.0; its data (cdn/json) has no licence of its own and is described as wiki data.
