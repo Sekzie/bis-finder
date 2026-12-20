@@ -16,6 +16,8 @@ class Collapsible extends JPanel
 	private String note = "";
 	/** Shown after the title only while collapsed (e.g. the picked monster). */
 	private String closedNote = "";
+	/** Shown after the title while expanded (e.g. "(none selected)"). */
+	private String openNote = "";
 
 	Collapsible(String title, JComponent content, boolean expanded)
 	{
@@ -41,6 +43,12 @@ class Collapsible extends JPanel
 	void setClosedNote(String note)
 	{
 		this.closedNote = note == null ? "" : note;
+		refresh();
+	}
+
+	void setOpenNote(String note)
+	{
+		this.openNote = note == null ? "" : note;
 		refresh();
 	}
 
@@ -90,6 +98,7 @@ class Collapsible extends JPanel
 		boolean open = header.isSelected();
 		// collapsed with a summary: "Monster: Zulrah (Serpentine)"; otherwise the title plus any note
 		String text = !open && !closedNote.isEmpty() ? title + ": " + closedNote
+			: open && !openNote.isEmpty() ? title + ": " + openNote
 			: title + (note.isEmpty() ? "" : "  " + note);
 		header.setText(text + "  " + (open ? "▾" : "▸"));
 		content.setVisible(open);

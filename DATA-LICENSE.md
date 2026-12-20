@@ -16,6 +16,11 @@ under the same licence. This plugin is free and non-commercial.
 The plugin's damage formulas follow the mechanics documented by the OSRS Wiki and implemented in the DPS calculator.
 They are written independently in Java; no code from the calculator (GPL-3.0) is copied.
 
+**Changes made:** the data was converted into a compact JSON format, trimmed to the fields this plugin uses (item
+slots, bonuses, attack speeds, ammo rules; monster levels, defences, attributes, weaknesses and attacks), merged with
+the wiki's list of bosses, and had cosmetic variants of the same item grouped together. Some fields were derived from the
+wiki's free-text descriptions (for example each monster's attack styles and maximum hits).
+
 `scripts/update_data.py` regenerates the data files. Each refresh should note the date of the snapshot below.
 
 | Snapshot date | Source |

@@ -741,8 +741,10 @@ public class BisFinderPanel extends PluginPanel
 		Monster m = (Monster) monsterBox.getSelectedItem();
 		if (monsterSection != null)
 		{
-			String name = m == null ? "" : m.displayName();
+			String name = m == null ? "(none selected)" : m.displayName();
 			monsterSection.setClosedNote(name.length() > 22 ? name.substring(0, 21) + "..." : name);
+			// no monster yet: say so even while the section is open
+			monsterSection.setOpenNote(m == null ? "(none selected)" : "");
 		}
 		if (m == null)
 		{
