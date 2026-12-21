@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.18
+- Stats table: "DPS after specs" (the setup's DPS once every defence spec in the best plan has landed; BGS averaged over its damage) and "TTK with specs" (average kill with the best plan, misses counted). Avg. TTK stays the no-spec wiki number.
+- Special attack section lists the DPS for each way the defence specs can land when there's more than one (e.g. one vs both mauls), and a DPS range plus average for BGS.
+
 ## Done in v0.3.17
 - Small gap between the guaranteed-reductions note and the "Spec planner: ON" line.
 

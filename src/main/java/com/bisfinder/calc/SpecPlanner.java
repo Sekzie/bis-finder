@@ -1,6 +1,7 @@
 package com.bisfinder.calc;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -53,6 +54,10 @@ public final class SpecPlanner
 		public final double ttk;
 		/** Chance each spec lands (deals damage), averaged over what happened before it. */
 		public final double[] landChance;
+		/** DPS of the main setup once every defence spec in the plan has landed (0 if the plan has none). */
+		public double afterDps;
+		/** What the main setup deals after each way the defence specs can land (best plan only, most likely first). */
+		public final List<Outcome> outcomes = new ArrayList<>();
 		/** How the fight can stand once the specs are done. */
 		private final List<State> ends;
 
@@ -81,6 +86,32 @@ public final class SpecPlanner
 				i = j;
 			}
 			return String.join(", then ", parts);
+		}
+	}
+
+	/** The main setup's DPS after some of the plan's defence specs landed: "If Elder maul lands (87%): 8.16 DPS". */
+	public static final class Outcome
+	{
+		/** Which specs landed, e.g. "Elder maul", "Elder maul \u00d72" or "BGS". */
+		public final String landed;
+		/** True when more than one spec landed, for "land" vs "lands". */
+		public final boolean several;
+		/** True when a BGS is involved: its drain depends on the damage, so the DPS is a range. */
+		public final boolean bgs;
+		public final double chance;
+		public final double minDps;
+		public final double maxDps;
+		public final double avgDps;
+
+		Outcome(String landed, boolean several, boolean bgs, double chance, double minDps, double maxDps, double avgDps)
+		{
+			this.landed = landed;
+			this.several = several;
+			this.bgs = bgs;
+			this.chance = chance;
+			this.minDps = minDps;
+			this.maxDps = maxDps;
+			this.avgDps = avgDps;
 		}
 	}
 
@@ -268,6 +299,10 @@ public final class SpecPlanner
 				others.add(pl);
 				shown.addAll(pl.specs);
 			}
+		}
+		if (best != null)
+		{
+			addOutcomes(best, start);
 		}
 		Map<Optimizer.SpecOption, Double> skipped = new LinkedHashMap<>();
 		for (Optimizer.SpecOption o : reducers)
@@ -525,6 +560,88 @@ public final class SpecPlanner
 			specEvals.put(key, e);
 		}
 		return e;
+	}
+
+	/** The main setup's DPS against the Defence these reductions leave. */
+	private double dpsAt(Target.Reductions r)
+	{
+		remainingTime(r, 1);
+		return mainDps.get(r.key());
+	}
+
+	/**
+	 * Groups the plan's end states by which defence specs landed, with the main setup's DPS for each (a range for
+	 * BGS, whose drain depends on the damage), and the DPS once every defence spec in the plan has landed.
+	 */
+	private void addOutcomes(Plan plan, Target.Reductions start)
+	{
+		int[] planned = new int[Kind.values().length];
+		for (Optimizer.SpecOption o : plan.specs)
+		{
+			planned[kind(o.weapon, t).ordinal()]++;
+		}
+		planned[Kind.DAMAGE.ordinal()] = 0;
+		planned[Kind.BGS.ordinal()] = Math.min(1, planned[Kind.BGS.ordinal()]); // outcomes only say whether a BGS hit
+		if (Arrays.stream(planned).sum() == 0)
+		{
+			return;
+		}
+		Map<String, double[]> groups = new LinkedHashMap<>(); // chance, dps sum, min, max
+		Map<String, int[]> landedBy = new HashMap<>();
+		for (State s : plan.ends)
+		{
+			int[] landed = new int[Kind.values().length];
+			landed[Kind.ELDER_MAUL.ordinal()] = s.r.elderMaul - start.elderMaul;
+			landed[Kind.DWH.ordinal()] = s.r.dwh - start.dwh;
+			landed[Kind.ARCLIGHT.ordinal()] = s.r.arclight - start.arclight;
+			landed[Kind.EMBERLIGHT.ordinal()] = s.r.emberlight - start.emberlight;
+			landed[Kind.ACCURSED.ordinal()] = s.r.accursed && !start.accursed ? 1 : 0;
+			// a missed BGS on Tekton still drains 10, but that's not a landed spec
+			landed[Kind.BGS.ordinal()] = s.r.bgsDamage - start.bgsDamage > (t.name.startsWith("Tekton") ? 10 : 0) ? 1 : 0;
+			if (Arrays.stream(landed).sum() == 0)
+			{
+				continue;
+			}
+			String key = Arrays.toString(landed);
+			landedBy.put(key, landed);
+			double dps = dpsAt(s.r);
+			double[] g = groups.computeIfAbsent(key, k -> new double[]{0, 0, Double.MAX_VALUE, 0});
+			g[0] += s.prob;
+			g[1] += s.prob * dps;
+			g[2] = Math.min(g[2], dps);
+			g[3] = Math.max(g[3], dps);
+		}
+		List<Outcome> list = new ArrayList<>();
+		String all = Arrays.toString(planned);
+		for (Map.Entry<String, double[]> e : groups.entrySet())
+		{
+			int[] landed = landedBy.get(e.getKey());
+			double[] g = e.getValue();
+			List<String> parts = new ArrayList<>();
+			int count = landedPart(parts, "Elder maul", landed[Kind.ELDER_MAUL.ordinal()])
+				+ landedPart(parts, "Dragon warhammer", landed[Kind.DWH.ordinal()])
+				+ landedPart(parts, "Arclight", landed[Kind.ARCLIGHT.ordinal()])
+				+ landedPart(parts, "Emberlight", landed[Kind.EMBERLIGHT.ordinal()])
+				+ landedPart(parts, "Accursed sceptre", landed[Kind.ACCURSED.ordinal()])
+				+ landedPart(parts, "BGS", landed[Kind.BGS.ordinal()]);
+			boolean bgs = landed[Kind.BGS.ordinal()] > 0;
+			list.add(new Outcome(String.join(" + ", parts), count > 1, bgs, g[0], g[2], g[3], g[1] / g[0]));
+			if (e.getKey().equals(all))
+			{
+				plan.afterDps = g[1] / g[0];
+			}
+		}
+		list.sort(Comparator.comparingDouble((Outcome o) -> -o.chance));
+		plan.outcomes.addAll(list.subList(0, Math.min(3, list.size())));
+	}
+
+	private static int landedPart(List<String> parts, String name, int n)
+	{
+		if (n > 0)
+		{
+			parts.add(n > 1 ? name + " \u00d7" + n : name);
+		}
+		return n;
 	}
 
 	/** Average seconds for the main setup to deal {@code hp} damage against the Defence these reductions leave. */

@@ -56,10 +56,23 @@ class ResultView extends JPanel
 		JPanel table = new JPanel(new GridLayout(0, 2, 1, 1));
 		table.setBackground(ColorScheme.BORDER_COLOR);
 		table.setBorder(BorderFactory.createLineBorder(ColorScheme.BORDER_COLOR));
+		SpecPlanner.Plan specs = r.specPlan == null ? null : r.specPlan.best;
 		addRow(table, "DPS", String.format("%.3f", r.eval.dps), GOOD, true,
 			"Average damage per second");
+		if (specs != null && specs.afterDps > 0)
+		{
+			addRow(table, "DPS after specs", String.format("%.3f", specs.afterDps), GOOD, false,
+				"<html>This setup's DPS once every defence spec in the recommended plan has landed<br>"
+					+ "(for a BGS, averaged over how hard it hits)</html>");
+		}
 		addRow(table, "Avg. TTK", time(r.ttkSeconds), Color.WHITE, true,
-			"Average time to kill from full HP, accounting for overkill (same method as the wiki calculator)");
+			"Average time to kill from full HP with no specs, accounting for overkill (same method as the wiki calculator)");
+		if (specs != null)
+		{
+			addRow(table, "TTK with specs", time(specs.ttk), Color.WHITE, false,
+				"<html>Average time to kill using the recommended spec plan: spec time, the chance each spec misses,<br>"
+					+ "and the rest of the kill at whatever Defence is left</html>");
+		}
 		addRow(table, "Max hit", String.valueOf(r.eval.maxHit), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Accuracy", String.format("%.2f%%", r.eval.accuracy * 100), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Attack speed", trim(r.eval.speed) + " ticks", ColorScheme.LIGHT_GRAY_COLOR, false, null);
@@ -131,6 +144,19 @@ class ResultView extends JPanel
 			{
 				StringBuilder details = new StringBuilder("Style: " + styles(plan.best) + "<br>" + lands(plan.best)
 					+ " · avg kill " + clock(plan.best.ttk) + " (" + clock(plan.noSpecTtk) + " with no spec)");
+				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
+				List<SpecPlanner.Outcome> outcomes = plan.best.outcomes;
+				if (outcomes.size() > 1 || (outcomes.size() == 1 && outcomes.get(0).bgs))
+				{
+					for (SpecPlanner.Outcome o : outcomes)
+					{
+						String dps = o.bgs && o.maxDps - o.minDps >= 0.005
+							? String.format("%.2f-%.2f DPS (%.2f avg)", o.minDps, o.maxDps, o.avgDps)
+							: String.format("%.2f DPS", o.avgDps);
+						details.append(String.format("<br>If %s %s (%.0f%%): %s", o.landed,
+							o.bgs && !o.several ? "hits" : o.several ? "land" : "lands", o.chance * 100, dps));
+					}
+				}
 				if (r.pickedForSpecs)
 				{
 					details.append("<br><font color='#ffd040'>Your setup above is picked for this plan: it gives the fastest "

@@ -605,6 +605,45 @@ public class CalcTest
 	}
 
 	@Test
+	public void specOutcomesGiveDpsAfterSpecs()
+	{
+		// Elder maul x2 at Araxxor: one landing and both landing are separate outcomes, both raise the DPS
+		SpecPlanner.Recommendation maul = specPlanFor("Araxxor", null, "Elder maul");
+		SpecPlanner.Plan plan = maul.best;
+		Target t = new Target(monster("Araxxor", null), null);
+		Loadout main = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		main.set(Slots.WEAPON, whip);
+		main.set(Slots.BODY, gear("Bandos chestplate"));
+		main.set(Slots.LEGS, gear("Bandos tassets"));
+		main.style = style(whip, "Lash");
+		double before = DpsCalc.evaluate(main, maxed(true), t, false, false).dps;
+		Target.Reductions two = new Target.Reductions();
+		two.elderMaul = 2;
+		double afterTwo = DpsCalc.evaluate(main, maxed(true), t.withReductions(two), false, false).dps;
+		System.out.printf("Araxxor maul outcomes: before %.3f, after %.3f, %d outcomes%n", before, plan.afterDps, plan.outcomes.size());
+		assertEquals(2, plan.outcomes.size());
+		assertEquals(afterTwo, plan.afterDps, 1e-9);
+		assertTrue(plan.afterDps > before);
+		double total = 0;
+		for (SpecPlanner.Outcome o : plan.outcomes)
+		{
+			assertTrue(o.avgDps > before && !o.bgs);
+			total += o.chance;
+		}
+		assertTrue(total <= 1 + 1e-9);
+
+		// BGS: the drain depends on the damage, so its DPS is a range around the average
+		SpecPlanner.Recommendation bgs = specPlanFor("General Graardor", null, "Bandos godsword");
+		assertNotNull(bgs.best);
+		SpecPlanner.Outcome hit = bgs.best.outcomes.get(0);
+		System.out.printf("Graardor BGS: hits %.0f%%, %.3f-%.3f (avg %.3f), after %.3f%n", hit.chance * 100, hit.minDps, hit.maxDps,
+			hit.avgDps, bgs.best.afterDps);
+		assertTrue(hit.bgs && hit.minDps < hit.maxDps && hit.minDps <= hit.avgDps && hit.avgDps <= hit.maxDps);
+		assertEquals(hit.avgDps, bgs.best.afterDps, 1e-9);
+	}
+
+	@Test
 	public void maxSpecsLimitsThePlan()
 	{
 		String[] specs = {"Elder maul", "Abyssal dagger", "Burning claws", "Dragon claws"};
