@@ -2550,17 +2550,31 @@ public final class DpsCalc
 	 */
 	public static double timeToKill(Eval e, int hp)
 	{
-		double[] p = e.damagePmf;
-		if (p == null || p.length < 2 || e.expected <= 0)
+		double[] htk = hitsToKill(e, hp);
+		if (htk == null)
 		{
 			return e.dps > 0 ? hp / e.dps : 0;
 		}
+		return htk[hp] * e.speed * SECONDS_PER_TICK;
+	}
+
+	/**
+	 * Expected number of attacks to kill from each HP 0..hp, accounting for overkill. Null when the damage
+	 * distribution isn't known (use HP / DPS instead); all zeros when every attack misses.
+	 */
+	static double[] hitsToKill(Eval e, int hp)
+	{
+		double[] p = e.damagePmf;
+		if (p == null || p.length < 2 || e.expected <= 0)
+		{
+			return null;
+		}
 		double miss = p[0];
+		double[] htk = new double[hp + 1];
 		if (miss >= 1)
 		{
-			return 0;
+			return htk;
 		}
-		double[] htk = new double[hp + 1];
 		int max = p.length - 1;
 		for (int h = 1; h <= hp; h++)
 		{
@@ -2571,7 +2585,7 @@ public final class DpsCalc
 			}
 			htk[h] = v / (1 - miss);
 		}
-		return htk[hp] * e.speed * SECONDS_PER_TICK;
+		return htk;
 	}
 
 	/**

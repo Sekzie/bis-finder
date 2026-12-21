@@ -520,6 +520,74 @@ public class CalcTest
 		assertNotNull(DefenceCalc.evaluate(whip, p, banshee, DefenceCalc.Protect.MAGIC, true).prayerWarning);
 	}
 
+	private static SpecPlanner.Recommendation specPlanFor(String monster, String version, String... specWeapons)
+	{
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster(monster, version), null);
+		Loadout main = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		main.set(Slots.WEAPON, whip);
+		main.set(Slots.BODY, gear("Bandos chestplate"));
+		main.set(Slots.LEGS, gear("Bandos tassets"));
+		main.style = style(whip, "Lash");
+		List<Optimizer.SpecOption> options = new ArrayList<>();
+		for (String name : specWeapons)
+		{
+			Gear w = gear(name);
+			Loadout l = main.copy();
+			l.set(Slots.WEAPON, w);
+			Optimizer.SpecOption best = null;
+			for (CombatStyle s : CombatStyle.forCategory(w.stats.category()))
+			{
+				if (s.isAutocast())
+				{
+					continue;
+				}
+				Loadout ls = l.copy();
+				ls.style = s;
+				DpsCalc.Eval e = DpsCalc.evaluate(ls, p, t, true, false);
+				if (best == null || e.expected > best.eval.expected)
+				{
+					best = new Optimizer.SpecOption(w, DpsCalc.SPEC_COSTS.get(name), e, ls);
+				}
+			}
+			options.add(best);
+		}
+		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100);
+		System.out.printf("%s: no spec %.1fs, best %s %.1fs %s, others %s, skipped %s%n", monster, r.noSpecTtk,
+			r.best == null ? "none" : r.best.describe(), r.best == null ? 0 : r.best.ttk,
+			r.best == null ? "" : java.util.Arrays.toString(r.best.landChance),
+			r.others.stream().map(o -> o.describe() + " " + String.format("%.1f", o.ttk)).collect(java.util.stream.Collectors.toList()),
+			r.skipped.entrySet().stream().map(e -> e.getKey().weapon.name() + " " + String.format("%.2f", e.getValue()))
+				.collect(java.util.stream.Collectors.toList()));
+		return r;
+	}
+
+	private static boolean uses(SpecPlanner.Plan plan, String weapon)
+	{
+		return plan != null && plan.specs.stream().anyMatch(o -> o.weapon.name().equals(weapon));
+	}
+
+	@Test
+	public void specPlannerWeighsDefenceSpecsAgainstDamageSpecs()
+	{
+		String[] specs = {"Elder maul", "Dragon warhammer", "Burning claws", "Dragon claws"};
+		// big HP and low crush defence: lowering defence pays off for the whole long kill
+		SpecPlanner.Recommendation nex = specPlanFor("Nex", null, specs);
+		assertTrue(uses(nex.best, "Elder maul"));
+		assertTrue(nex.best.ttk < nex.noSpecTtk);
+		// tiny HP: a defence spec can't pay for itself
+		SpecPlanner.Recommendation giant = specPlanFor("Hill Giant", null, specs);
+		assertTrue(!uses(giant.best, "Elder maul") && !uses(giant.best, "Dragon warhammer"));
+		// hit chance follows the monster's crush defence: Araxxor 15, Dagannoth Rex 255
+		SpecPlanner.Recommendation araxxor = specPlanFor("Araxxor", null, specs);
+		SpecPlanner.Recommendation rex = specPlanFor("Dagannoth Rex", null, specs);
+		assertTrue(uses(araxxor.best, "Elder maul") && araxxor.best.landChance[0] > 0.75);
+		assertTrue(uses(rex.best, "Elder maul") && rex.best.landChance[0] < 0.3);
+		// the second maul is likelier to land, as the first one may already have lowered defence
+		assertTrue(araxxor.best.landChance[1] > araxxor.best.landChance[0]);
+	}
+
 	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{

@@ -68,24 +68,21 @@ public final class Optimizer
 		public final Gear weapon;
 		public final int cost;
 		public final DpsCalc.Eval eval;
+		/** The main loadout with this weapon swapped in, in its best attack style for the spec. */
+		final Loadout loadout;
 
-		SpecOption(Gear weapon, int cost, DpsCalc.Eval eval)
+		SpecOption(Gear weapon, int cost, DpsCalc.Eval eval, Loadout loadout)
 		{
 			this.weapon = weapon;
 			this.cost = cost;
 			this.eval = eval;
+			this.loadout = loadout;
 		}
 
-		/** Expected damage from a full (100%) special attack bar. */
+		/** Expected damage from the specs that fit in a full (100%) special attack bar. */
 		public double perFullBar()
 		{
-			return perEnergy(100);
-		}
-
-		/** Expected damage from the specs that fit in {@code energy}% special energy. */
-		public double perEnergy(int energy)
-		{
-			return eval.expected * (energy / cost);
+			return eval.expected * (100 / cost);
 		}
 	}
 
@@ -98,6 +95,8 @@ public final class Optimizer
 		public final double ttkSeconds;
 		/** Damage taken from the monster's regular attacks. */
 		public DefenceCalc.Incoming incoming;
+		/** How best to spend the special attack bar, or null if you own no spec weapon for this style. */
+		public SpecPlanner.Recommendation specPlan;
 
 		Result(Group group, Loadout loadout, DpsCalc.Eval eval, List<SpecOption> specs, double ttkSeconds)
 		{
@@ -761,6 +760,7 @@ public final class Optimizer
 		DpsCalc.Eval eval = DpsCalc.evaluate(best, p, t, false, true);
 		Result result = new Result(group, best, eval, specs(best, group), DpsCalc.timeToKill(best, p, t, eval));
 		result.incoming = DefenceCalc.evaluate(best, p, t, protect, true);
+		result.specPlan = SpecPlanner.recommend(best, p, t, result.specs, 100 - t.reductions().energyUsed());
 		return result;
 	}
 
@@ -823,6 +823,7 @@ public final class Optimizer
 				l.set(Slots.AMMO, bestAmmo);
 			}
 			DpsCalc.Eval best = null;
+			CombatStyle bestStyle = null;
 			for (CombatStyle s : styles)
 			{
 				if (s.isAutocast())
@@ -834,11 +835,13 @@ public final class Optimizer
 				if (best == null || e.expected > best.expected)
 				{
 					best = e;
+					bestStyle = s;
 				}
 			}
 			if (best != null && best.expected > 0)
 			{
-				out.add(new SpecOption(w, cost, best));
+				l.style = bestStyle;
+				out.add(new SpecOption(w, cost, best, l));
 			}
 		}
 		out.sort(Comparator.comparingDouble((SpecOption s) -> -s.perFullBar()));

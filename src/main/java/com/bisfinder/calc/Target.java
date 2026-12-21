@@ -41,7 +41,35 @@ public final class Target
 		public int elderMaul;
 		public int bgsDamage;
 		public int arclight;
+		/** Emberlight specs: like Arclight, but 15% (not 10%) of base Defence against demons. */
+		public int emberlight;
+		/** Missed DWH / Elder maul specs on Tekton, which still lower his Defence by 5%. */
+		public int tektonMisses;
 		public boolean accursed;
+
+		public Reductions copy()
+		{
+			Reductions r = new Reductions();
+			r.dwh = dwh;
+			r.elderMaul = elderMaul;
+			r.bgsDamage = bgsDamage;
+			r.arclight = arclight;
+			r.emberlight = emberlight;
+			r.tektonMisses = tektonMisses;
+			r.accursed = accursed;
+			return r;
+		}
+
+		/** Special energy (%) these reductions cost, as entered in the panel (a BGS drain counts as one spec). */
+		public int energyUsed()
+		{
+			return 50 * (dwh + elderMaul + arclight + emberlight) + (bgsDamage > 0 ? 50 : 0);
+		}
+
+		String key()
+		{
+			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed;
+		}
 	}
 
 	/** Raid settings. Party max combat / hitpoints default to a maxed account. */
@@ -76,6 +104,18 @@ public final class Target
 	public Target atHp(int hp)
 	{
 		return new Target(base, reductions, raid, phase, hp);
+	}
+
+	/** The same monster with other defence reductions. */
+	public Target withReductions(Reductions r)
+	{
+		return new Target(base, r, raid, phase, currentHp);
+	}
+
+	/** A copy of the defence reductions applied (empty if none). */
+	public Reductions reductions()
+	{
+		return reductions == null ? new Reductions() : reductions.copy();
 	}
 
 	private static final String[] TD_PHASES = {"Shielded", "Shielded (Defenceless)", "Unshielded"};
@@ -249,10 +289,19 @@ public final class Target
 			{
 				def = Math.max(floor, def - def * 3 / 10);
 			}
+			for (int i = 0; i < r.tektonMisses; i++)
+			{
+				def = Math.max(floor, def - def * 5 / 100);
+			}
 			int arcPct = attrs.contains("demon") ? 2 : 1;
 			for (int i = 0; i < r.arclight; i++)
 			{
 				def = Math.max(floor, def - (arcPct * baseDef / 20 + 1));
+			}
+			int emberPct = attrs.contains("demon") ? 3 : 1;
+			for (int i = 0; i < r.emberlight; i++)
+			{
+				def = Math.max(floor, def - (emberPct * baseDef / 20 + 1));
 			}
 			def = Math.max(floor, def - r.bgsDamage);
 		}

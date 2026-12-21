@@ -530,28 +530,23 @@ public class BisFinderPanel extends PluginPanel
 	private static SpecPlan specPlan(Target.Reductions r)
 	{
 		List<String> parts = new ArrayList<>();
-		int used = 0;
 		if (r.dwh > 0)
 		{
-			used += 50 * r.dwh;
 			parts.add("DWH \u00d7" + r.dwh);
 		}
 		if (r.elderMaul > 0)
 		{
-			used += 50 * r.elderMaul;
 			parts.add("Elder maul \u00d7" + r.elderMaul);
 		}
 		if (r.bgsDamage > 0)
 		{
-			used += 50;
 			parts.add("BGS");
 		}
 		if (r.arclight > 0)
 		{
-			used += 50 * r.arclight;
 			parts.add("Arclight \u00d7" + r.arclight);
 		}
-		return new SpecPlan(used, String.join(", ", parts));
+		return new SpecPlan(r.energyUsed(), String.join(", ", parts));
 	}
 
 	private static final String AUTO_SPELL = "Auto (best DPS)";
@@ -605,6 +600,8 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Results assume the potions and prayers you tick are kept up for the whole fight.<br>"
 		+ "&bull; Tick Slayer task only if you're on task: it decides the slayer helm bonus.<br>"
 		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
+		+ "&bull; The Special attack section compares every spec plan by average kill time, counting the chance each "
+		+ "defence spec misses. It assumes a full spec bar at the start of each kill.<br>"
 		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"
