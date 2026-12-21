@@ -196,6 +196,20 @@ public final class Optimizer
 		}
 	}
 
+	/** The same search (owned gear, locks, goal) against another target: used for the Defence a spec leaves. */
+	private Optimizer(Optimizer src, Target t)
+	{
+		this.p = src.p;
+		this.t = t;
+		bySlot.putAll(src.bySlot);
+		locks.putAll(src.locks);
+		bestDart = src.bestDart;
+		goal = src.goal;
+		protect = src.protect;
+		minDpsFraction = src.minDpsFraction;
+		specPlanner = false;
+	}
+
 	/** Forces a slot to always hold this item. */
 	public void lock(int slot, Gear g)
 	{
@@ -672,6 +686,23 @@ public final class Optimizer
 	/** The best setup for one combat style under the current goal, or null if the style can't be used. */
 	public Result best(Group group)
 	{
+		Result result = search(group);
+		if (result != null && specPlanner)
+		{
+			// the planner may ask for the setup this goal picks once a spec has lowered the Defence
+			Map<String, Loadout> after = new HashMap<>();
+			result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, 100 - t.reductions().energyUsed(),
+				r -> after.computeIfAbsent(r.key(), k ->
+				{
+					Result res = new Optimizer(this, t.withReductions(r)).search(group);
+					return res == null ? null : res.loadout;
+				}));
+		}
+		return result;
+	}
+
+	private Result search(Group group)
+	{
 		if (goal == Goal.MAX_DEFENCE)
 		{
 			// you still have to kill the boss: find the best DPS first, then the tankiest setup above the floor
@@ -773,7 +804,6 @@ public final class Optimizer
 		DpsCalc.Eval eval = DpsCalc.evaluate(best, p, t, false, true);
 		Result result = new Result(group, best, eval, specs(best, group), DpsCalc.timeToKill(best, p, t, eval));
 		result.incoming = DefenceCalc.evaluate(best, p, t, protect, true);
-		result.specPlan = specPlanner ? SpecPlanner.recommend(best, p, t, result.specs, 100 - t.reductions().energyUsed()) : null;
 		return result;
 	}
 

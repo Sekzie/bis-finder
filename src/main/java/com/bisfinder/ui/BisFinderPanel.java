@@ -476,8 +476,16 @@ public class BisFinderPanel extends PluginPanel
 		goalNote.run();
 		top.add(goalSection);
 		Collapsible boostSection = new Collapsible("Boosts (Potions, Prayers)", boosts, false);
-		reduceSection = new Collapsible("Defence reduction", reduce, false);
-		reduceSection.setToolTipText("Special attacks that land before the fight (DWH, Elder maul, BGS, Arclight)");
+		JLabel reduceNoteText = small("<html><div style='width:" + WRAP_WIDTH + "px'>Assumes these specs all land "
+			+ "(guaranteed reductions). Leave them at 0 to let the spec planner weigh the chance of missing.</div></html>");
+		reduceNoteText.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
+		JPanel reduceBox = new JPanel();
+		reduceBox.setLayout(new BoxLayout(reduceBox, BoxLayout.Y_AXIS));
+		reduceBox.add(left(reduceNoteText));
+		reduce.setAlignmentX(Component.LEFT_ALIGNMENT);
+		reduceBox.add(reduce);
+		reduceSection = new Collapsible("Defence reduction", reduceBox, false);
+		reduceSection.setToolTipText("Special attacks that have already landed (DWH, Elder maul, BGS, Arclight): treated as guaranteed");
 		reduceNote = () -> reduceSection.setNote(!meleeSpecsCanHit ? "(no melee)"
 			: (int) dwh.getValue() + (int) elderMaul.getValue() + (int) bgs.getValue() + (int) arclight.getValue() > 0 ? "(active)" : "");
 		for (JSpinner sp : new JSpinner[]{dwh, elderMaul, bgs, arclight})
@@ -878,7 +886,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 		if (reduceSection != null)
 		{
-			reduceSection.setToolTipText(canHit ? "Special attacks that land before the fight (DWH, Elder maul, BGS, Arclight)"
+			reduceSection.setToolTipText(canHit ? "Special attacks that have already landed (DWH, Elder maul, BGS, Arclight): treated as guaranteed"
 				: "These melee special attacks can't hit this monster, so they're ignored");
 		}
 		reduceNote.run();

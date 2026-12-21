@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.8
+- Defence reduction section: note that the entered specs are treated as guaranteed, and to leave them at 0 to let the spec planner weigh misses (tooltip matches).
+- Spec planner re-picks your gear for the Defence each likely outcome leaves (top 3 plans, up to 8 extra gear searches), so kill times count swapping weapons after a defence spec lands. The best plan shows "If Elder maul lands (91%): switch to X (DPS)" when a different weapon becomes best.
+
 ## Done in v0.3.7
 - "Spec planner" tick box in the Goal section turns the spec recommendation on/off (saved; Reset All turns it off).
 - Special attack section tidied: the best plan is at the top with the attack style(s) to use, the defence-reduction note under it, then a divider and the rest. Runner-ups use different weapons from the best plan and each other, so no weapon is listed twice.
