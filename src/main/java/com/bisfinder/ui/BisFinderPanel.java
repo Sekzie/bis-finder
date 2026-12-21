@@ -15,7 +15,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
@@ -37,6 +36,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultComboBoxModel;
@@ -476,19 +476,25 @@ public class BisFinderPanel extends PluginPanel
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
 			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
-		// [x] Spec planner | Max specs [4], side by side in the same small font; the counter shows while it's ticked
+		// [x] Spec planner   Max specs [4] on one line, everything centred on the same middle line; the counter shows
+		// while Spec planner is ticked
 		specPlanner.setFont(FontManager.getRunescapeSmallFont());
-		JLabel divider = small("|");
-		divider.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
-		maxSpecs.setPreferredSize(new Dimension(42, maxSpecs.getPreferredSize().height));
-		JPanel maxSpecsBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-		maxSpecsBox.add(divider);
+		Dimension spinnerSize = new Dimension(42, maxSpecs.getPreferredSize().height);
+		maxSpecs.setPreferredSize(spinnerSize);
+		maxSpecs.setMaximumSize(spinnerSize);
+		JPanel maxSpecsBox = new JPanel();
+		maxSpecsBox.setLayout(new BoxLayout(maxSpecsBox, BoxLayout.X_AXIS));
 		maxSpecsBox.add(small("Max specs"));
+		maxSpecsBox.add(Box.createHorizontalStrut(6));
 		maxSpecsBox.add(maxSpecs);
-		JPanel plannerRow = new JPanel(new BorderLayout(4, 0));
-		plannerRow.add(specPlanner, BorderLayout.WEST);
-		plannerRow.add(maxSpecsBox, BorderLayout.EAST);
+		maxSpecsBox.setMaximumSize(maxSpecsBox.getPreferredSize());
+		JPanel plannerRow = new JPanel();
+		plannerRow.setLayout(new BoxLayout(plannerRow, BoxLayout.X_AXIS));
+		plannerRow.add(specPlanner);
+		plannerRow.add(Box.createHorizontalGlue());
+		plannerRow.add(maxSpecsBox);
 		plannerRow.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
+		plannerRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, plannerRow.getPreferredSize().height));
 		specPlanner.addItemListener(e ->
 		{
 			maxSpecsBox.setVisible(specPlanner.isSelected());

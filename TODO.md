@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.14
+- Spec planner row: "Spec planner" and "Max specs [4]" now share one centre line (BoxLayout), divider removed.
+
 ## Done in v0.3.13
 - Spec planner and Max specs side by side again ("[x] Spec planner | Max specs [4]"), both in the small font, with a "|" divider and a bigger gap above the row.
 

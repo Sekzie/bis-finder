@@ -30,7 +30,7 @@ dependencies {
 layout.buildDirectory.set(file("${System.getProperty('user.home')}/.bis-finder/build"))
 
 group = 'com.bisfinder'
-version = '0.3.13'
+version = '0.3.14'
 
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
