@@ -516,7 +516,8 @@ public class BisFinderPanel extends PluginPanel
 		JPanel reduceBox = new JPanel();
 		reduceBox.setLayout(new BoxLayout(reduceBox, BoxLayout.Y_AXIS));
 		reduceBox.add(left(reduceNoteText));
-		JLabel plannerOn = small("<html>Spec planner: <font color='#4cd137'>ON</font> (plans the rest of your bar)</html>");
+		JLabel plannerOn = small("<html><div style='width:" + WRAP_WIDTH + "px'>Spec planner: <font color='#4cd137'>ON</font> "
+			+ "(plans the rest of your bar)</div></html>");
 		JPanel plannerOnRow = left(plannerOn);
 		plannerOnRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
 		plannerOnRow.setVisible(specPlanner.isSelected());

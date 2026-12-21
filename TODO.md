@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.16
+- "Spec planner: ON" note now wraps to the panel width instead of running off the edge.
+
 ## Done in v0.3.15
 - Defence reduction section shows "Spec planner: ON (plans the rest of your bar)" (ON in green) under the note while Spec planner is ticked.
 
