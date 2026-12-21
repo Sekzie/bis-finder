@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.13
+- Spec planner and Max specs side by side again ("[x] Spec planner | Max specs [4]"), both in the small font, with a "|" divider and a bigger gap above the row.
+
 ## Done in v0.3.12
 - Defence reduction inputs back to the original compact 4-column grid (DWH hits, Elder maul, BGS dmg, Arclight), under the note.
 - Max specs now stacked under the Spec planner tick box (label + small counter, like the Goal rows), with a gap above Spec planner.
