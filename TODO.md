@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.15
+- Defence reduction section shows "Spec planner: ON (plans the rest of your bar)" (ON in green) under the note while Spec planner is ticked.
+
 ## Done in v0.3.14
 - Spec planner row: "Spec planner" and "Max specs [4]" now share one centre line (BoxLayout), divider removed.
 

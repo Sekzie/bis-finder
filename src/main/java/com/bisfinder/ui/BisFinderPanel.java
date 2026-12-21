@@ -516,6 +516,16 @@ public class BisFinderPanel extends PluginPanel
 		JPanel reduceBox = new JPanel();
 		reduceBox.setLayout(new BoxLayout(reduceBox, BoxLayout.Y_AXIS));
 		reduceBox.add(left(reduceNoteText));
+		JLabel plannerOn = small("<html>Spec planner: <font color='#4cd137'>ON</font> (plans the rest of your bar)</html>");
+		JPanel plannerOnRow = left(plannerOn);
+		plannerOnRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+		plannerOnRow.setVisible(specPlanner.isSelected());
+		specPlanner.addItemListener(e ->
+		{
+			plannerOnRow.setVisible(specPlanner.isSelected());
+			revalidate();
+		});
+		reduceBox.add(plannerOnRow);
 		reduceBox.add(reduce);
 		reduceSection = new Collapsible("Defence reduction", reduceBox, false);
 		reduceSection.setToolTipText("Special attacks that have already landed (DWH, Elder maul, BGS, Arclight): treated as guaranteed");
