@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Recommends how to spend one full special attack bar at the start of a kill. Every plan that fits in the bar
@@ -27,11 +26,11 @@ public final class SpecPlanner
 	private static final double MIN_PROBABILITY = 1e-6;
 	/** A plan must save at least this many seconds to be recommended over no spec. */
 	private static final double MIN_SAVING = 0.5;
-	/** The fastest plans are scored again with your gear re-picked for the Defence each outcome leaves. */
-	private static final int RESCORE = 3;
-	/** At most this many extra gear searches, only for outcomes at least this likely. */
-	private static final int MAX_REGEARS = 8;
-	private static final double MIN_REGEAR_CHANCE = 0.02;
+	/** Likely outcomes are collected from this many of the fastest plans. */
+	private static final int OUTCOME_PLANS = 3;
+	/** At most this many outcomes, each at least this likely. */
+	private static final int MAX_OUTCOMES = 3;
+	private static final double MIN_OUTCOME_CHANCE = 0.05;
 
 	/** What a special attack does to the monster's Defence. */
 	enum Kind
@@ -53,8 +52,6 @@ public final class SpecPlanner
 		public final double ttk;
 		/** Chance each spec lands (deals damage), averaged over what happened before it. */
 		public final double[] landChance;
-		/** Weapons to switch to once defence specs land (best plan only; empty if your weapon stays best). */
-		public final List<Switch> switches = new ArrayList<>();
 		/** How the fight can stand once the specs are done. */
 		private final List<State> ends;
 
@@ -86,28 +83,6 @@ public final class SpecPlanner
 		}
 	}
 
-	/** "If Elder maul lands (91%): switch to Abyssal bludgeon (8.16 DPS)". */
-	public static final class Switch
-	{
-		/** Which specs landed, e.g. "Elder maul" or "Elder maul ×2". */
-		public final String landed;
-		/** Total of the specs counted in {@link #landed}. */
-		public final int count;
-		/** Chance the specs land this way. */
-		public final double chance;
-		public final Gear weapon;
-		public final double dps;
-
-		Switch(String landed, int count, double chance, Gear weapon, double dps)
-		{
-			this.landed = landed;
-			this.count = count;
-			this.chance = chance;
-			this.weapon = weapon;
-			this.dps = dps;
-		}
-	}
-
 	/** The result for one combat style. */
 	public static final class Recommendation
 	{
@@ -119,13 +94,23 @@ public final class SpecPlanner
 		public final double noSpecTtk;
 		/** Defence specs in none of the plans shown, with their chance to land on the first try. */
 		public final Map<Optimizer.SpecOption, Double> skipped;
+		/** The Defence the fastest plans most likely leave (most likely first), for picking gear around them. */
+		final List<Target.Reductions> outcomes;
 
-		Recommendation(Plan best, List<Plan> others, double noSpecTtk, Map<Optimizer.SpecOption, Double> skipped)
+		Recommendation(Plan best, List<Plan> others, double noSpecTtk, Map<Optimizer.SpecOption, Double> skipped,
+			List<Target.Reductions> outcomes)
 		{
 			this.best = best;
 			this.others = others;
 			this.noSpecTtk = noSpecTtk;
 			this.skipped = skipped;
+			this.outcomes = outcomes;
+		}
+
+		/** Average kill time with the best plan, or with no spec if none helps. */
+		public double ttk()
+		{
+			return best != null ? best.ttk : noSpecTtk;
 		}
 	}
 
@@ -138,37 +123,27 @@ public final class SpecPlanner
 	private final Map<String, Double> mainSpeed = new HashMap<>();
 	private final Map<String, Double> mainDps = new HashMap<>();
 	private final Map<Optimizer.SpecOption, Integer> index = new HashMap<>();
-	/** Re-picks your gear for a lowered Defence (null: keep the main setup). */
-	private final Function<Target.Reductions, Loadout> regear;
-	private final Map<String, Loadout> regeared = new HashMap<>();
-	private final String startKey;
-	/** Set while re-scoring the top plans with re-picked gear. */
-	private boolean adapt;
 
-	private SpecPlanner(Loadout main, PlayerSetup p, Target t, Function<Target.Reductions, Loadout> regear)
+	private SpecPlanner(Loadout main, PlayerSetup p, Target t)
 	{
 		this.main = main;
 		this.p = p;
 		this.t = t;
-		this.regear = regear;
-		this.startKey = t.reductions().key();
 	}
 
 	/**
 	 * The best use of the special attack bar against this target with the given main setup.
 	 * @param options the spec weapons you own for this style (with the main armour)
 	 * @param energy  special energy (%) left after the reductions already entered in the panel
-	 * @param regear  the setup you'd use once specs have lowered the Defence (null: keep the main setup)
 	 * @return null if no spec weapon fits in the energy left
 	 */
-	public static Recommendation recommend(Loadout main, PlayerSetup p, Target t, List<Optimizer.SpecOption> options, int energy,
-		Function<Target.Reductions, Loadout> regear)
+	public static Recommendation recommend(Loadout main, PlayerSetup p, Target t, List<Optimizer.SpecOption> options, int energy)
 	{
 		if (options == null || options.isEmpty() || energy <= 0 || t.hp <= 0)
 		{
 			return null;
 		}
-		return new SpecPlanner(main, p, t, regear).run(options, energy);
+		return new SpecPlanner(main, p, t).run(options, energy);
 	}
 
 	static Kind kind(Gear weapon, Target t)
@@ -243,7 +218,7 @@ public final class SpecPlanner
 		}
 
 		Target.Reductions start = t.reductions();
-		double noSpec = remainingTime(start, t.hp, 1);
+		double noSpec = remainingTime(start, t.hp);
 
 		List<List<Optimizer.SpecOption>> sequences = new ArrayList<>();
 		for (List<Optimizer.SpecOption> lower : multisets(reducers, energy))
@@ -267,16 +242,6 @@ public final class SpecPlanner
 			plans.add(evaluate(seq, start));
 		}
 		plans.sort(Comparator.comparingDouble(pl -> pl.ttk));
-		if (regear != null)
-		{
-			// once a defence spec lands you'd swap to whatever is best at the lower Defence: score the top plans that way
-			adapt = true;
-			for (int i = 0; i < Math.min(RESCORE, plans.size()); i++)
-			{
-				plans.set(i, evaluate(plans.get(i).specs, start));
-			}
-			plans.sort(Comparator.comparingDouble(pl -> pl.ttk));
-		}
 
 		Plan best = !plans.isEmpty() && plans.get(0).ttk < noSpec - MIN_SAVING ? plans.get(0) : null;
 		// runner-ups use other weapons than the best plan and each other, so no weapon is listed twice
@@ -298,10 +263,6 @@ public final class SpecPlanner
 				shown.addAll(pl.specs);
 			}
 		}
-		if (best != null)
-		{
-			addSwitches(best, start);
-		}
 		Map<Optimizer.SpecOption, Double> skipped = new LinkedHashMap<>();
 		for (Optimizer.SpecOption o : reducers)
 		{
@@ -310,7 +271,35 @@ public final class SpecPlanner
 				skipped.put(o, landChance(specEval(o, start)));
 			}
 		}
-		return new Recommendation(best, others, noSpec, skipped);
+		return new Recommendation(best, others, noSpec, skipped, outcomes(plans, start));
+	}
+
+	/** The Defence states the fastest plans most likely end in, other than the starting one. */
+	private static List<Target.Reductions> outcomes(List<Plan> plans, Target.Reductions start)
+	{
+		Map<String, Target.Reductions> byKey = new HashMap<>();
+		Map<String, Double> chance = new HashMap<>();
+		for (int i = 0; i < Math.min(OUTCOME_PLANS, plans.size()); i++)
+		{
+			for (State s : plans.get(i).ends)
+			{
+				String key = s.r.key();
+				if (!key.equals(start.key()))
+				{
+					byKey.putIfAbsent(key, s.r);
+					chance.merge(key, s.prob / OUTCOME_PLANS, Double::sum);
+				}
+			}
+		}
+		List<String> keys = new ArrayList<>(byKey.keySet());
+		keys.removeIf(k -> chance.get(k) < MIN_OUTCOME_CHANCE);
+		keys.sort(Comparator.comparingDouble(k -> -chance.get(k)));
+		List<Target.Reductions> out = new ArrayList<>();
+		for (String k : keys.subList(0, Math.min(MAX_OUTCOMES, keys.size())))
+		{
+			out.add(byKey.get(k));
+		}
+		return out;
 	}
 
 	/** Every multiset of options (in list order, repeats allowed) costing at most {@code energy}, the empty one included. */
@@ -447,7 +436,7 @@ public final class SpecPlanner
 		double ttk = 0;
 		for (State s : states)
 		{
-			ttk += s.prob * (s.seconds + (s.hpLeft <= 0 ? 0 : remainingTime(s.r, s.hpLeft, s.prob)));
+			ttk += s.prob * (s.seconds + (s.hpLeft <= 0 ? 0 : remainingTime(s.r, s.hpLeft)));
 		}
 		return new Plan(seq, cost(seq), ttk, land, states);
 	}
@@ -529,35 +518,13 @@ public final class SpecPlanner
 		return e;
 	}
 
-	/** The setup used once the specs leave these reductions: re-picked while re-scoring, else the main one. */
-	private Loadout setupFor(Target.Reductions r, double chance)
+	/** Average seconds for the main setup to deal {@code hp} damage against the Defence these reductions leave. */
+	private double remainingTime(Target.Reductions r, double hp)
 	{
 		String key = r.key();
-		if (!adapt || regear == null || key.equals(startKey))
-		{
-			return main;
-		}
-		Loadout l = regeared.get(key);
-		if (l == null && regeared.size() < MAX_REGEARS && chance >= MIN_REGEAR_CHANCE)
-		{
-			l = regear.apply(r);
-			if (l == null)
-			{
-				l = main;
-			}
-			regeared.put(key, l);
-		}
-		return l == null ? main : l;
-	}
-
-	/** Average seconds to deal {@code hp} damage against the Defence these reductions leave, with the setup used then. */
-	private double remainingTime(Target.Reductions r, double hp, double chance)
-	{
-		Loadout setup = setupFor(r, chance);
-		String key = r.key() + (setup == main ? "|main" : "|regear");
 		if (!mainSpeed.containsKey(key))
 		{
-			DpsCalc.Eval e = DpsCalc.evaluate(setup, p, t.withReductions(r), false, true);
+			DpsCalc.Eval e = DpsCalc.evaluate(main, p, t.withReductions(r), false, true);
 			mainSpeed.put(key, e.speed * SECONDS_PER_TICK);
 			mainDps.put(key, e.dps);
 			mainKill.put(key, DpsCalc.hitsToKill(e, t.hp));
@@ -565,7 +532,7 @@ public final class SpecPlanner
 		double dps = mainDps.get(key);
 		if (dps <= 0)
 		{
-			return 1e9; // this setup can't damage it
+			return 1e9; // the main setup can't damage it
 		}
 		double[] htk = mainKill.get(key);
 		if (htk == null)
@@ -577,57 +544,5 @@ public final class SpecPlanner
 		int hi = Math.min(t.hp, lo + 1);
 		double attacks = htk[lo] + (htk[hi] - htk[lo]) * (h - lo);
 		return attacks * mainSpeed.get(key);
-	}
-
-	/** Lists the outcomes of the best plan where a different weapon becomes best, most likely first (at most three). */
-	private void addSwitches(Plan plan, Target.Reductions start)
-	{
-		if (!adapt || main.weapon() == null)
-		{
-			return;
-		}
-		Map<String, Switch> byOutcome = new LinkedHashMap<>();
-		for (State s : plan.ends)
-		{
-			Loadout setup = regeared.get(s.r.key());
-			if (setup == null || setup == main || setup.weapon() == null
-				|| setup.weapon().name().equals(main.weapon().name()))
-			{
-				continue;
-			}
-			List<String> parts = new ArrayList<>();
-			int count = landed(parts, "Elder maul", s.r.elderMaul - start.elderMaul)
-				+ landed(parts, "Dragon warhammer", s.r.dwh - start.dwh)
-				+ landed(parts, "Arclight", s.r.arclight - start.arclight)
-				+ landed(parts, "Emberlight", s.r.emberlight - start.emberlight)
-				+ landed(parts, "Accursed sceptre", s.r.accursed && !start.accursed ? 1 : 0);
-			int bgs = s.r.bgsDamage - start.bgsDamage;
-			if (bgs > 0)
-			{
-				parts.add("BGS (-" + bgs + " Defence)");
-				count++;
-			}
-			if (parts.isEmpty())
-			{
-				continue;
-			}
-			String landed = String.join(" + ", parts);
-			Switch prev = byOutcome.get(landed + setup.weapon().name());
-			double chance = s.prob + (prev == null ? 0 : prev.chance);
-			double dps = mainDps.getOrDefault(s.r.key() + "|regear", 0.0);
-			byOutcome.put(landed + setup.weapon().name(), new Switch(landed, count, chance, setup.weapon(), dps));
-		}
-		List<Switch> list = new ArrayList<>(byOutcome.values());
-		list.sort(Comparator.comparingDouble((Switch w) -> -w.chance));
-		plan.switches.addAll(list.subList(0, Math.min(3, list.size())));
-	}
-
-	private static int landed(List<String> parts, String name, int n)
-	{
-		if (n > 0)
-		{
-			parts.add(n > 1 ? name + " \u00d7" + n : name);
-		}
-		return n;
 	}
 }

@@ -125,16 +125,16 @@ class ResultView extends JPanel
 			String tip = "<html>Every spec plan that fits in your bar, compared by average kill time.<br>"
 				+ "Each defence spec can miss: misses are counted with their chance.<br>"
 				+ "Assumes a full bar at the start of the kill and your main armour while speccing.<br>"
-				+ "Once a defence spec lands, the kill time counts switching to the best gear for the lower Defence.</html>";
+				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole kill.</html>";
 			JLabel top;
 			if (plan.best != null)
 			{
 				StringBuilder details = new StringBuilder("Style: " + styles(plan.best) + "<br>" + lands(plan.best)
 					+ " · avg kill " + clock(plan.best.ttk) + " (" + clock(plan.noSpecTtk) + " with no spec)");
-				for (SpecPlanner.Switch w : plan.best.switches)
+				if (r.pickedForSpecs)
 				{
-					details.append(String.format("<br><font color='#ffd040'>If %s %s (%.0f%%): switch to %s (%.2f DPS)</font>",
-						w.landed, w.count == 1 ? "lands" : "land", w.chance * 100, w.weapon.displayName, w.dps));
+					details.append("<br><font color='#ffd040'>Your setup above is picked for this plan: it gives the fastest "
+						+ "average kill, misses included.</font>");
 				}
 				top = planRow(plan.best, "<font color='#4cd137'>Best:</font> ", details.toString(), itemManager);
 			}

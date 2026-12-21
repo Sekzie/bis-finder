@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Searches the player's gear for the highest-DPS loadout in one combat style.
@@ -103,6 +105,8 @@ public final class Optimizer
 		public DefenceCalc.Incoming incoming;
 		/** How best to spend the special attack bar, or null if you own no spec weapon for this style. */
 		public SpecPlanner.Recommendation specPlan;
+		/** True when this setup was picked for its spec plan rather than for the highest DPS at full Defence. */
+		public boolean pickedForSpecs;
 
 		Result(Group group, Loadout loadout, DpsCalc.Eval eval, List<SpecOption> specs, double ttkSeconds)
 		{
@@ -687,18 +691,49 @@ public final class Optimizer
 	public Result best(Group group)
 	{
 		Result result = search(group);
-		if (result != null && specPlanner)
+		if (result == null || !specPlanner)
 		{
-			// the planner may ask for the setup this goal picks once a spec has lowered the Defence
-			Map<String, Loadout> after = new HashMap<>();
-			result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, 100 - t.reductions().energyUsed(),
-				r -> after.computeIfAbsent(r.key(), k ->
-				{
-					Result res = new Optimizer(this, t.withReductions(r)).search(group);
-					return res == null ? null : res.loadout;
-				}));
+			return result;
 		}
-		return result;
+		int energy = 100 - t.reductions().energyUsed();
+		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy);
+		if (goal != Goal.MAX_DPS || result.specPlan == null)
+		{
+			return result;
+		}
+		// One setup for the whole kill: also try the setups that are best once the likely specs have landed, and keep
+		// whichever gives the fastest average kill with its own best spec plan (misses included).
+		Result best = result;
+		Set<String> tried = new HashSet<>();
+		tried.add(gearKey(result.loadout));
+		for (Target.Reductions r : result.specPlan.outcomes)
+		{
+			Result after = new Optimizer(this, t.withReductions(r)).search(group);
+			if (after == null || !tried.add(gearKey(after.loadout)))
+			{
+				continue;
+			}
+			Result candidate = result(group, after.loadout);
+			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy);
+			if (candidate.specPlan != null && candidate.specPlan.ttk() < best.specPlan.ttk() - 1e-9)
+			{
+				candidate.pickedForSpecs = true;
+				best = candidate;
+			}
+		}
+		return best;
+	}
+
+	/** Item names in every slot, plus the attack style and spell: equal keys mean the same setup. */
+	private static String gearKey(Loadout l)
+	{
+		StringBuilder sb = new StringBuilder();
+		for (int slot = 0; slot < Slots.COUNT; slot++)
+		{
+			Gear g = l.get(slot);
+			sb.append(g == null ? "-" : g.name()).append('|');
+		}
+		return sb.append(l.style == null ? "" : l.style.name).append('|').append(l.spell).toString();
 	}
 
 	private Result search(Group group)
@@ -801,9 +836,15 @@ public final class Optimizer
 		{
 			return null;
 		}
-		DpsCalc.Eval eval = DpsCalc.evaluate(best, p, t, false, true);
-		Result result = new Result(group, best, eval, specs(best, group), DpsCalc.timeToKill(best, p, t, eval));
-		result.incoming = DefenceCalc.evaluate(best, p, t, protect, true);
+		return result(group, best);
+	}
+
+	/** Stats, spec weapons and damage taken for a setup against this target. */
+	private Result result(Group group, Loadout l)
+	{
+		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, true);
+		Result result = new Result(group, l, eval, specs(l, group), DpsCalc.timeToKill(l, p, t, eval));
+		result.incoming = DefenceCalc.evaluate(l, p, t, protect, true);
 		return result;
 	}
 

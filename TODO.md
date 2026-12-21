@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.9
+- One setup for the whole kill: with Max DPS and Spec planner ticked, the plugin also tries the setups that are best once the likely specs have landed, and keeps the one with the fastest average kill with its own spec plan (misses included). No more "if it lands, switch to..." lines; a note shows when the setup was picked for the plan. Unticked: plain best setup, no spec advice.
+- Defence reduction note is lighter, and each spec has its own row so the full names show (DWH hits, Elder maul hits, BGS damage, Arclight hits).
+
 ## Done in v0.3.8
 - Defence reduction section: note that the entered specs are treated as guaranteed, and to leave them at 0 to let the spec planner weigh misses (tooltip matches).
 - Spec planner re-picks your gear for the Defence each likely outcome leaves (top 3 plans, up to 8 extra gear searches), so kill times count swapping weapons after a defence spec lands. The best plan shows "If Elder maul lands (91%): switch to X (DPS)" when a different weapon becomes best.

@@ -361,14 +361,15 @@ public class BisFinderPanel extends PluginPanel
 		raidPanel.add(challengeMode);
 		challengeMode.setToolTipText("Chambers of Xeric challenge mode");
 
-		JPanel reduce = new JPanel(new GridLayout(0, 4, 4, 2));
+		// one label and box per row, so the full names fit
+		JPanel reduce = new JPanel(new GridLayout(0, 2, 4, 2));
 		reduce.add(small("DWH hits"));
 		reduce.add(dwh);
-		reduce.add(small("Elder maul"));
+		reduce.add(small("Elder maul hits"));
 		reduce.add(elderMaul);
-		reduce.add(small("BGS dmg"));
+		reduce.add(small("BGS damage"));
 		reduce.add(bgs);
-		reduce.add(small("Arclight"));
+		reduce.add(small("Arclight hits"));
 		reduce.add(arclight);
 
 		JButton go = new JButton("Find BIS Setup");
@@ -465,8 +466,9 @@ public class BisFinderPanel extends PluginPanel
 		});
 		minDpsRow.setVisible(false);
 		goalPanel.add(row("Protecting", protect));
-		specPlanner.setToolTipText("<html>Recommend the fastest way to spend your special attack bar (defence specs, damage specs<br>"
-			+ "or both), counting the chance each spec misses. Untick to hide the Special attack advice.</html>");
+		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec bar (defence specs,<br>"
+			+ "damage specs or both), counting the chance each spec misses. With Max DPS it also picks one setup for<br>"
+			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		goalPanel.add(left(specPlanner));
 		goalSection = new Collapsible("Goal", goalPanel, true);
 		goalSection.setToolTipText("What \"best\" means, and which protection prayer you'll use");
@@ -478,7 +480,7 @@ public class BisFinderPanel extends PluginPanel
 		Collapsible boostSection = new Collapsible("Boosts (Potions, Prayers)", boosts, false);
 		JLabel reduceNoteText = small("<html><div style='width:" + WRAP_WIDTH + "px'>Assumes these specs all land "
 			+ "(guaranteed reductions). Leave them at 0 to let the spec planner weigh the chance of missing.</div></html>");
-		reduceNoteText.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
+		reduceNoteText.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		JPanel reduceBox = new JPanel();
 		reduceBox.setLayout(new BoxLayout(reduceBox, BoxLayout.Y_AXIS));
 		reduceBox.add(left(reduceNoteText));
@@ -616,7 +618,8 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Tick Slayer task only if you're on task: it decides the slayer helm bonus.<br>"
 		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
 		+ "&bull; The Special attack section compares every spec plan by average kill time, counting the chance each "
-		+ "defence spec misses. It assumes a full spec bar at the start of each kill.<br>"
+		+ "defence spec misses. It assumes a full spec bar at the start of each kill. With Max DPS and Spec planner ticked, "
+		+ "the setup shown is the one that kills fastest on average with its plan.<br>"
 		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"

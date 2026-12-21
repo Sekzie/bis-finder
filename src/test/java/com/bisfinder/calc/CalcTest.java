@@ -553,7 +553,7 @@ public class CalcTest
 			}
 			options.add(best);
 		}
-		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100, null);
+		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100);
 		// each weapon is listed once: in the best plan, one runner-up, or the skipped list
 		List<Optimizer.SpecOption> listed = new ArrayList<>(r.skipped.keySet());
 		for (SpecPlanner.Plan pl : r.others)
@@ -600,64 +600,35 @@ public class CalcTest
 	}
 
 	@Test
-	public void specPlannerSwitchesWeaponOnceDefenceDrops()
+	public void specPlannerPicksOneSetupForTheWholeKill()
 	{
 		List<Gear> owned = new ArrayList<>();
-		for (String n : new String[]{"Abyssal whip", "Abyssal bludgeon", "Inquisitor's mace", "Soulreaper axe", "Dragon hunter lance", "Elder maul",
-			"Dragon claws", "Amulet of torture", "Neitiznot faceguard", "Fire cape", "Bandos chestplate", "Bandos tassets",
-			"Ferocious gloves", "Primordial boots", "Berserker ring (i)", "Avernic defender"})
+		for (String n : new String[]{"Abyssal whip", "Abyssal bludgeon", "Inquisitor's mace", "Soulreaper axe", "Dragon hunter lance",
+			"Dual macuahuitl", "Elder maul", "Dragon claws", "Amulet of torture", "Neitiznot faceguard", "Fire cape", "Bandos chestplate",
+			"Bandos tassets", "Ferocious gloves", "Primordial boots", "Berserker ring (i)", "Avernic defender"})
 		{
 			owned.add(gear(n));
 		}
-		for (String monster : new String[]{"Araxxor", "General Graardor", "Tekton"})
+		List<Gear> noMace = new ArrayList<>(owned);
+		noMace.removeIf(g -> g.name().equals("Inquisitor's mace") || g.name().equals("Abyssal bludgeon"));
+		for (String monster : new String[]{"Araxxor", "General Graardor", "Tekton", "Araxxor (no mace)", "Tekton (no mace)"})
 		{
-			Optimizer opt = new Optimizer(owned, maxed(true), new Target(monster(monster, null), null));
-			Optimizer.Result r = opt.best(Optimizer.Group.MELEE);
-			SpecPlanner.Plan best = r.specPlan.best;
-			System.out.printf("%s: main %s %.3f dps, plan %s %.1fs (no spec %.1fs)%n", monster, r.loadout.weapon().name(), r.eval.dps,
-				best == null ? "none" : best.describe(), best == null ? 0 : best.ttk, r.specPlan.noSpecTtk);
-			if (best != null)
-			{
-				for (SpecPlanner.Switch w : best.switches)
-				{
-					System.out.printf("  if %s lands (%.0f%%): %s %.3f dps%n", w.landed, w.chance * 100, w.weapon.name(), w.dps);
-					assertTrue(!w.weapon.name().equals(r.loadout.weapon().name()));
-					assertTrue(w.dps > r.eval.dps);
-				}
-				assertTrue(best.ttk < r.specPlan.noSpecTtk);
-			}
+			List<Gear> gearSet = monster.endsWith("(no mace)") ? noMace : owned;
+			monster = monster.replace(" (no mace)", "");
+			Target t = new Target(monster(monster, null), null);
+			Optimizer planned = new Optimizer(gearSet, maxed(true), t);
+			Optimizer.Result r = planned.best(Optimizer.Group.MELEE);
+			Optimizer plain = new Optimizer(gearSet, maxed(true), t);
+			plain.setSpecPlanner(false);
+			Optimizer.Result r0 = plain.best(Optimizer.Group.MELEE);
+			assertEquals(null, r0.specPlan);
+			SpecPlanner.Recommendation withPlain = SpecPlanner.recommend(r0.loadout, maxed(true), t, r0.specs, 100);
+			System.out.printf("%s: plain %s %.1fs avg, picked %s %.1fs avg (%s)%n", monster, r0.loadout.weapon().name(),
+				withPlain.ttk(), r.loadout.weapon().name(), r.specPlan.ttk(), r.specPlan.best == null ? "no spec" : r.specPlan.best.describe());
+			// the setup picked with its plan is never slower on average than the plain best setup with its plan
+			assertTrue(r.specPlan.ttk() <= withPlain.ttk() + 1e-6);
+			assertEquals(r.pickedForSpecs, r.specPlan.ttk() < withPlain.ttk() - 1e-9);
 		}
-	}
-
-	@Test
-	public void specPlannerSuggestsSwitchAfterMaulLands()
-	{
-		PlayerSetup p = maxed(true);
-		Target t = new Target(monster("Araxxor", null), null);
-		Loadout main = new Loadout();
-		Gear whip = gear("Abyssal whip");
-		main.set(Slots.WEAPON, whip);
-		main.style = style(whip, "Lash");
-		Loadout mace = new Loadout();
-		Gear m = gear("Inquisitor's mace");
-		mace.set(Slots.WEAPON, m);
-		mace.style = style(m, "Pummel");
-		Gear maul = gear("Elder maul");
-		Loadout ml = main.copy();
-		ml.set(Slots.WEAPON, maul);
-		ml.style = style(maul, "Pound");
-		List<Optimizer.SpecOption> options = new ArrayList<>();
-		options.add(new Optimizer.SpecOption(maul, 50, DpsCalc.evaluate(ml, p, t, true, false), ml));
-
-		SpecPlanner.Recommendation fixed = SpecPlanner.recommend(main, p, t, options, 100, null);
-		SpecPlanner.Recommendation adapt = SpecPlanner.recommend(main, p, t, options, 100, r -> r.elderMaul > 0 ? mace : null);
-		SpecPlanner.Switch w = adapt.best.switches.get(0);
-		System.out.printf("Araxxor whip, maul plan %.1fs fixed vs %.1fs switching; if %s lands (%.0f%%) use %s %.3f%n",
-			fixed.best.ttk, adapt.best.ttk, w.landed, w.chance * 100, w.weapon.name(), w.dps);
-		assertEquals("Inquisitor's mace", w.weapon.name());
-		assertTrue(w.landed.startsWith("Elder maul"));
-		assertTrue(adapt.best.ttk < fixed.best.ttk);
-		assertTrue(fixed.best.switches.isEmpty());
 	}
 
 	@Test
