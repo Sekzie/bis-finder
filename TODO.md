@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.7
+- "Spec planner" tick box in the Goal section turns the spec recommendation on/off (saved; Reset All turns it off).
+- Special attack section tidied: the best plan is at the top with the attack style(s) to use, the defence-reduction note under it, then a divider and the rest. Runner-ups use different weapons from the best plan and each other, so no weapon is listed twice.
+
 ## Done in v0.3.6
 - Special attack recommendation: every spec plan that fits in one bar (Elder maul, DWH, BGS, Arclight, Emberlight, Accursed sceptre, damage specs like claws, and mixes) is compared by average kill time. Each defence spec's chance to land is counted (misses don't drain, except 5% on Tekton); the rest of the kill uses the main setup at the lowered Defence. Shows the best plan with land chances and kill time vs no spec, two runner-ups, and defence specs that aren't worth it (with their attack type and hit chance). Burning claws' burn damage is counted. Replaces the old damage-per-bar spec list.
 - Emberlight drains 15% vs demons (Arclight 10%).

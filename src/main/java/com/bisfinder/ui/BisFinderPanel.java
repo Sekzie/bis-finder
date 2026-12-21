@@ -102,6 +102,8 @@ public class BisFinderPanel extends PluginPanel
 		public boolean fragmentEarth;
 		public boolean fragmentFire;
 		public boolean forinthrySurge;
+		/** Recommend how to spend the special attack bar. */
+		public boolean specPlanner = true;
 		/** Fight phase for bosses that have them (null = the boss's default). */
 		public String phase;
 		public final Target.Reductions reductions = new Target.Reductions();
@@ -169,6 +171,7 @@ public class BisFinderPanel extends PluginPanel
 	private final JSpinner invocation = new JSpinner(new SpinnerNumberModel(300, 0, 600, 5));
 	private final JSpinner pathLevel = new JSpinner(new SpinnerNumberModel(0, 0, 6, 1));
 	private final JCheckBox challengeMode = new JCheckBox("CM");
+	private final JCheckBox specPlanner = new JCheckBox("Spec planner", true);
 	private final JPanel raidPanel = new JPanel(new GridLayout(0, 4, 4, 2));
 	private final SlotOverridePanel overrides = new SlotOverridePanel();
 	private final JSpinner dwh = spinner(0, 10);
@@ -410,6 +413,7 @@ public class BisFinderPanel extends PluginPanel
 			r.raid.toaInvocation = (int) invocation.getValue();
 			r.raid.toaPathLevel = (int) pathLevel.getValue();
 			r.raid.coxChallengeMode = challengeMode.isSelected();
+			r.specPlanner = specPlanner.isSelected();
 			r.locks.putAll(overrides.locks());
 			if (meleeSpecsCanHit)
 			{
@@ -461,6 +465,9 @@ public class BisFinderPanel extends PluginPanel
 		});
 		minDpsRow.setVisible(false);
 		goalPanel.add(row("Protecting", protect));
+		specPlanner.setToolTipText("<html>Recommend the fastest way to spend your special attack bar (defence specs, damage specs<br>"
+			+ "or both), counting the chance each spec misses. Untick to hide the Special attack advice.</html>");
+		goalPanel.add(left(specPlanner));
 		goalSection = new Collapsible("Goal", goalPanel, true);
 		goalSection.setToolTipText("What \"best\" means, and which protection prayer you'll use");
 		Runnable goalNote = () -> goalSection.setClosedNote(goalSummary());
@@ -989,6 +996,7 @@ public class BisFinderPanel extends PluginPanel
 			invocation.setValue(intOr(pr.getProperty("invocation"), 300));
 			pathLevel.setValue(intOr(pr.getProperty("pathLevel"), 0));
 			challengeMode.setSelected(Boolean.parseBoolean(pr.getProperty("cm", "false")));
+			specPlanner.setSelected(Boolean.parseBoolean(pr.getProperty("specPlanner", "true")));
 			dwh.setValue(intOr(pr.getProperty("dwh"), 0));
 			elderMaul.setValue(intOr(pr.getProperty("elderMaul"), 0));
 			bgs.setValue(intOr(pr.getProperty("bgs"), 0));
@@ -1027,7 +1035,7 @@ public class BisFinderPanel extends PluginPanel
 
 		// remember every change from now on
 		ActionListener act = e -> saveState();
-		for (AbstractButton b : new AbstractButton[]{bossesOnly, onTask, wilderness, challengeMode, markOfDarkness, charge, sunfireRunes,
+		for (AbstractButton b : new AbstractButton[]{bossesOnly, onTask, wilderness, challengeMode, specPlanner, markOfDarkness, charge, sunfireRunes,
 			fragmentWind, fragmentWater, fragmentEarth, fragmentFire, forinthrySurge})
 		{
 			b.addActionListener(act);
@@ -1082,6 +1090,7 @@ public class BisFinderPanel extends PluginPanel
 		pr.setProperty("invocation", String.valueOf(invocation.getValue()));
 		pr.setProperty("pathLevel", String.valueOf(pathLevel.getValue()));
 		pr.setProperty("cm", String.valueOf(challengeMode.isSelected()));
+		pr.setProperty("specPlanner", String.valueOf(specPlanner.isSelected()));
 		pr.setProperty("dwh", String.valueOf(dwh.getValue()));
 		pr.setProperty("elderMaul", String.valueOf(elderMaul.getValue()));
 		pr.setProperty("bgs", String.valueOf(bgs.getValue()));
@@ -1176,6 +1185,7 @@ public class BisFinderPanel extends PluginPanel
 			invocation.setValue(300);
 			pathLevel.setValue(0);
 			challengeMode.setSelected(false);
+			specPlanner.setSelected(false);
 			dwh.setValue(0);
 			elderMaul.setValue(0);
 			bgs.setValue(0);

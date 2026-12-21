@@ -554,6 +554,17 @@ public class CalcTest
 			options.add(best);
 		}
 		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100);
+		// each weapon is listed once: in the best plan, one runner-up, or the skipped list
+		List<Optimizer.SpecOption> listed = new ArrayList<>(r.skipped.keySet());
+		for (SpecPlanner.Plan pl : r.others)
+		{
+			listed.addAll(new java.util.HashSet<>(pl.specs));
+		}
+		if (r.best != null)
+		{
+			listed.addAll(new java.util.HashSet<>(r.best.specs));
+		}
+		assertEquals(new java.util.HashSet<>(listed).size(), listed.size());
 		System.out.printf("%s: no spec %.1fs, best %s %.1fs %s, others %s, skipped %s%n", monster, r.noSpecTtk,
 			r.best == null ? "none" : r.best.describe(), r.best == null ? 0 : r.best.ttk,
 			r.best == null ? "" : java.util.Arrays.toString(r.best.landChance),

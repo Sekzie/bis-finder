@@ -266,6 +266,7 @@ public class BisFinderPlugin extends Plugin
 					req.locks.forEach(opt::lock);
 					opt.setGoal(req.goal, req.protect);
 					opt.setMinDpsFraction(req.minDpsPct / 100.0);
+					opt.setSpecPlanner(req.specPlanner);
 					Map<Optimizer.Group, Optimizer.Result> results = new EnumMap<>(Optimizer.Group.class);
 					for (Optimizer.Group g : Optimizer.Group.values())
 					{

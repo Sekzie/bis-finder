@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Recommends how to spend one full special attack bar at the start of a kill. Every plan that fits in the bar
@@ -78,11 +80,11 @@ public final class SpecPlanner
 	{
 		/** The fastest plan, or null when no spec speeds the kill up. */
 		public final Plan best;
-		/** Runner-up plans (fastest first, at most two). */
+		/** Runner-up plans (fastest first, at most two), each using weapons not listed above it. */
 		public final List<Plan> others;
 		/** Average time to kill with no special attacks. */
 		public final double noSpecTtk;
-		/** Defence specs left out of the best plan, with their chance to land on the first try. */
+		/** Defence specs in none of the plans shown, with their chance to land on the first try. */
 		public final Map<Optimizer.SpecOption, Double> skipped;
 
 		Recommendation(Plan best, List<Plan> others, double noSpecTtk, Map<Optimizer.SpecOption, Double> skipped)
@@ -224,22 +226,29 @@ public final class SpecPlanner
 		plans.sort(Comparator.comparingDouble(pl -> pl.ttk));
 
 		Plan best = !plans.isEmpty() && plans.get(0).ttk < noSpec - MIN_SAVING ? plans.get(0) : null;
+		// runner-ups use other weapons than the best plan and each other, so no weapon is listed twice
+		Set<Optimizer.SpecOption> shown = new HashSet<>();
+		if (best != null)
+		{
+			shown.addAll(best.specs);
+		}
 		List<Plan> others = new ArrayList<>();
 		for (Plan pl : plans)
 		{
-			if (others.size() == 2)
+			if (others.size() == 2 || pl.ttk >= noSpec - MIN_SAVING)
 			{
 				break;
 			}
-			if (pl != best && pl.ttk < noSpec - MIN_SAVING)
+			if (Collections.disjoint(pl.specs, shown))
 			{
 				others.add(pl);
+				shown.addAll(pl.specs);
 			}
 		}
 		Map<Optimizer.SpecOption, Double> skipped = new LinkedHashMap<>();
 		for (Optimizer.SpecOption o : reducers)
 		{
-			if (best == null || !best.specs.contains(o))
+			if (!shown.contains(o))
 			{
 				skipped.put(o, landChance(specEval(o, start)));
 			}

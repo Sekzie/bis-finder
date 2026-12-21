@@ -71,6 +71,12 @@ public final class Optimizer
 		/** The main loadout with this weapon swapped in, in its best attack style for the spec. */
 		final Loadout loadout;
 
+		/** The attack style to spec with. */
+		public CombatStyle style()
+		{
+			return loadout.style;
+		}
+
 		SpecOption(Gear weapon, int cost, DpsCalc.Eval eval, Loadout loadout)
 		{
 			this.weapon = weapon;
@@ -148,6 +154,7 @@ public final class Optimizer
 	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
 	/** Max defence must keep at least this fraction of the best possible DPS. */
 	private double minDpsFraction = 0.75;
+	private boolean specPlanner = true;
 	/** Set while optimizing for Max defence: the DPS floor for the current style. */
 	private double dpsFloor;
 
@@ -156,6 +163,12 @@ public final class Optimizer
 	{
 		this.goal = goal;
 		this.protect = protect;
+	}
+
+	/** Whether results include a special attack recommendation. */
+	public void setSpecPlanner(boolean on)
+	{
+		this.specPlanner = on;
 	}
 
 	/** For Max defence: the share of your best DPS (0-1) a tank setup must still deal. */
@@ -760,7 +773,7 @@ public final class Optimizer
 		DpsCalc.Eval eval = DpsCalc.evaluate(best, p, t, false, true);
 		Result result = new Result(group, best, eval, specs(best, group), DpsCalc.timeToKill(best, p, t, eval));
 		result.incoming = DefenceCalc.evaluate(best, p, t, protect, true);
-		result.specPlan = SpecPlanner.recommend(best, p, t, result.specs, 100 - t.reductions().energyUsed());
+		result.specPlan = specPlanner ? SpecPlanner.recommend(best, p, t, result.specs, 100 - t.reductions().energyUsed()) : null;
 		return result;
 	}
 

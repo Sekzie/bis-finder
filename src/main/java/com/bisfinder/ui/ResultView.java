@@ -111,37 +111,50 @@ class ResultView extends JPanel
 			add(gap(6));
 			add(left(header("Special attack")));
 		}
-		if (specUsed > 0)
+		String reductions = specUsed > 0
+			? "Your defence reductions use " + Math.min(100, specUsed) + "% of the bar (" + specUsedBy + ")." : null;
+		if (plan == null)
 		{
-			int remaining = Math.max(0, 100 - specUsed);
-			add(left(small("<html>Your defence reductions use " + Math.min(100, specUsed) + "% (" + specUsedBy + ")"
-				+ (plan != null && remaining > 0 ? ". Best use of the other " + remaining + "%:" : ".") + "</html>")));
+			if (reductions != null)
+			{
+				add(left(small("<html>" + reductions + "</html>")));
+			}
 		}
-		if (plan != null)
+		else
 		{
 			String tip = "<html>Every spec plan that fits in your bar, compared by average kill time.<br>"
 				+ "Each defence spec can miss: misses are counted with their chance.<br>"
 				+ "Assumes a full bar at the start of the kill and your main armour while speccing.</html>";
+			JLabel top;
 			if (plan.best != null)
 			{
-				JLabel best = planRow(plan.best, "<font color='#4cd137'>Best:</font> ", itemManager);
-				best.setText(best.getText().replace("</html>", "<br><font color='#a5a5a5'>" + lands(plan.best)
-					+ " · avg kill " + clock(plan.best.ttk) + " (" + clock(plan.noSpecTtk) + " with no spec)</font></html>"));
-				best.setToolTipText(tip);
-				add(left(best));
-				for (SpecPlanner.Plan other : plan.others)
-				{
-					JLabel row = planRow(other, "Also: ", itemManager);
-					row.setText(row.getText().replace("</html>", "<br><font color='#a5a5a5'>avg kill " + clock(other.ttk) + "</font></html>"));
-					row.setToolTipText(tip);
-					add(left(row));
-				}
+				top = planRow(plan.best, "<font color='#4cd137'>Best:</font> ", "Style: " + styles(plan.best) + "<br>"
+					+ lands(plan.best) + " · avg kill " + clock(plan.best.ttk) + " (" + clock(plan.noSpecTtk) + " with no spec)",
+					itemManager);
 			}
 			else
 			{
-				JLabel none = small("<html>No spec speeds this kill up (avg kill " + clock(plan.noSpecTtk) + " either way).</html>");
-				none.setToolTipText(tip);
-				add(left(none));
+				top = small("<html>No spec speeds this kill up (avg kill " + clock(plan.noSpecTtk) + " either way).</html>");
+			}
+			top.setToolTipText(tip);
+			add(left(top));
+			if (reductions != null)
+			{
+				JLabel used = small("<html>" + reductions + "</html>");
+				used.setForeground(MUTED);
+				add(left(used));
+			}
+			if (!plan.others.isEmpty() || !plan.skipped.isEmpty())
+			{
+				add(gap(4));
+				add(separator());
+				add(gap(4));
+			}
+			for (SpecPlanner.Plan other : plan.others)
+			{
+				JLabel row = planRow(other, "Also: ", styles(other) + " · avg kill " + clock(other.ttk), itemManager);
+				row.setToolTipText(tip);
+				add(left(row));
 			}
 			for (Map.Entry<Optimizer.SpecOption, Double> e : plan.skipped.entrySet())
 			{
@@ -201,15 +214,44 @@ class ResultView extends JPanel
 		return Math.abs(v - Math.round(v)) < 0.01 ? String.valueOf(Math.round(v)) : String.format("%.2f", v);
 	}
 
-	/** A spec plan with the first weapon's icon: "Best: Elder maul ×2, then Burning claws (100%)". */
-	private static JLabel planRow(SpecPlanner.Plan plan, String prefix, ItemManager itemManager)
+	/** A spec plan with the first weapon's icon: "Best: Elder maul ×2, then Burning claws (100%)" over grey details. */
+	private static JLabel planRow(SpecPlanner.Plan plan, String prefix, String details, ItemManager itemManager)
 	{
-		JLabel row = new JLabel("<html>" + prefix + plan.describe() + " (" + plan.cost + "%)</html>");
+		JLabel row = new JLabel("<html>" + prefix + plan.describe() + " (" + plan.cost + "%)<br><font color='#a5a5a5'>"
+			+ details + "</font></html>");
 		row.setFont(FontManager.getRunescapeSmallFont());
 		row.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		itemManager.getImage(plan.specs.get(0).weapon.displayId).addTo(row);
 		row.setIconTextGap(6);
 		return row;
+	}
+
+	/** The attack style for each weapon in the plan, in order: "Pound (crush), then Slash (slash)". */
+	private static String styles(SpecPlanner.Plan plan)
+	{
+		List<String> parts = new ArrayList<>();
+		Optimizer.SpecOption last = null;
+		for (Optimizer.SpecOption o : plan.specs)
+		{
+			if (o != last)
+			{
+				CombatStyle st = o.style();
+				parts.add(st.name + " (" + st.type.name().toLowerCase() + ")");
+				last = o;
+			}
+		}
+		return String.join(", then ", parts);
+	}
+
+	/** A thin divider line across the panel. */
+	private static JPanel separator()
+	{
+		JPanel line = new JPanel();
+		line.setBackground(ColorScheme.MEDIUM_GRAY_COLOR);
+		line.setPreferredSize(new Dimension(1, 1));
+		line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+		line.setAlignmentX(Component.LEFT_ALIGNMENT);
+		return line;
 	}
 
 	/** "Lands 64%, 79%, 98%": each spec's chance to deal damage. */
