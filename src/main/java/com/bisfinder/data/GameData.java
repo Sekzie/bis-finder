@@ -24,6 +24,7 @@ public final class GameData
 	private static final String[] VARIANT_SUFFIXES = {" (or)", " (l)", " (deadman)", " (cr)", " (bh)", " (g)", " (t)", " (h1)",
 		" (h2)", " (h3)", " (h4)", " (h5)", " (Last Man Standing)"};
 
+	/** Loads the bundled monster, item and alias data. */
 	public GameData(Gson gson)
 	{
 		monsters = read(gson, "monsters.json", new TypeToken<List<Monster>>()
@@ -42,6 +43,7 @@ public final class GameData
 		}.getType());
 	}
 
+	/** Reads one of the bundled JSON files. */
 	private static <T> T read(Gson gson, String file, Type type)
 	{
 		try (InputStream in = GameData.class.getResourceAsStream("/com/bisfinder/" + file);

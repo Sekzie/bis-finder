@@ -6,16 +6,19 @@ import java.util.List;
 /** One entry of a weapon's attack style list. */
 public final class CombatStyle
 {
+	/** What the style attacks with, and so which of the monster's defences it rolls against. */
 	public enum Type
 	{
 		STAB, SLASH, CRUSH, RANGED, MAGIC;
 
+		/** Stab, slash or crush. */
 		public boolean melee()
 		{
 			return this == STAB || this == SLASH || this == CRUSH;
 		}
 	}
 
+	/** The style's stance: decides the invisible level boost and, for ranged, rapid's faster attacks. */
 	public enum Stance
 	{
 		ACCURATE, AGGRESSIVE, CONTROLLED, DEFENSIVE, RAPID, LONGRANGE, AUTOCAST, DEFENSIVE_AUTOCAST
@@ -44,6 +47,7 @@ public final class CombatStyle
 		return name + " (" + type.name().toLowerCase() + ", " + stance.name().toLowerCase().replace('_', ' ') + ")";
 	}
 
+	/** Short constructor for the style tables below. */
 	private static CombatStyle s(String name, Type t, Stance st)
 	{
 		return new CombatStyle(name, t, st);

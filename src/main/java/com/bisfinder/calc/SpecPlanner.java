@@ -12,10 +12,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Recommends how to spend one full special attack bar at the start of a kill. Every plan that fits in the bar
- * (defence-lowering specs, damage specs and mixes) is scored by its average time to kill: each defence spec can
- * hit or miss, so every outcome is followed with its probability, and the rest of the kill uses your main setup
- * against the Defence that outcome leaves.
+ * Recommends how to spend one full special attack bar at the start of a kill. Every plan that fits in the bar and in
+ * the player's Max specs (defence-lowering specs, damage specs and mixes) is scored by its average time to kill: each
+ * defence spec can hit or miss, so every outcome is followed with its probability, and the rest of the kill uses the
+ * main setup against the Defence that outcome leaves. Spec weapons are used with the main setup's armour.
  */
 public final class SpecPlanner
 {
@@ -39,6 +39,7 @@ public final class SpecPlanner
 	{
 		DAMAGE, DWH, ELDER_MAUL, BGS, ARCLIGHT, EMBERLIGHT, ACCURSED;
 
+		/** True for every spec except plain damage specs. */
 		boolean lowersDefence()
 		{
 			return this != DAMAGE;
@@ -52,7 +53,7 @@ public final class SpecPlanner
 		public final int cost;
 		/** Average time to kill (seconds), specs included. */
 		public final double ttk;
-		/** Chance each spec lands (deals damage), averaged over what happened before it. */
+		/** Chance each spec lands (deals damage), averaged over the fights still going when it's used. */
 		public final double[] landChance;
 		/** DPS of the main setup once every defence spec in the plan has landed (0 if the plan has none). */
 		public double afterDps;
@@ -154,10 +155,12 @@ public final class SpecPlanner
 	private final Map<String, double[]> mainKill = new HashMap<>();
 	private final Map<String, Double> mainSpeed = new HashMap<>();
 	private final Map<String, Double> mainDps = new HashMap<>();
+	/** A small number per spec option, for the {@link #specEvals} cache keys. */
 	private final Map<Optimizer.SpecOption, Integer> index = new HashMap<>();
 	/** The most specs a plan may use (the player's limit, at most {@link #MAX_SPECS}). */
 	private final int maxSpecs;
 
+	/** A planner for one main setup and target; use {@link #recommend}. */
 	private SpecPlanner(Loadout main, PlayerSetup p, Target t, int maxSpecs)
 	{
 		this.main = main;
@@ -183,6 +186,7 @@ public final class SpecPlanner
 		return new SpecPlanner(main, p, t, maxSpecs).run(options, energy);
 	}
 
+	/** What this weapon's spec does to Defence (an Accursed sceptre counts once, if not already entered). */
 	static Kind kind(Gear weapon, Target t)
 	{
 		String n = weapon.name();
@@ -229,6 +233,10 @@ public final class SpecPlanner
 		}
 	}
 
+	/**
+	 * Builds every plan (defence specs first, then up to {@link #DAMAGE_OPTIONS} damage specs to fill the bar), scores
+	 * them, and picks the best plan, two runner-ups using other weapons, and the defence specs not worth using.
+	 */
 	private Recommendation run(List<Optimizer.SpecOption> options, int energy)
 	{
 		List<Optimizer.SpecOption> reducers = new ArrayList<>();
@@ -320,7 +328,8 @@ public final class SpecPlanner
 	{
 		Map<String, Target.Reductions> byKey = new HashMap<>();
 		Map<String, Double> chance = new HashMap<>();
-		for (int i = 0; i < Math.min(OUTCOME_PLANS, plans.size()); i++)
+		int counted = Math.min(OUTCOME_PLANS, plans.size());
+		for (int i = 0; i < counted; i++)
 		{
 			for (State s : plans.get(i).ends)
 			{
@@ -328,7 +337,7 @@ public final class SpecPlanner
 				if (!key.equals(start.key()))
 				{
 					byKey.putIfAbsent(key, s.r);
-					chance.merge(key, s.prob / OUTCOME_PLANS, Double::sum);
+					chance.merge(key, s.prob / counted, Double::sum);
 				}
 			}
 		}
@@ -354,6 +363,7 @@ public final class SpecPlanner
 		return out;
 	}
 
+	/** Depth-first step of {@link #multisets}: adds {@code cur}, then every way to extend it from {@code from} on. */
 	private void build(List<Optimizer.SpecOption> options, int from, int energy, List<Optimizer.SpecOption> cur,
 		List<List<Optimizer.SpecOption>> out)
 	{
@@ -374,6 +384,7 @@ public final class SpecPlanner
 		}
 	}
 
+	/** Total special energy (%) of these specs. */
 	private static int cost(List<Optimizer.SpecOption> specs)
 	{
 		int c = 0;
@@ -401,6 +412,10 @@ public final class SpecPlanner
 		}
 	}
 
+	/**
+	 * Plays the specs in order, splitting the fight into hit / miss outcomes for defence specs (and damage ranges for
+	 * BGS), then adds the main setup's average time to finish each outcome off.
+	 */
 	private Plan evaluate(List<Optimizer.SpecOption> seq, Target.Reductions start)
 	{
 		List<State> states = Collections.singletonList(new State(start, t.hp, 0, 1));
@@ -411,6 +426,7 @@ public final class SpecPlanner
 			Optimizer.SpecOption o = seq.get(i);
 			Kind kind = kind(o.weapon, t);
 			List<State> next = new ArrayList<>();
+			double alive = 0;
 			for (State s : states)
 			{
 				if (s.hpLeft <= 0)
@@ -422,6 +438,7 @@ public final class SpecPlanner
 				double hit = landChance(e);
 				double seconds = s.seconds + e.speed * SECONDS_PER_TICK;
 				double dmg = e.expected + burn(o, e);
+				alive += s.prob;
 				land[i] += s.prob * hit;
 				if (!kind.lowersDefence() || hit <= 0)
 				{
@@ -475,6 +492,7 @@ public final class SpecPlanner
 					add(next, new State(r, s.hpLeft - dmg / hit, seconds, s.prob * hit));
 				}
 			}
+			land[i] = alive > 0 ? land[i] / alive : 0;
 			states = next;
 		}
 		double ttk = 0;
@@ -485,6 +503,7 @@ public final class SpecPlanner
 		return new Plan(seq, cost(seq), ttk, land, states);
 	}
 
+	/** Adds an outcome unless it's too unlikely to matter ({@link #MIN_PROBABILITY}). */
 	private static void add(List<State> states, State s)
 	{
 		if (s.prob >= MIN_PROBABILITY)
@@ -550,6 +569,7 @@ public final class SpecPlanner
 		return out;
 	}
 
+	/** The spec's damage and accuracy against the Defence these reductions leave (cached). */
 	private DpsCalc.Eval specEval(Optimizer.SpecOption o, Target.Reductions r)
 	{
 		String key = index.get(o) + "|" + r.key();
@@ -565,7 +585,7 @@ public final class SpecPlanner
 	/** The main setup's DPS against the Defence these reductions leave. */
 	private double dpsAt(Target.Reductions r)
 	{
-		remainingTime(r, 1);
+		remainingTime(r, 1); // fills the caches for this Defence
 		return mainDps.get(r.key());
 	}
 
@@ -635,6 +655,7 @@ public final class SpecPlanner
 		plan.outcomes.addAll(list.subList(0, Math.min(3, list.size())));
 	}
 
+	/** Adds "Elder maul" or "Elder maul ×2" to {@code parts} when {@code n} of them landed; returns {@code n}. */
 	private static int landedPart(List<String> parts, String name, int n)
 	{
 		if (n > 0)
@@ -650,10 +671,12 @@ public final class SpecPlanner
 		String key = r.key();
 		if (!mainSpeed.containsKey(key))
 		{
-			DpsCalc.Eval e = DpsCalc.evaluate(main, p, t.withReductions(r), false, true);
+			Target at = t.withReductions(r);
+			DpsCalc.Eval e = DpsCalc.evaluate(main, p, at, false, true);
 			mainSpeed.put(key, e.speed * SECONDS_PER_TICK);
 			mainDps.put(key, e.dps);
-			mainKill.put(key, DpsCalc.hitsToKill(e, t.hp));
+			// the same exact method as the results table's Avg. TTK, so "with no spec" always matches it
+			mainKill.put(key, DpsCalc.hitsToKill(main, p, at, e));
 		}
 		double dps = mainDps.get(key);
 		if (dps <= 0)

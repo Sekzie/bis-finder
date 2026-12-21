@@ -34,19 +34,28 @@ public final class Target
 	private final Reductions reductions;
 	private final Raid raid;
 
-	/** Defence reductions applied before the fight. */
+	/**
+	 * Defence-lowering specs that have landed: the ones entered in the panel (assumed to land before the fight), or an
+	 * outcome the spec planner is following.
+	 */
 	public static final class Reductions
 	{
+		/** Landed Dragon warhammer specs: -30% of current Defence each. */
 		public int dwh;
+		/** Landed Elder maul specs: -35% of current Defence each. */
 		public int elderMaul;
+		/** Total damage of landed BGS specs: Defence drops by that much. */
 		public int bgsDamage;
+		/** Landed Arclight specs: -(5% of base Defence + 1) each, 10% against demons. */
 		public int arclight;
 		/** Emberlight specs: like Arclight, but 15% (not 10%) of base Defence against demons. */
 		public int emberlight;
 		/** Missed DWH / Elder maul specs on Tekton, which still lower his Defence by 5%. */
 		public int tektonMisses;
+		/** Accursed sceptre spec landed: Defence and Magic -15% (doesn't stack). */
 		public boolean accursed;
 
+		/** An independent copy (the planner changes copies as specs land). */
 		public Reductions copy()
 		{
 			Reductions r = new Reductions();
@@ -72,6 +81,7 @@ public final class Target
 			return dwh + elderMaul + arclight + emberlight + (bgsDamage > 0 ? 1 : 0);
 		}
 
+		/** Equal for equal reductions: used as a cache key. */
 		String key()
 		{
 			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed;
@@ -82,9 +92,12 @@ public final class Target
 	public static final class Raid
 	{
 		public int partySize = 1;
+		/** Tombs of Amascut raid level. */
 		public int toaInvocation = 0;
+		/** Tombs of Amascut path level (0-6). */
 		public int toaPathLevel = 0;
 		public boolean coxChallengeMode;
+		/** Chambers of Xeric scales monsters to the party's highest combat level and hitpoints. */
 		public int partyMaxCombat = 126;
 		public int partyMaxHp = 99;
 	}
@@ -95,6 +108,7 @@ public final class Target
 		this(m, r, null);
 	}
 
+	/** A monster at full HP in its default phase, with raid scaling. */
 	public Target(Monster m, Reductions r, Raid raid)
 	{
 		this(m, r, raid, null, -1);
@@ -190,6 +204,7 @@ public final class Target
 		return "Vardorvis".equals(name);
 	}
 
+	/** Works out the monster's stats: phase changes, raid scaling, HP-based changes, then defence reductions. */
 	private Target(Monster m, Reductions r, Raid raid, String phase, int currentHp)
 	{
 		this.reductions = r;
@@ -315,6 +330,7 @@ public final class Target
 		magicLevel = mag;
 	}
 
+	/** Integer linear interpolation of {@code curr} from one range to another (the wiki calculator's lerp). */
 	private static int lerp(int curr, int srcStart, int srcEnd, int dstStart, int dstEnd)
 	{
 		return (int) ((long) (curr - srcStart) * (dstEnd - dstStart) / (srcEnd - srcStart) + dstStart);
@@ -326,6 +342,7 @@ public final class Target
 		return base.tagged("toa");
 	}
 
+	/** Whether the monster has this attribute ("demon", "undead", "dragon", "xerician", ...). */
 	public boolean has(String attribute)
 	{
 		return attrs.contains(attribute);
@@ -356,11 +373,13 @@ public final class Target
 
 	// ------------------------------------------------------------------ raid scaling (OSRS Wiki formulas)
 
+	/** {@code v} increased by {@code pct}%, rounded down. */
 	private static int addPercent(int v, int pct)
 	{
 		return v + v * pct / 100;
 	}
 
+	/** Integer square root, rounded down. */
 	private static int isqrt(int n)
 	{
 		return (int) Math.floor(Math.sqrt(n));
@@ -467,6 +486,7 @@ public final class Target
 		return out;
 	}
 
+	/** Theatre of Blood HP scaling: smaller teams (3-4 players) fight monsters with less HP. */
 	private static int tobScaling(Monster m, int hp, Raid raid)
 	{
 		if (m.tagged("tob"))
@@ -483,6 +503,7 @@ public final class Target
 		return hp;
 	}
 
+	/** Tombs of Amascut HP scaling by raid level, path level and party size. */
 	private static int toaHp(Monster m, int hp, Raid raid)
 	{
 		if (!m.tagged("toa") || m.tagged("babaMonkey"))

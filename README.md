@@ -14,7 +14,13 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
 - **Set effects, passives and slayer/salve bonuses** worked out for you, plus the elemental fragments, Mark of Darkness,
   Charge and Sunfire runes.
 - **Potions and prayers:** pick them, or let *Auto (best)* use the best prayers your account has unlocked.
-- **Special attacks** ranked, including defence-lowering specs (DWH, Elder maul, BGS, Arclight) applied before the fight.
+- **Spec planner:** compares every way to spend your special attack bar (defence specs like the DWH, Elder maul, BGS
+  and Arclight, damage specs like claws, or a mix) by average kill time, counting the chance each defence spec misses,
+  up to a *Max specs* limit you choose. With Max DPS it picks one setup and spec plan together, and shows the DPS after
+  your specs land and the time to kill with them.
+- **Defence reduction:** enter specs that have already landed to get the best setup for the lowered Defence.
+- **Protection prayers:** *Auto* picks the overhead that blocks the most, and you're warned if the one you pick
+  doesn't block the monster's attacks.
 - **Prayer saver / slot overrides:** lock chosen slots (e.g. Proselyte) and optimise everything else around them.
 - **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator.
 
@@ -46,8 +52,8 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
 - It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
   those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
 
-To release: merge the data pull request, bump `version` in `build.gradle`, and update the commit in the Plugin Hub
-entry.
+To release: merge the data pull request, bump `version` in `src/main/resources/com/bisfinder/version.properties`, and
+update the commit in the Plugin Hub entry.
 
 Items released after the last data update still work: new variants of known items use the known item's data, and
 new armour, jewellery, capes and shields use RuneLite's own item stats (without special effects).

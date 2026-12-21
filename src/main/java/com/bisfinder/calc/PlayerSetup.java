@@ -8,7 +8,6 @@ public final class PlayerSetup
 	public int strength;
 	public int ranged;
 	public int magic;
-	public int hitpoints;
 	/** Defence level after potions. */
 	public int defence = 99;
 	/** Unboosted magic level (spell unlocks, freeze thresholds). */

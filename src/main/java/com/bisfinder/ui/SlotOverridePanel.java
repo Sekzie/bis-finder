@@ -124,6 +124,7 @@ class SlotOverridePanel extends JPanel
 		return c;
 	}
 
+	/** Opens or closes the section and updates the arrow. */
 	private void toggle()
 	{
 		body.setVisible(header.isSelected());
@@ -198,6 +199,7 @@ class SlotOverridePanel extends JPanel
 		boxes.values().forEach(b -> b.setSelectedIndex(0));
 	}
 
+	/** Prayer saver: fixes each armour slot to the owned item with the highest prayer bonus. */
 	private void fillPrayer()
 	{
 		int[] armour = {Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING};
@@ -205,7 +207,7 @@ class SlotOverridePanel extends JPanel
 		{
 			JComboBox<Option> box = boxes.get(slot);
 			// entry 1 is the highest-prayer item (list is sorted by prayer bonus)
-			if (box.getItemCount() > 1 && ((Option) box.getItemAt(1)).gear.stats.prayer() > 0)
+			if (box.getItemCount() > 1 && box.getItemAt(1).gear.stats.prayer() > 0)
 			{
 				box.setSelectedIndex(1);
 			}

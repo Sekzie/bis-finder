@@ -6,13 +6,17 @@
 2. Git + GitHub: DONE. Private repo https://github.com/Sekzie/bis-finder (commits use the GitHub noreply email).
    Make it public (Settings > General > Danger Zone) only when ready to submit to the Hub.
 3. Hub files: DONE (README, LICENSE BSD-2 by Sekzie, DATA-LICENSE.md, icon.png 48x48, runelite-plugin.properties).
-   The test launcher in src/test is the Hub template's own, so it stays.
+   The test launcher in src/test is the Hub template's own, so it stays. runelite-plugin.properties matches the official
+   example plugin; with build=standard the Hub builds with its own build.gradle, so nothing the plugin needs may depend
+   on our build.gradle (the version lives in version.properties for that reason).
 4. New items: DONE in v0.3.0. New variants of known items (same name, or + "(or)"/"(l)"/...) use that item's data;
    other new armour/jewellery/capes/shields use RuneLite's stats (no effects). New weapons and ammo wait for a data update.
 5. Weekly GitHub Action: DONE (.github/workflows/data-refresh.yml, Mondays 06:00 UTC + manual run). Data PR with a
    summary and tests; formula-change issue (scripts/check_formulas.py, baseline scripts/upstream-formulas.json).
    Permissions set and a manual test run passed (green, 28s) on 2026-12-20.
-6. NEXT, after Weird Gloop replies (or about a week with no reply): make the repo public, then submit the Plugin Hub pull request; later releases = merge data PR, bump version, update the commit in the Hub list.
+6. NEXT, after Weird Gloop replies (or about a week with no reply): make the repo public, then submit the Plugin Hub
+   pull request; later releases = merge data PR, bump the version in src/main/resources/com/bisfinder/version.properties,
+   update the commit in the Hub list.
 
 ### Licensing findings (not legal advice)
 - osrs-dps-calc code is GPL-3.0; its data (cdn/json) has no licence of its own and is described as wiki data.
@@ -26,6 +30,18 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.20 (full review)
+- Plugin Hub: the version now lives in version.properties (read by the plugin and by build.gradle). The Hub builds with
+  its own build.gradle, so the old build-time fill-in would have shown "Version: dev" to Hub users.
+- No compiler warnings with every check on: RuneLite's new sprite ids (gameval SpriteID), a redundant cast removed,
+  the test launcher's generic warning suppressed. Removed the unused PlayerSetup.hitpoints.
+- Spec planner: "with no spec" and "TTK with specs" now use the same exact kill-time method as the table's Avg. TTK
+  (ruby bolts, Keris and Vardorvis included); likely outcomes are no longer under-counted when fewer than three plans
+  exist; land chances are averaged over fights still going (claws on small monsters read low before).
+- Doc comments on every class, public method and non-trivial helper; About text, README and the Reset All warning
+  describe the spec planner, Max specs and the "with specs" rows.
+- New test: a 1000-item bank with every spec weapon stays fast (about 3.5-6 s for all three tabs on Araxxor / Nex).
+
 ## Done in v0.3.19
 - "Prayer bonus" row only shows when something is fixed in Prayer saver / slot overrides.
 - Gear icons nudged 1px right to match the game's Worn Equipment tab (compared pixel by pixel; vertical position was already right).
@@ -34,27 +50,12 @@
 - Stats table: "DPS after specs" (the setup's DPS once every defence spec in the best plan has landed; BGS averaged over its damage) and "TTK with specs" (average kill with the best plan, misses counted). Avg. TTK stays the no-spec wiki number.
 - Special attack section lists the DPS for each way the defence specs can land when there's more than one (e.g. one vs both mauls), and a DPS range plus average for BGS.
 
-## Done in v0.3.17
-- Small gap between the guaranteed-reductions note and the "Spec planner: ON" line.
-
-## Done in v0.3.16
-- "Spec planner: ON" note now wraps to the panel width instead of running off the edge.
-
-## Done in v0.3.15
-- Defence reduction section shows "Spec planner: ON (plans the rest of your bar)" (ON in green) under the note while Spec planner is ticked.
-
-## Done in v0.3.14
-- Spec planner row: "Spec planner" and "Max specs [4]" now share one centre line (BoxLayout), divider removed.
-
-## Done in v0.3.13
-- Spec planner and Max specs side by side again ("[x] Spec planner | Max specs [4]"), both in the small font, with a "|" divider and a bigger gap above the row.
-
-## Done in v0.3.12
-- Defence reduction inputs back to the original compact 4-column grid (DWH hits, Elder maul, BGS dmg, Arclight), under the note.
-- Max specs now stacked under the Spec planner tick box (label + small counter, like the Goal rows), with a gap above Spec planner.
-
-## Done in v0.3.11
-- Fixed the Spec planner / Max specs row overlapping and the Defence reduction grid sitting off to the side (mismatched Swing alignment).
+## Done in v0.3.11 to v0.3.17 (layout polish)
+- Fixed the Spec planner row overlapping and the Defence reduction grid sitting off to the side (mismatched Swing
+  alignment). Defence reduction inputs back to the original compact 4-column grid.
+- "[x] Spec planner   Max specs [4]" on one line in the small font, centred on the same line, with a gap above.
+- Defence reduction section: "Spec planner: ON (plans the rest of your bar)" (ON in green) under the note while it's
+  ticked, wrapped to the panel width with a small gap above.
 
 ## Done in v0.3.10
 - "Max specs" counter (1-4) beside the Spec planner tick box, shown only while it's ticked. Plans (and the setup picked around them) use at most that many specs per kill, counting Defence reduction specs entered in the panel. Saved; Reset All sets it back to 4.
@@ -66,7 +67,7 @@
 
 ## Done in v0.3.8
 - Defence reduction section: note that the entered specs are treated as guaranteed, and to leave them at 0 to let the spec planner weigh misses (tooltip matches).
-- Spec planner re-picks your gear for the Defence each likely outcome leaves (top 3 plans, up to 8 extra gear searches), so kill times count swapping weapons after a defence spec lands. The best plan shows "If Elder maul lands (91%): switch to X (DPS)" when a different weapon becomes best.
+- Spec planner re-picked your gear after each spec outcome and showed "If Elder maul lands: switch to X" (replaced in v0.3.9 by one setup picked around the plan).
 
 ## Done in v0.3.7
 - "Spec planner" tick box in the Goal section turns the spec recommendation on/off (saved; Reset All turns it off).
@@ -131,6 +132,8 @@ Compared every rule in the wiki calculator's source (PlayerVsNPCCalc, BaseCalc, 
 ### Still not modelled (niche)
 - Special attacks the wiki also lacks or only partly models; Soulreaper axe spec; Sunspear finisher; Lightbearer spec regen.
 - Magic secateurs vs tanglefoots (Farming level); Dharok's set (needs current HP).
+- Spec planner: drained Defence recovering during long kills; spec energy regenerating during the kill; spec weapons
+  from another combat style (e.g. a DWH before switching to a bow).
 
 ## Earlier ideas still open
 - Recoil damage (Ring of recoil / suffering, Echo boots) based on damage taken.

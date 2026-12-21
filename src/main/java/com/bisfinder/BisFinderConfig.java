@@ -17,6 +17,7 @@ public interface BisFinderConfig extends Config
 	String GROUP = "bisfinder";
 
 	@AllArgsConstructor
+	/** Attack boosting potions: boost = flat + level * pct / 100. */
 	enum AttackPotion
 	{
 		NONE("None", 0, 0),
@@ -35,6 +36,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@AllArgsConstructor
+	/** Strength boosting potions: boost = flat + level * pct / 100. */
 	enum StrengthPotion
 	{
 		NONE("None", 0, 0),
@@ -53,6 +55,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@AllArgsConstructor
+	/** Ranged boosting potions: boost = flat + level * pct / 100. */
 	enum RangedPotion
 	{
 		NONE("None", 0, 0),
@@ -70,6 +73,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@AllArgsConstructor
+	/** Magic boosts: boost = flat + level * pct / 100. */
 	enum MagicPotion
 	{
 		NONE("None", 0, 0),
@@ -89,6 +93,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@AllArgsConstructor
+	/** Melee prayers, as percentages of attack, strength and defence. */
 	enum MeleePrayer
 	{
 		AUTO("Auto (best)", 100, 100, 100),
@@ -111,6 +116,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@AllArgsConstructor
+	/** Ranged prayers, as percentages of ranged accuracy, ranged strength and defence. */
 	enum RangedPrayer
 	{
 		AUTO("Auto (best)", 100, 100, 100),
@@ -132,6 +138,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@AllArgsConstructor
+	/** Magic prayers: magic accuracy %, magic damage bonus, defence % and magic defence %. */
 	enum MagicPrayer
 	{
 		AUTO("Auto (best)", 100, 0, 100, 100),

@@ -11,6 +11,7 @@ public final class Gear
 	public final Equip stats;
 	public final int slot;
 
+	/** An owned item: the player's own id and name for display, and the stats to calculate with. */
 	public Gear(int displayId, String displayName, Equip stats)
 	{
 		this.displayId = displayId;

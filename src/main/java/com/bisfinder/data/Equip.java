@@ -38,26 +38,31 @@ public final class Equip
 	 */
 	public transient boolean fromRuneLite;
 
+	/** Canonical name (base item for recolours and variants), used for effect checks. */
 	public String name()
 	{
 		return cn != null ? cn : n;
 	}
 
+	/** Version ("Charged", "Inactive", ...), or "" if none. */
 	public String version()
 	{
 		return v == null ? "" : v;
 	}
 
+	/** Weapon category, or "" for non-weapons. */
 	public String category()
 	{
 		return c == null ? "" : c;
 	}
 
+	/** Whether the item uses both hands (blocks the shield slot). */
 	public boolean twoHanded()
 	{
 		return h == 1;
 	}
 
+	/** Attack bonuses, by type. */
 	public int stab()
 	{
 		return o[0];
@@ -83,21 +88,25 @@ public final class Equip
 		return o[4];
 	}
 
+	/** Melee strength bonus. */
 	public int str()
 	{
 		return b[0];
 	}
 
+	/** Ranged strength bonus. */
 	public int rangedStr()
 	{
 		return b[1];
 	}
 
+	/** Magic damage bonus in tenths of a percent (50 = +5%). */
 	public int magicDmg()
 	{
 		return b[2];
 	}
 
+	/** Prayer bonus. */
 	public int prayer()
 	{
 		return b[3];

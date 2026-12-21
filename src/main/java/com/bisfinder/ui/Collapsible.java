@@ -93,6 +93,7 @@ class Collapsible extends JPanel
 		}
 	}
 
+	/** Updates the header text and arrow for the open / closed state. */
 	private void refresh()
 	{
 		boolean open = header.isSelected();

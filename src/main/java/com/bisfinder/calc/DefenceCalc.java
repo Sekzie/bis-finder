@@ -17,6 +17,7 @@ public final class DefenceCalc
 {
 	private static final double SECONDS_PER_TICK = 0.6;
 
+	/** The overhead prayer to assume. */
 	public enum Protect
 	{
 		AUTO("Auto (best prayer)"),
@@ -39,6 +40,7 @@ public final class DefenceCalc
 			return label;
 		}
 
+		/** Whether this prayer protects against an attack the game classes as this style (melee / ranged / magic). */
 		boolean blocks(String style)
 		{
 			return (this == MELEE && "melee".equals(style)) || (this == RANGED && "ranged".equals(style))
@@ -47,6 +49,7 @@ public final class DefenceCalc
 		}
 	}
 
+	/** Damage taken per second from the monster's regular attacks, and how it was worked out. */
 	public static final class Incoming
 	{
 		/** Expected damage taken per second from regular attacks. */
@@ -295,6 +298,7 @@ public final class DefenceCalc
 		return total / attacks.size();
 	}
 
+	/** Index of the player's defence bonus used against this attack style: stab, slash, crush, magic, ranged. */
 	private static int defenceIndex(String style)
 	{
 		switch (style)
@@ -312,6 +316,7 @@ public final class DefenceCalc
 		}
 	}
 
+	/** Damage per second from one of the monster's attacks if it used only that attack. */
 	private static double attackDps(Loadout l, Set<String> names, PlayerSetup p, Target t, Monster.Attack a, List<String> notes)
 	{
 		int idx = defenceIndex(a.d);
@@ -320,6 +325,7 @@ public final class DefenceCalc
 		return damage(l, names, t, a, idx, bonus, defRoll, notes);
 	}
 
+	/** The player's total defence bonus of one type. */
 	private static int defenceBonus(Loadout l, int idx)
 	{
 		int bonus = 0;
@@ -366,6 +372,10 @@ public final class DefenceCalc
 		return (long) (8 + eff) * (bonus + 64);
 	}
 
+	/**
+	 * The monster's average damage per second with this attack: its accuracy against the player's defence roll, its
+	 * max hit, damage-reducing gear (Elysian, Justiciar, Rondache) and its attack speed.
+	 */
 	private static double damage(Loadout l, Set<String> names, Target t, Monster.Attack a, int idx, int bonus, long defRoll,
 		List<String> notes)
 	{
@@ -415,6 +425,7 @@ public final class DefenceCalc
 		return dist.expected() / (speed * SECONDS_PER_TICK);
 	}
 
+	/** Adds a line to the notes once (when they're being collected). */
 	private static void note(List<String> notes, String s)
 	{
 		if (notes != null && !notes.contains(s))

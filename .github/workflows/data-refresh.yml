@@ -101,7 +101,7 @@ jobs:
           body=$(printf '%s\n\n%s\n\n%s\n' \
             "Weekly refresh from the OSRS Wiki DPS calculator data (upstream commit \`$upstream\`). The tests passed on the new data." \
             "$summary" \
-            "Before releasing: merge this, bump \`version\` in build.gradle, and update the commit in the Plugin Hub entry.")
+            "Before releasing: merge this, bump \`version\` in src/main/resources/com/bisfinder/version.properties, and update the commit in the Plugin Hub entry.")
           if [ "$(gh pr view "$branch" --json state -q .state 2>/dev/null)" = "OPEN" ]; then
             gh pr edit "$branch" --title "$title" --body "$body"
           else

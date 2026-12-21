@@ -30,7 +30,11 @@ dependencies {
 layout.buildDirectory.set(file("${System.getProperty('user.home')}/.bis-finder/build"))
 
 group = 'com.bisfinder'
-version = '0.3.19'
+// The version lives in src/main/resources/com/bisfinder/version.properties, which the plugin reads directly. It can't be
+// filled in at build time here: the Plugin Hub builds with its own build.gradle ("build=standard").
+def versionProps = new Properties()
+file('src/main/resources/com/bisfinder/version.properties').withInputStream { versionProps.load(it) }
+version = versionProps.getProperty('version')
 
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
@@ -43,12 +47,4 @@ tasks.register('runClient', JavaExec) {
 	mainClass = 'com.bisfinder.BisFinderPluginTest'
 	jvmArgs '-ea'
 	args '--developer-mode'
-}
-
-// Put the version above into the plugin, so the panel's "Version:" line always matches the build.
-processResources {
-	inputs.property('version', project.version)
-	filesMatching('com/bisfinder/version.properties') {
-		expand(version: project.version)
-	}
 }

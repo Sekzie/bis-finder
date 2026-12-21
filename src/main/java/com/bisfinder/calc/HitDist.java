@@ -17,6 +17,7 @@ final class HitDist
 		miss = new double[size];
 	}
 
+	/** No damage at all. */
 	static HitDist zero()
 	{
 		HitDist d = new HitDist(1);
@@ -48,6 +49,7 @@ final class HitDist
 		return d;
 	}
 
+	/** A change to a hit's damage, e.g. halving it or subtracting flat armour. */
 	interface DamageMap
 	{
 		/** Returns the new damage for a hit of {@code dmg}. */
@@ -217,6 +219,7 @@ final class HitDist
 		return d;
 	}
 
+	/** Chance the hitsplat is an accurate hit. */
 	double accuracy()
 	{
 		double s = 0;
@@ -227,6 +230,7 @@ final class HitDist
 		return s;
 	}
 
+	/** Average damage. */
 	double expected()
 	{
 		double e = 0;
@@ -237,6 +241,7 @@ final class HitDist
 		return e;
 	}
 
+	/** Highest damage with any chance. */
 	int max()
 	{
 		for (int i = acc.length - 1; i >= 0; i--)
@@ -249,6 +254,7 @@ final class HitDist
 		return 0;
 	}
 
+	/** An independent copy. */
 	private HitDist copy()
 	{
 		HitDist d = new HitDist(acc.length);

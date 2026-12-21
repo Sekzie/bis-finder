@@ -13,6 +13,7 @@ public final class Loadout
 	/** Dart loaded into a blowpipe, if any. */
 	public Gear dart;
 
+	/** An empty loadout. */
 	public Loadout()
 	{
 		items = new Gear[Slots.COUNT];
@@ -26,21 +27,25 @@ public final class Loadout
 		dart = o.dart;
 	}
 
+	/** An independent copy (the item array is copied; the items themselves are shared). */
 	public Loadout copy()
 	{
 		return new Loadout(this);
 	}
 
+	/** The item in a slot ({@link Slots}), or null. */
 	public Gear get(int slot)
 	{
 		return items[slot];
 	}
 
+	/** Puts an item in a slot, or empties it with null. */
 	public void set(int slot, Gear g)
 	{
 		items[slot] = g;
 	}
 
+	/** The weapon, or null when unarmed. */
 	public Gear weapon()
 	{
 		return items[Slots.WEAPON];

@@ -168,16 +168,19 @@ public final class DpsCalc
 		return new DpsCalc(l, p, t, spec, explain).run();
 	}
 
+	/** An ordered set of item names. */
 	private static Set<String> set(String... s)
 	{
 		return new LinkedHashSet<>(Arrays.asList(s));
 	}
 
+	/** An ordered set of monster ids. */
 	private static Set<Integer> ids(Integer... i)
 	{
 		return new LinkedHashSet<>(Arrays.asList(i));
 	}
 
+	/** Adds a line to the Active effects list (only when explaining a result, and only once). */
 	private void note(String s)
 	{
 		if (notes != null && !notes.contains(s))
@@ -188,6 +191,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- equipment checks
 
+	/** Whether any of these items is worn. */
 	private boolean wearing(String... n)
 	{
 		for (String s : n)
@@ -200,6 +204,7 @@ public final class DpsCalc
 		return false;
 	}
 
+	/** Whether all of these items are worn. */
 	private boolean wearingAll(String... n)
 	{
 		for (String s : n)
@@ -270,6 +275,7 @@ public final class DpsCalc
 		return wn.equals("Crystal bow") || wn.contains("Bow of Faerdhinen");
 	}
 
+	/** Crystal armour pieces worn, weighted as the bonus counts them: helm 1, legs 2, body 3. */
 	private int crystalPieces()
 	{
 		return (wearing("Crystal helm") ? 1 : 0) + (wearing("Crystal legs") ? 2 : 0) + (wearing("Crystal body") ? 3 : 0);
@@ -320,6 +326,7 @@ public final class DpsCalc
 		return wn.equals("Magic shortbow") || wn.equals("Magic shortbow (i)");
 	}
 
+	/** Charged revenant weapons (and their upgrades) get their wilderness bonus. */
 	private boolean revWeaponBuff()
 	{
 		if (!p.inWilderness || weapon == null || !"Charged".equals(weapon.stats.version()))
@@ -386,6 +393,7 @@ public final class DpsCalc
 		return p.markOfDarkness && l.spell != null && l.spell.isDemonbane() && t.has("demon");
 	}
 
+	/** Whether this attack is a demonbane one (spell, Scorching bow, or a demonbane melee weapon). */
 	private boolean usingDemonbane()
 	{
 		switch (type)
@@ -413,6 +421,7 @@ public final class DpsCalc
 		return type == Type.MAGIC;
 	}
 
+	/** Amulet of avarice against revenants. */
 	private boolean avarice()
 	{
 		return wearing("Amulet of avarice") && t.name.startsWith("Revenant");
@@ -486,12 +495,14 @@ public final class DpsCalc
 		return type == Type.CRUSH && highestOffensive() == Type.CRUSH;
 	}
 
+	/** Monsters that always take your max hit in this combat style (wiki calculator list). */
 	private boolean alwaysMax()
 	{
 		return (type == Type.MAGIC && ALWAYS_MAX_MAGIC.contains(t.id)) || (type == Type.RANGED && ALWAYS_MAX_RANGED.contains(t.id))
 			|| (melee() && ALWAYS_MAX_MELEE.contains(t.id));
 	}
 
+	/** Yama's Glyphic Attenuation phase. */
 	private boolean glyphic()
 	{
 		return t.base.v != null && t.base.v.contains("Glyphic Attenuation");
@@ -547,6 +558,7 @@ public final class DpsCalc
 		return new int[]{min, max};
 	}
 
+	/** Smoke staves (and the Twinflame staff), which boost standard spells. */
 	private boolean smokeStaff()
 	{
 		return wearing("Smoke battlestaff", "Mystic smoke staff", "Twinflame staff");
@@ -575,6 +587,7 @@ public final class DpsCalc
 		return 0; // invalid
 	}
 
+	/** Adds up the worn gear's bonuses (ammo only when the weapon fires it), filling the equipment totals. */
 	private void sumEquipment()
 	{
 		int ammo = ammoState();
@@ -653,6 +666,7 @@ public final class DpsCalc
 		}
 	}
 
+	/** The attack bonus for the current attack type. */
 	private int attackBonus()
 	{
 		switch (type)
@@ -672,6 +686,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- speed
 
+	/** Ticks between attacks, after rapid stance and weapon-specific changes. */
 	private int attackSpeed()
 	{
 		int speed = weapon == null || weapon.stats.sp <= 0 ? 4 : weapon.stats.sp;
@@ -707,6 +722,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- defence roll
 
+	/** Which of the monster's defences the attack rolls against (some specs hit a fixed style). */
 	private Type defenceStyle()
 	{
 		if (spec)
@@ -732,6 +748,7 @@ public final class DpsCalc
 		return type;
 	}
 
+	/** "stab", "crush", "ranged (heavy)" and so on, as shown in the results. */
 	private String attackTypeLabel()
 	{
 		Type ds = defenceStyle();
@@ -753,6 +770,7 @@ public final class DpsCalc
 		}
 	}
 
+	/** The monster's defence roll against this attack (defence or magic level, bonus, raid scaling). */
 	private long defenceRoll()
 	{
 		Type ds = defenceStyle();
@@ -800,6 +818,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- melee
 
+	/** Melee attack roll: effective attack level times (attack bonus + 64), with all accuracy boosts. */
 	private long meleeAttackRoll()
 	{
 		int eff = p.attack * p.meleeAccuracyPct / 100;
@@ -936,6 +955,7 @@ public final class DpsCalc
 		return roll;
 	}
 
+	/** Melee {min, max} hit, with all strength and damage boosts. */
 	private int[] meleeMaxHit()
 	{
 		int eff = p.strength * p.meleeStrengthPct / 100;
@@ -1112,6 +1132,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- ranged
 
+	/** Twisted bow scaling of an accuracy or damage value by the monster's magic (wiki formula). */
 	private static int tbowScale(int current, int magic, boolean accuracy)
 	{
 		int factor = accuracy ? 10 : 14;
@@ -1123,12 +1144,14 @@ public final class DpsCalc
 		return (int) ((long) current * bonus / 100);
 	}
 
+	/** The magic value the Twisted bow scales with: the higher of magic level and magic attack, capped. */
 	private int tbowMagic()
 	{
 		int cap = t.has("xerician") ? 350 : 250;
 		return Math.min(cap, Math.max(t.magicLevel, t.magicAttack));
 	}
 
+	/** Ranged attack roll: effective ranged level times (ranged bonus + 64), with all accuracy boosts. */
 	private long rangedAttackRoll()
 	{
 		int eff = p.ranged * p.rangedAccuracyPct / 100;
@@ -1208,6 +1231,7 @@ public final class DpsCalc
 		return roll;
 	}
 
+	/** Ranged {min, max} hit, with all strength and damage boosts (and special weapons like holy water). */
 	private int[] rangedMaxHit()
 	{
 		boolean strScaling = wearing("Eclipse atlatl", "Hunter's spear");
@@ -1355,6 +1379,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- magic
 
+	/** Whether this spell can be cast with the current weapon and on this monster. */
 	private boolean spellAllowed(Spell s)
 	{
 		if (s == null)
@@ -1387,6 +1412,7 @@ public final class DpsCalc
 		return s != Spell.CRUMBLE_UNDEAD || t.has("undead");
 	}
 
+	/** Magic attack roll: effective magic level times (magic bonus + 64), with all accuracy boosts. */
 	private long magicAttackRoll()
 	{
 		int eff = p.magic * p.magicAccuracyPct / 100;
@@ -1493,6 +1519,7 @@ public final class DpsCalc
 		return roll;
 	}
 
+	/** Base max hit of a powered staff's built-in spell (tridents, sanguinesti, shadow, ...). */
 	private int builtInMax()
 	{
 		int m = p.magic;
@@ -1583,6 +1610,7 @@ public final class DpsCalc
 		}
 	}
 
+	/** Magic {min, max} hit: the spell's or staff's base, then magic damage and other boosts. */
 	private int[] magicMaxHit()
 	{
 		Spell spell = l.spell;
@@ -1719,6 +1747,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- accuracy
 
+	/** The standard OSRS hit chance from an attack roll and a defence roll. */
 	static double normalAccuracy(long atk, long def)
 	{
 		if (atk < 0)
@@ -1758,6 +1787,7 @@ public final class DpsCalc
 			: a * (4 * a + 5) / 6 / (a + 1) / (d + 1);
 	}
 
+	/** The attack roll for the current combat style. */
 	private long attackRoll()
 	{
 		switch (type)
@@ -1772,6 +1802,7 @@ public final class DpsCalc
 		}
 	}
 
+	/** Chance to hit from the attack and defence rolls, with monster-specific exceptions (always-hit phases, ...). */
 	private double hitChance(long atk, long def)
 	{
 		if (GUARANTEED_ACCURACY_IDS.contains(t.id) || P2_WARDEN_IDS.contains(t.id))
@@ -1839,11 +1870,13 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- immunity
 
+	/** Any tier of vampyre. */
 	private boolean isVampyre()
 	{
 		return t.has("vampyre1") || t.has("vampyre2") || t.has("vampyre3");
 	}
 
+	/** Whether this monster can't be damaged by this attack at all (style or weapon immunity). */
 	private boolean immune()
 	{
 		if (melee() && MELEE_IMMUNE_IDS.contains(t.id))
@@ -1917,6 +1950,7 @@ public final class DpsCalc
 
 	// ---------------------------------------------------------------- distribution
 
+	/** Works out the whole result: rolls, hit chance, max hit, the hitsplat distributions, then DPS. */
 	private Eval run()
 	{
 		for (int slot = 0; slot < Slots.COUNT; slot++)
@@ -2015,6 +2049,7 @@ public final class DpsCalc
 		return result;
 	}
 
+	/** The hitsplats one attack makes (most weapons one, claws and multi-hit specs several), before target effects. */
 	private List<HitDist> buildSplats(double acc, int min, int max, long atk)
 	{
 		HitDist std = HitDist.linear(acc, min, max);
@@ -2255,6 +2290,7 @@ public final class DpsCalc
 		return null;
 	}
 
+	/** Enchanted bolt effects (proc chance and extra damage), including the Zaryte crossbow's boost. */
 	private HitDist applyBolts(HitDist h)
 	{
 		boolean zcb = wearing("Zaryte crossbow");
@@ -2304,6 +2340,7 @@ public final class DpsCalc
 		return h;
 	}
 
+	/** Monster rules applied to each hitsplat: damage caps, flat armour, Corporeal Beast halving, and so on. */
 	private List<HitDist> applyTargetEffects(List<HitDist> splats)
 	{
 		List<HitDist> out = new ArrayList<>(splats.size());
@@ -2595,17 +2632,33 @@ public final class DpsCalc
 	 */
 	public static double timeToKill(Loadout l, PlayerSetup p, Target t, Eval e)
 	{
+		double[] htk = hitsToKill(l, p, t, e);
+		if (htk == null)
+		{
+			return e.dps > 0 ? t.hp / e.dps : 0;
+		}
+		return htk[t.hp] * e.speed * SECONDS_PER_TICK;
+	}
+
+	/**
+	 * Expected number of attacks to kill from each HP 0..{@code t.hp}, with the damage recalculated at each HP when it
+	 * depends on HP (see {@link #timeToKill(Loadout, PlayerSetup, Target, Eval)}). Null when the damage distribution
+	 * isn't known (use HP / DPS instead).
+	 */
+	static double[] hitsToKill(Loadout l, PlayerSetup p, Target t, Eval e)
+	{
 		boolean ruby = l.style.type == Type.RANGED && l.weapon() != null && "Crossbow".equals(l.weapon().stats.category())
 			&& (l.names().contains("Ruby bolts (e)") || l.names().contains("Ruby dragon bolts (e)"));
 		boolean keris = l.names().contains("Keris partisan of the sun") && t.isToa();
 		if (!t.hpDependent() && !ruby && !keris)
 		{
-			return timeToKill(e, t.hp);
+			return hitsToKill(e, t.hp);
 		}
 		if (e.expected <= 0)
 		{
-			return 0;
+			return null;
 		}
+		// the damage only changes at a few HP thresholds, so cache it by what it depends on
 		Map<String, double[]> cache = new HashMap<>();
 		double[] htk = new double[t.hp + 1];
 		for (int h = 1; h <= t.hp; h++)
@@ -2620,7 +2673,7 @@ public final class DpsCalc
 			}
 			if (pmf == null || pmf.length == 0 || pmf[0] >= 1)
 			{
-				return e.dps > 0 ? t.hp / e.dps : 0;
+				return null;
 			}
 			double v = 1.0;
 			for (int d = 1; d <= Math.min(h - 1, pmf.length - 1); d++)
@@ -2629,7 +2682,7 @@ public final class DpsCalc
 			}
 			htk[h] = v / (1 - pmf[0]);
 		}
-		return htk[t.hp] * e.speed * SECONDS_PER_TICK;
+		return htk;
 	}
 
 	/** Zulrah re-rolls hits over 50 into 45-50. */
@@ -2690,6 +2743,7 @@ public final class DpsCalc
 		return fromTotals(totals);
 	}
 
+	/** Burning claws' spec: three accuracy rolls, each with a lower damage range (burn not included). */
 	private static HitDist burningClawSpec(double acc, int max)
 	{
 		Map<Integer, Double> totals = new HashMap<>();
@@ -2724,6 +2778,7 @@ public final class DpsCalc
 		return fromTotals(totals);
 	}
 
+	/** A distribution from total-damage probabilities, counted as accurate hits. */
 	private static HitDist fromTotals(Map<Integer, Double> totals)
 	{
 		int top = 0;

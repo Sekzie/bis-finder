@@ -43,15 +43,6 @@ class ResultView extends JPanel
 		{
 			styleText = r.loadout.spell.displayName + " (autocast)";
 		}
-		int prayer = 0;
-		for (int slot = 0; slot < Slots.COUNT; slot++)
-		{
-			if (r.loadout.get(slot) != null)
-			{
-				prayer += r.loadout.get(slot).stats.prayer();
-			}
-		}
-
 		// results table, laid out like the OSRS Wiki DPS calculator's
 		JPanel table = new JPanel(new GridLayout(0, 2, 1, 1));
 		table.setBackground(ColorScheme.BORDER_COLOR);
@@ -79,6 +70,14 @@ class ResultView extends JPanel
 		if (!lockedSlots.isEmpty())
 		{
 			// only matters when you've fixed slots in Prayer saver / slot overrides (mostly ironmen saving prayer)
+			int prayer = 0;
+			for (int slot = 0; slot < Slots.COUNT; slot++)
+			{
+				if (r.loadout.get(slot) != null)
+				{
+					prayer += r.loadout.get(slot).stats.prayer();
+				}
+			}
 			addRow(table, "Prayer bonus", (prayer >= 0 ? "+" : "") + prayer, ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		}
 		table.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -223,6 +222,7 @@ class ResultView extends JPanel
 		}
 	}
 
+	/** One label / value row of the stats table. */
 	private static void addRow(JPanel table, String label, String value, Color valueColor, boolean bold, String tip)
 	{
 		JLabel l = new JLabel(label);
@@ -245,6 +245,7 @@ class ResultView extends JPanel
 		table.add(v);
 	}
 
+	/** A number without decimals when it's whole ("5", "4.67"). */
 	private static String trim(double v)
 	{
 		return Math.abs(v - Math.round(v)) < 0.01 ? String.valueOf(Math.round(v)) : String.format("%.2f", v);
@@ -308,6 +309,7 @@ class ResultView extends JPanel
 		return String.format("%d:%02d", whole / 60, whole % 60);
 	}
 
+	/** "93.3s (1:33)", or "-" for no time. */
 	private static String time(double seconds)
 	{
 		if (seconds <= 0)
@@ -318,6 +320,7 @@ class ResultView extends JPanel
 		return String.format("%.1fs (%d:%02d)", seconds, whole / 60, whole % 60);
 	}
 
+	/** A light grey label in RuneLite's small font. */
 	private static JLabel small(String text)
 	{
 		JLabel l = new JLabel(text);
@@ -326,6 +329,7 @@ class ResultView extends JPanel
 		return l;
 	}
 
+	/** A white bold section heading. */
 	private static JLabel header(String text)
 	{
 		JLabel l = new JLabel(text);
@@ -334,6 +338,7 @@ class ResultView extends JPanel
 		return l;
 	}
 
+	/** Wraps a component to fill the width at the left (room is left for wrapped HTML labels to grow). */
 	private static JPanel left(Component c)
 	{
 		JPanel p = new JPanel(new BorderLayout());
@@ -344,6 +349,7 @@ class ResultView extends JPanel
 		return p;
 	}
 
+	/** Empty vertical space. */
 	private static Component gap(int h)
 	{
 		JPanel p = new JPanel();

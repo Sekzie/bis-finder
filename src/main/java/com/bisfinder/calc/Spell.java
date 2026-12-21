@@ -58,6 +58,7 @@ public enum Spell
 	UNDEAD_GRASP("Undead Grasp", Book.ARCEUUS, null, 79, 24),
 	DARK_DEMONBANE("Dark Demonbane", Book.ARCEUUS, null, 82, 30);
 
+	/** The spellbook a spell belongs to. */
 	public enum Book
 	{
 		STANDARD, ANCIENT, ARCEUUS

@@ -57,7 +57,7 @@ public class CalcTest
 	private static PlayerSetup maxed(boolean prayers)
 	{
 		PlayerSetup p = new PlayerSetup();
-		p.attack = p.strength = p.ranged = p.magic = p.baseMagic = p.hitpoints = 99;
+		p.attack = p.strength = p.ranged = p.magic = p.baseMagic = 99;
 		if (prayers)
 		{
 			p.meleeAccuracyPct = 120;
@@ -356,6 +356,40 @@ public class CalcTest
 		long ms = System.currentTimeMillis() - start;
 		System.out.println("400 RANDOM ITEMS took " + ms + " ms");
 		assertTrue("too slow: " + ms + " ms", ms < 10000);
+	}
+
+	@Test
+	public void bigBankWithSpecWeaponsIsFast()
+	{
+		// worst case for the spec planner: a big bank plus every defence and damage spec weapon, on long kills
+		List<Gear> all = new ArrayList<>();
+		for (int id = 0; id < 40000; id++)
+		{
+			Equip e = data.item(id);
+			if (e != null && e.id == id && Slots.fromWiki(e.s) >= 0)
+			{
+				all.add(new Gear(id, e.n, data.charged(e)));
+			}
+		}
+		java.util.Collections.shuffle(all, new java.util.Random(7));
+		List<Gear> owned = new ArrayList<>(all.subList(0, 1000));
+		for (String n : new String[]{"Elder maul", "Dragon warhammer", "Bandos godsword", "Arclight", "Dragon claws", "Burning claws",
+			"Abyssal dagger", "Voidwaker", "Inquisitor's mace", "Abyssal whip", "Zaryte crossbow", "Accursed sceptre"})
+		{
+			owned.add(gear(n));
+		}
+		for (String monster : new String[]{"Araxxor", "Nex"})
+		{
+			long start = System.currentTimeMillis();
+			Optimizer opt = new Optimizer(owned, maxed(true), new Target(monster(monster, null), null));
+			for (Optimizer.Group g : Optimizer.Group.values())
+			{
+				opt.best(g);
+			}
+			long ms = System.currentTimeMillis() - start;
+			System.out.println("1000 ITEMS + SPEC WEAPONS vs " + monster + " took " + ms + " ms");
+			assertTrue("too slow: " + ms + " ms", ms < 20000);
+		}
 	}
 
 	@Test

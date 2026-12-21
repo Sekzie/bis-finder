@@ -15,7 +15,7 @@ import java.awt.image.BufferedImage;
 import java.util.Set;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
-import net.runelite.api.SpriteID;
+import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.util.AsyncBufferedImage;
@@ -30,19 +30,20 @@ public class EquipmentGrid extends JPanel
 
 	/** slot, column, row, placeholder sprite */
 	private static final int[][] LAYOUT = {
-		{Slots.HEAD, 1, 0, SpriteID.EQUIPMENT_SLOT_HEAD},
-		{Slots.CAPE, 0, 1, SpriteID.EQUIPMENT_SLOT_CAPE},
-		{Slots.NECK, 1, 1, SpriteID.EQUIPMENT_SLOT_NECK},
-		{Slots.AMMO, 2, 1, SpriteID.EQUIPMENT_SLOT_AMMUNITION},
-		{Slots.WEAPON, 0, 2, SpriteID.EQUIPMENT_SLOT_WEAPON},
-		{Slots.BODY, 1, 2, SpriteID.EQUIPMENT_SLOT_TORSO},
-		{Slots.SHIELD, 2, 2, SpriteID.EQUIPMENT_SLOT_SHIELD},
-		{Slots.LEGS, 1, 3, SpriteID.EQUIPMENT_SLOT_LEGS},
-		{Slots.HANDS, 0, 4, SpriteID.EQUIPMENT_SLOT_HANDS},
-		{Slots.FEET, 1, 4, SpriteID.EQUIPMENT_SLOT_FEET},
-		{Slots.RING, 2, 4, SpriteID.EQUIPMENT_SLOT_RING},
+		{Slots.HEAD, 1, 0, SpriteID.Wornicons.HEAD},
+		{Slots.CAPE, 0, 1, SpriteID.Wornicons.CAPE},
+		{Slots.NECK, 1, 1, SpriteID.Wornicons.NECK},
+		{Slots.AMMO, 2, 1, SpriteID.Wornicons.AMMUNITION},
+		{Slots.WEAPON, 0, 2, SpriteID.Wornicons.WEAPON},
+		{Slots.BODY, 1, 2, SpriteID.Wornicons.TORSO},
+		{Slots.SHIELD, 2, 2, SpriteID.Wornicons.SHIELD},
+		{Slots.LEGS, 1, 3, SpriteID.Wornicons.LEGS},
+		{Slots.HANDS, 0, 4, SpriteID.Wornicons.HANDS},
+		{Slots.FEET, 1, 4, SpriteID.Wornicons.FEET},
+		{Slots.RING, 2, 4, SpriteID.Wornicons.RING},
 	};
 
+	/** The grid for one loadout; slots the player fixed get an orange outline. */
 	public EquipmentGrid(Loadout loadout, Set<Integer> lockedSlots, ItemManager itemManager, SpriteManager spriteManager)
 	{
 		setLayout(null);
@@ -100,7 +101,7 @@ public class EquipmentGrid extends JPanel
 		{
 			this.blocked = blocked;
 			this.locked = locked;
-			spriteManager.getSpriteAsync(SpriteID.EQUIPMENT_SLOT_TILE, 0, img ->
+			spriteManager.getSpriteAsync(SpriteID.Miscgraphics.EQUIPMENT_SLOT_TILE, 0, img ->
 			{
 				tile = img;
 				repaint();
@@ -123,6 +124,7 @@ public class EquipmentGrid extends JPanel
 			}
 		}
 
+		/** The item's name and bonuses, shown when hovering its slot. */
 		private static String tooltip(Gear g)
 		{
 			Equip s = g.stats;

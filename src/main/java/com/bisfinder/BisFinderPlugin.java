@@ -160,6 +160,7 @@ public class BisFinderPlugin extends Plugin
 		clientThread.invokeLater(this::refreshFromSavedBank);
 	}
 
+	/** Loads this account's saved bank list (client thread) and shows it in the panel. */
 	private void refreshFromSavedBank()
 	{
 		if (client.getGameState() != GameState.LOGGED_IN)
@@ -219,6 +220,7 @@ public class BisFinderPlugin extends Plugin
 		return mn.equals(tk) || mn.contains(tk) || tk.contains(singular(mn));
 	}
 
+	/** Rough singular of a task name ("Abyssal demons" -> "abyssal demon"), to match monster names. */
 	private static String singular(String s)
 	{
 		if (s.endsWith("ies"))
@@ -375,6 +377,7 @@ public class BisFinderPlugin extends Plugin
 		return out;
 	}
 
+	/** The magic tab's "Assumes" text: potion, prayer, spell and magic buffs. */
 	private static String magicText(BisFinderPanel.Request req, boolean spellUsable)
 	{
 		String out = "";
@@ -419,11 +422,13 @@ public class BisFinderPlugin extends Plugin
 		return out;
 	}
 
+	/** Smelling salts or Overload (+) if ticked: they boost every style. Null otherwise. */
 	private static String allStatPotion(BisFinderPanel.Request req)
 	{
 		return req.smellingSalts ? "Smelling salts" : req.overload ? "Overload (+)" : null;
 	}
 
+	/** The melee tab's potion text. */
 	private String meleePotionText(BisFinderPanel.Request req)
 	{
 		if (allStatPotion(req) != null)
@@ -445,11 +450,13 @@ public class BisFinderPlugin extends Plugin
 		return noA ? s.toString() : noS ? a.toString() : a + " + " + s;
 	}
 
+	/** A potion's name, or "no potion". */
 	private static String potionText(Object potion)
 	{
 		return potion == null || potion.toString().equals("None") ? "no potion" : potion.toString();
 	}
 
+	/** A prayer's name, or "no prayer". */
 	private static String prayerText(Object prayer)
 	{
 		return prayer == null || prayer.toString().equals("None") ? "no prayer" : prayer.toString();
@@ -488,6 +495,7 @@ public class BisFinderPlugin extends Plugin
 		return pray >= 34 ? BisFinderConfig.MeleePrayer.ULTIMATE : BisFinderConfig.MeleePrayer.NONE;
 	}
 
+	/** Best ranged prayer this account can use: its prayer and defence levels and unlocks. */
 	private BisFinderConfig.RangedPrayer bestRangedPrayer()
 	{
 		int pray = client.getRealSkillLevel(Skill.PRAYER);
@@ -502,6 +510,7 @@ public class BisFinderPlugin extends Plugin
 		return pray >= 44 ? BisFinderConfig.RangedPrayer.EAGLE_EYE : BisFinderConfig.RangedPrayer.NONE;
 	}
 
+	/** Best magic prayer this account can use: its prayer and defence levels and unlocks. */
 	private BisFinderConfig.MagicPrayer bestMagicPrayer()
 	{
 		int pray = client.getRealSkillLevel(Skill.PRAYER);
@@ -554,7 +563,6 @@ public class BisFinderPlugin extends Plugin
 		{
 			p.defence = def + 5 + def * 15 / 100;
 		}
-		p.hitpoints = client.getRealSkillLevel(Skill.HITPOINTS);
 
 		BisFinderConfig.MeleePrayer mpr = req.meleePrayer != null ? req.meleePrayer : config.meleePrayer();
 		BisFinderConfig.RangedPrayer rpr = req.rangedPrayer != null ? req.rangedPrayer : config.rangedPrayer();
@@ -632,6 +640,7 @@ public class BisFinderPlugin extends Plugin
 		}
 	}
 
+	/** Item ids in a container, as their base item (noted and placeholder forms canonicalised, placeholders skipped). */
 	private Set<Integer> idsOf(ItemContainer container)
 	{
 		Set<Integer> ids = new LinkedHashSet<>();

@@ -201,6 +201,10 @@ public class BisFinderPanel extends PluginPanel
 	/** True while the panel is being filled in by code, so those changes aren't saved back. */
 	private boolean restoring;
 
+	/**
+	 * Builds the panel. {@code taskCheck} and {@code wildernessCheck} pre-tick Slayer task and Wilderness for a picked
+	 * monster; {@code onCalculate} runs when Find BIS Setup is pressed.
+	 */
 	public BisFinderPanel(List<Monster> monsters, ItemManager itemManager, SpriteManager spriteManager,
 		Predicate<Monster> taskCheck, Predicate<Monster> wildernessCheck, Consumer<Request> onCalculate)
 	{
@@ -586,6 +590,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 	}
 
+	/** The energy and a short label ("DWH ×2, BGS") for the defence reductions entered. */
 	private static SpecPlan specPlan(Target.Reductions r)
 	{
 		List<String> parts = new ArrayList<>();
@@ -610,6 +615,7 @@ public class BisFinderPanel extends PluginPanel
 
 	private static final String AUTO_SPELL = "Auto (best DPS)";
 
+	/** The Spell dropdown's entries: the automatic choice first, then every spell. */
 	private static String[] spellNames()
 	{
 		Spell[] all = Spell.values();
@@ -622,6 +628,7 @@ public class BisFinderPanel extends PluginPanel
 		return out;
 	}
 
+	/** The spell picked in the dropdown, or null for the automatic choice. */
 	private Spell selectedSpell()
 	{
 		int i = spell.getSelectedIndex();
@@ -659,16 +666,17 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Results assume the potions and prayers you tick are kept up for the whole fight.<br>"
 		+ "&bull; Tick Slayer task only if you're on task: it decides the slayer helm bonus.<br>"
 		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
-		+ "&bull; The Special attack section compares every spec plan by average kill time, counting the chance each "
-		+ "defence spec misses. It assumes a full spec bar at the start of each kill. With Max DPS and Spec planner ticked, "
-		+ "the setup shown is the one that kills fastest on average with its plan.<br>"
+		+ "&bull; Spec planner (Goal section) compares every way to spend your spec bar, up to Max specs, by average kill "
+		+ "time, counting the chance each defence spec misses. It assumes a full bar at the start of each kill. With Max DPS, "
+		+ "the setup shown is the one that kills fastest on average with its plan. Untick it for the plain best setup.<br>"
 		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"
 		+ "&bull; Only gear you have the levels to wear is used (see the plugin settings).<br>"
 		+ "&bull; Uncharged items are treated as charged unless you turn that off in the settings.<br>"
 		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions aren't included.<br>"
-		+ "&bull; Special attacks shown are optional extras on top of the setup.<br>"
+		+ "&bull; DPS after specs and TTK with specs show what the spec plan adds; the other numbers are without specs, "
+		+ "like the wiki calculator.<br>"
 		+ "&bull; This is a beta: if a number looks off, please use Send Feedback.<br><br>"
 		+ "<b>Thanks</b><br>"
 		+ "A big thank you to the <b>OSRS Wiki</b> and the <b>Wiki DPS calculator</b> team for the item and monster data "
@@ -736,7 +744,7 @@ public class BisFinderPanel extends PluginPanel
 		return footer;
 	}
 
-	/** The plugin version, filled in from build.gradle when the plugin is built. */
+	/** The plugin version from version.properties ("dev" if it can't be read). */
 	private static String version()
 	{
 		try (InputStream in = BisFinderPanel.class.getResourceAsStream("/com/bisfinder/version.properties"))
@@ -745,8 +753,8 @@ public class BisFinderPanel extends PluginPanel
 			{
 				Properties pr = new Properties();
 				pr.load(in);
-				String v = pr.getProperty("version", "");
-				if (!v.isEmpty() && !v.contains("$"))
+				String v = pr.getProperty("version", "").trim();
+				if (!v.isEmpty())
 				{
 					return v;
 				}
@@ -763,8 +771,8 @@ public class BisFinderPanel extends PluginPanel
 	private static final Color RESET_RED = new Color(170, 40, 40);
 
 	private static final String RESET_WARNING = "<html><div style='width:220px'>"
-		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, potions, prayers, "
-		+ "spell and buffs, raid settings, defence reductions and slot overrides. Your results will be cleared too.<br><br>"
+		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spec planner, potions, "
+		+ "prayers, spell and buffs, raid settings, defence reductions and slot overrides. Your results will be cleared too.<br><br>"
 		+ "Your saved bank items are kept.<br><br>Reset everything?</div></html>";
 
 	/** Solid-coloured button with white text that lightens on hover. */
@@ -803,11 +811,13 @@ public class BisFinderPanel extends PluginPanel
 		return p;
 	}
 
+	/** A whole-number spinner starting at 0. */
 	private static JSpinner spinner(int min, int max)
 	{
 		return new JSpinner(new SpinnerNumberModel(0, min, max, 1));
 	}
 
+	/** A label in RuneLite's small font. */
 	private static JLabel small(String s)
 	{
 		JLabel l = new JLabel(s);
@@ -815,6 +825,7 @@ public class BisFinderPanel extends PluginPanel
 		return l;
 	}
 
+	/** Wraps a component so it sits at the left of its row. */
 	private static JPanel left(Component c)
 	{
 		JPanel p = new JPanel(new BorderLayout());
@@ -822,6 +833,7 @@ public class BisFinderPanel extends PluginPanel
 		return p;
 	}
 
+	/** Refills the monster list from the search text and Bosses only, keeping the selection if it's still listed. */
 	private void filter()
 	{
 		String q = search.getText().trim().toLowerCase();
@@ -847,6 +859,7 @@ public class BisFinderPanel extends PluginPanel
 		monsterChanged();
 	}
 
+	/** Updates everything that depends on the monster: header note, slayer / wilderness ticks, phases, melee specs. */
 	private void monsterChanged()
 	{
 		Monster m = (Monster) monsterBox.getSelectedItem();
@@ -1105,6 +1118,7 @@ public class BisFinderPanel extends PluginPanel
 		overrides.setOnChange(this::saveState);
 	}
 
+	/** A saved enum value, or the fallback if it's missing or no longer exists. */
 	private static <E extends Enum<E>> E enumOr(Class<E> type, String name, E fallback)
 	{
 		try
@@ -1117,6 +1131,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 	}
 
+	/** A saved number, or the fallback if it's missing or unreadable. */
 	private static int intOr(String s, int fallback)
 	{
 		try
@@ -1129,6 +1144,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 	}
 
+	/** Every panel choice (except potions and prayers, saved separately) as a Properties string. */
 	private String stateString()
 	{
 		Properties pr = new Properties();
@@ -1175,6 +1191,7 @@ public class BisFinderPanel extends PluginPanel
 		return w.toString();
 	}
 
+	/** Saves the panel's choices, unless they're being filled in by code. */
 	private void saveState()
 	{
 		if (!restoring)

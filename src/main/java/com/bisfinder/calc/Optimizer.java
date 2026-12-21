@@ -12,13 +12,19 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Searches the player's gear for the highest-DPS loadout in one combat style.
+ * Searches the player's gear for the best loadout in one combat style, under the chosen {@link Goal}.
  *
- * For each weapon it starts from a greedy pick (and from every gear set the player owns in full,
- * since set effects need several pieces at once), then swaps one slot at a time while DPS improves.
+ * <p>Every weapon gets a quick greedy setup; the most promising ones are then refined: starting from the greedy
+ * pick (and from every gear set the player owns in full, since set effects need several pieces at once), it swaps
+ * one slot at a time, and pairs of slots for effect items, while the score improves.
+ *
+ * <p>With the spec planner on, each result also gets a {@link SpecPlanner} recommendation. For Max DPS the setup
+ * and spec plan are picked together: the setups that are best once the likely specs have landed are tried too, and
+ * the one with the fastest average kill (misses included) is kept.
  */
 public final class Optimizer
 {
+	/** A combat style family: one result tab each. */
 	public enum Group
 	{
 		MELEE("Melee"), RANGED("Ranged"), MAGIC("Magic");
@@ -30,6 +36,7 @@ public final class Optimizer
 			this.label = label;
 		}
 
+		/** Whether an attack style of this type belongs to this group. */
 		boolean matches(Type t)
 		{
 			switch (this)
@@ -65,6 +72,7 @@ public final class Optimizer
 		}
 	}
 
+	/** A special attack weapon the player owns, swapped into the main setup (its armour stays on). */
 	public static final class SpecOption
 	{
 		public final Gear weapon;
@@ -94,12 +102,16 @@ public final class Optimizer
 		}
 	}
 
+	/** The best setup for one combat style, with everything the results tab shows about it. */
 	public static final class Result
 	{
 		public final Group group;
 		public final Loadout loadout;
+		/** DPS, accuracy, max hit and notes at the monster's (possibly reduced) Defence, without specs. */
 		public final DpsCalc.Eval eval;
+		/** Spec weapons the player owns for this style, strongest per full bar first. */
 		public final List<SpecOption> specs;
+		/** Average time to kill without specs (the wiki calculator's method). */
 		public final double ttkSeconds;
 		/** Damage taken from the monster's regular attacks. */
 		public DefenceCalc.Incoming incoming;
@@ -145,7 +157,9 @@ public final class Optimizer
 		"Amulet of avarice", "Crystal blessing", "Gadderhammer",
 	};
 
+	/** How many of the best greedy weapons get the full slot-by-slot search. */
 	private static final int WEAPONS_TO_REFINE = 12;
+	/** Most passes over all slots in {@link #descend}; it usually settles in two. */
 	private static final int MAX_PASSES = 4;
 
 	private final PlayerSetup p;
@@ -158,7 +172,9 @@ public final class Optimizer
 	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
 	/** Max defence must keep at least this fraction of the best possible DPS. */
 	private double minDpsFraction = 0.75;
+	/** Whether results get a spec recommendation (and, for Max DPS, a setup picked around it). */
 	private boolean specPlanner = true;
+	/** The most specs per kill, counting the defence reduction specs entered in the panel. */
 	private int maxSpecs = SpecPlanner.MAX_SPECS;
 	/** Set while optimizing for Max defence: the DPS floor for the current style. */
 	private double dpsFloor;
@@ -227,11 +243,13 @@ public final class Optimizer
 		locks.put(slot, g);
 	}
 
+	/** Whether the player fixed this slot to an item. */
 	private boolean locked(int slot)
 	{
 		return locks.containsKey(slot);
 	}
 
+	/** Whether an item has an effect beyond its stats (see {@link #SPECIAL}), so it's always worth trying. */
 	private static boolean isSpecial(Gear g)
 	{
 		String n = g.name();
@@ -245,6 +263,7 @@ public final class Optimizer
 		return false;
 	}
 
+	/** The bonuses that matter for this goal: offensive ones, plus the five defences unless the goal is Max DPS. */
 	private int[] relevant(Gear g, Group group)
 	{
 		if (goal != Goal.MAX_DPS)
@@ -260,6 +279,7 @@ public final class Optimizer
 		return offensive(g, group);
 	}
 
+	/** The attack and strength bonuses this combat style uses. */
 	private static int[] offensive(Gear g, Group group)
 	{
 		switch (group)
@@ -336,6 +356,7 @@ public final class Optimizer
 		return out;
 	}
 
+	/** Ammo this weapon can fire, or, for weapons that need none, ammo-slot items that help anyway. */
 	private List<Gear> ammoFor(Gear weapon, List<Gear> ammoCandidates)
 	{
 		if (locked(Slots.AMMO))
@@ -394,6 +415,7 @@ public final class Optimizer
 		return false;
 	}
 
+	/** The weapon's attack styles that belong to this group. */
 	private List<CombatStyle> styles(Gear weapon, Group group)
 	{
 		List<CombatStyle> out = new ArrayList<>();
@@ -407,6 +429,7 @@ public final class Optimizer
 		return out;
 	}
 
+	/** Spells to try with this style: none for a normal style, the chosen spell or every castable one for autocast. */
 	private List<Spell> spellsFor(CombatStyle style)
 	{
 		List<Spell> out = new ArrayList<>();
@@ -494,6 +517,7 @@ public final class Optimizer
 		return best;
 	}
 
+	/** Rough value of an item for the greedy first pick (no DPS calculation). */
 	private int score(Gear g, Group group)
 	{
 		int[] r = offensive(g, group);
@@ -515,6 +539,7 @@ public final class Optimizer
 		return s;
 	}
 
+	/** A quick starting setup for this weapon: the best-scoring candidate in each slot (locked slots kept). */
 	private Loadout greedy(Gear weapon, Group group, Map<Integer, List<Gear>> cands)
 	{
 		Loadout l = new Loadout();
@@ -547,6 +572,7 @@ public final class Optimizer
 		return l;
 	}
 
+	/** Extra starting setups: the base setup with each gear set the player owns in full put on. */
 	private List<Loadout> seeds(Loadout base, Gear weapon)
 	{
 		List<Loadout> out = new ArrayList<>();
@@ -572,6 +598,7 @@ public final class Optimizer
 		return out;
 	}
 
+	/** The first owned item with one of these names that can be worn with this weapon, or null. */
 	private Gear findOwned(String[] names, Gear weapon)
 	{
 		for (String n : names)
@@ -654,6 +681,7 @@ public final class Optimizer
 		return current;
 	}
 
+	/** Swaps one slot at a time to whichever candidate scores best, repeating while anything improves. */
 	private double descend(Loadout l, Map<Integer, List<Gear>> cands, double current)
 	{
 		boolean twoHanded = l.weapon().stats.twoHanded();
@@ -744,6 +772,7 @@ public final class Optimizer
 		return sb.append(l.style == null ? "" : l.style.name).append('|').append(l.spell).toString();
 	}
 
+	/** The best setup under the current goal (Max defence first finds the best DPS to set its floor). */
 	private Result search(Group group)
 	{
 		if (goal == Goal.MAX_DEFENCE)
@@ -761,6 +790,7 @@ public final class Optimizer
 		return bestFor(group);
 	}
 
+	/** One full search: greedy setups for every weapon, then the slot-by-slot refinement for the best few. */
 	private Result bestFor(Group group)
 	{
 		Map<Integer, List<Gear>> common = new HashMap<>();
