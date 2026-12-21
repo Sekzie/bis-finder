@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.11
+- Fixed the Spec planner / Max specs row overlapping and the Defence reduction grid sitting off to the side (mismatched Swing alignment).
+
 ## Done in v0.3.10
 - "Max specs" counter (1-4) beside the Spec planner tick box, shown only while it's ticked. Plans (and the setup picked around them) use at most that many specs per kill, counting Defence reduction specs entered in the panel. Saved; Reset All sets it back to 4.
 - Defence reduction inputs back in a 2x2 grid, with each name above its box so nothing is cut off.

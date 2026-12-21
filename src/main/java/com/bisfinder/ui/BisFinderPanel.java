@@ -472,13 +472,13 @@ public class BisFinderPanel extends PluginPanel
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
 			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
+		maxSpecs.setPreferredSize(new Dimension(42, maxSpecs.getPreferredSize().height));
 		JPanel maxSpecsBox = new JPanel(new BorderLayout(4, 0));
 		maxSpecsBox.add(small("Max specs"), BorderLayout.CENTER);
 		maxSpecsBox.add(maxSpecs, BorderLayout.EAST);
 		JPanel plannerRow = new JPanel(new BorderLayout(4, 0));
 		plannerRow.add(specPlanner, BorderLayout.WEST);
 		plannerRow.add(maxSpecsBox, BorderLayout.EAST);
-		plannerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 		specPlanner.addItemListener(e ->
 		{
 			maxSpecsBox.setVisible(specPlanner.isSelected());
@@ -500,7 +500,6 @@ public class BisFinderPanel extends PluginPanel
 		JPanel reduceBox = new JPanel();
 		reduceBox.setLayout(new BoxLayout(reduceBox, BoxLayout.Y_AXIS));
 		reduceBox.add(left(reduceNoteText));
-		reduce.setAlignmentX(Component.LEFT_ALIGNMENT);
 		reduceBox.add(reduce);
 		reduceSection = new Collapsible("Defence reduction", reduceBox, false);
 		reduceSection.setToolTipText("Special attacks that have already landed (DWH, Elder maul, BGS, Arclight): treated as guaranteed");
