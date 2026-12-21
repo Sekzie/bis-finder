@@ -365,12 +365,15 @@ public class BisFinderPanel extends PluginPanel
 		raidPanel.add(challengeMode);
 		challengeMode.setToolTipText("Chambers of Xeric challenge mode");
 
-		// 2x2 grid, each name above its box so it isn't cut off
-		JPanel reduce = new JPanel(new GridLayout(2, 2, 6, 4));
-		reduce.add(labelled("DWH hits", dwh));
-		reduce.add(labelled("Elder maul hits", elderMaul));
-		reduce.add(labelled("BGS damage", bgs));
-		reduce.add(labelled("Arclight hits", arclight));
+		JPanel reduce = new JPanel(new GridLayout(0, 4, 4, 2));
+		reduce.add(small("DWH hits"));
+		reduce.add(dwh);
+		reduce.add(small("Elder maul"));
+		reduce.add(elderMaul);
+		reduce.add(small("BGS dmg"));
+		reduce.add(bgs);
+		reduce.add(small("Arclight"));
+		reduce.add(arclight);
 
 		JButton go = new JButton("Find BIS Setup");
 		go.setFont(FontManager.getRunescapeBoldFont());
@@ -472,20 +475,23 @@ public class BisFinderPanel extends PluginPanel
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
 			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
-		maxSpecs.setPreferredSize(new Dimension(42, maxSpecs.getPreferredSize().height));
-		JPanel maxSpecsBox = new JPanel(new BorderLayout(4, 0));
-		maxSpecsBox.add(small("Max specs"), BorderLayout.CENTER);
-		maxSpecsBox.add(maxSpecs, BorderLayout.EAST);
-		JPanel plannerRow = new JPanel(new BorderLayout(4, 0));
-		plannerRow.add(specPlanner, BorderLayout.WEST);
-		plannerRow.add(maxSpecsBox, BorderLayout.EAST);
+		// Spec planner, with its Max specs counter stacked underneath (shown while it's ticked)
+		JPanel plannerRow = left(specPlanner);
+		plannerRow.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+		goalPanel.add(plannerRow);
+		JLabel maxLabel = small("Max specs");
+		maxLabel.setPreferredSize(new Dimension(84, maxLabel.getPreferredSize().height));
+		JPanel maxSpecsRow = new JPanel(new BorderLayout(4, 0));
+		maxSpecsRow.add(maxLabel, BorderLayout.WEST);
+		maxSpecsRow.add(left(maxSpecs), BorderLayout.CENTER);
+		maxSpecsRow.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 		specPlanner.addItemListener(e ->
 		{
-			maxSpecsBox.setVisible(specPlanner.isSelected());
+			maxSpecsRow.setVisible(specPlanner.isSelected());
 			revalidate();
 		});
-		maxSpecsBox.setVisible(specPlanner.isSelected());
-		goalPanel.add(plannerRow);
+		maxSpecsRow.setVisible(specPlanner.isSelected());
+		goalPanel.add(maxSpecsRow);
 		goalSection = new Collapsible("Goal", goalPanel, true);
 		goalSection.setToolTipText("What \"best\" means, and which protection prayer you'll use");
 		Runnable goalNote = () -> goalSection.setClosedNote(goalSummary());
@@ -764,15 +770,6 @@ public class BisFinderPanel extends PluginPanel
 	}
 
 	/** A label + dropdown row. */
-	/** A small label above its input. */
-	private static JPanel labelled(String label, Component input)
-	{
-		JPanel p = new JPanel(new BorderLayout(0, 1));
-		p.add(small(label), BorderLayout.NORTH);
-		p.add(input, BorderLayout.CENTER);
-		return p;
-	}
-
 	private static JPanel row(String label, JComboBox<?> box)
 	{
 		box.setFont(FontManager.getRunescapeSmallFont());

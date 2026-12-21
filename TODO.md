@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.12
+- Defence reduction inputs back to the original compact 4-column grid (DWH hits, Elder maul, BGS dmg, Arclight), under the note.
+- Max specs now stacked under the Spec planner tick box (label + small counter, like the Goal rows), with a gap above Spec planner.
+
 ## Done in v0.3.11
 - Fixed the Spec planner / Max specs row overlapping and the Defence reduction grid sitting off to the side (mismatched Swing alignment).
 
