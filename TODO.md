@@ -26,6 +26,9 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.17
+- Small gap between the guaranteed-reductions note and the "Spec planner: ON" line.
+
 ## Done in v0.3.16
 - "Spec planner: ON" note now wraps to the panel width instead of running off the edge.
 

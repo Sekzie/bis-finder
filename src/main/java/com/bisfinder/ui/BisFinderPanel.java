@@ -519,7 +519,7 @@ public class BisFinderPanel extends PluginPanel
 		JLabel plannerOn = small("<html><div style='width:" + WRAP_WIDTH + "px'>Spec planner: <font color='#4cd137'>ON</font> "
 			+ "(plans the rest of your bar)</div></html>");
 		JPanel plannerOnRow = left(plannerOn);
-		plannerOnRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+		plannerOnRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 2, 0));
 		plannerOnRow.setVisible(specPlanner.isSelected());
 		specPlanner.addItemListener(e ->
 		{
