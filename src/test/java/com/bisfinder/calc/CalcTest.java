@@ -522,6 +522,11 @@ public class CalcTest
 
 	private static SpecPlanner.Recommendation specPlanFor(String monster, String version, String... specWeapons)
 	{
+		return specPlanFor(SpecPlanner.MAX_SPECS, monster, version, specWeapons);
+	}
+
+	private static SpecPlanner.Recommendation specPlanFor(int maxSpecs, String monster, String version, String... specWeapons)
+	{
 		PlayerSetup p = maxed(true);
 		Target t = new Target(monster(monster, version), null);
 		Loadout main = new Loadout();
@@ -553,7 +558,7 @@ public class CalcTest
 			}
 			options.add(best);
 		}
-		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100);
+		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100, maxSpecs);
 		// each weapon is listed once: in the best plan, one runner-up, or the skipped list
 		List<Optimizer.SpecOption> listed = new ArrayList<>(r.skipped.keySet());
 		for (SpecPlanner.Plan pl : r.others)
@@ -600,6 +605,40 @@ public class CalcTest
 	}
 
 	@Test
+	public void maxSpecsLimitsThePlan()
+	{
+		String[] specs = {"Elder maul", "Abyssal dagger", "Burning claws", "Dragon claws"};
+		double previous = Double.MAX_VALUE;
+		for (int max = 1; max <= SpecPlanner.MAX_SPECS; max++)
+		{
+			SpecPlanner.Recommendation r = specPlanFor(max, "Araxxor", null, specs);
+			assertTrue(r.best.specs.size() <= max);
+			for (SpecPlanner.Plan other : r.others)
+			{
+				assertTrue(other.specs.size() <= max);
+			}
+			// allowing more specs can only keep or improve the best average kill
+			assertTrue(r.best.ttk <= previous + 1e-9);
+			previous = r.best.ttk;
+		}
+
+		// specs entered as defence reductions count towards the limit
+		List<Gear> owned = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Elder maul", "Dragon claws"})
+		{
+			owned.add(gear(n));
+		}
+		Target.Reductions one = new Target.Reductions();
+		one.elderMaul = 1;
+		Optimizer opt = new Optimizer(owned, maxed(true), new Target(monster("Araxxor", null), one));
+		opt.setMaxSpecs(1);
+		assertEquals(null, opt.best(Optimizer.Group.MELEE).specPlan);
+		opt.setMaxSpecs(2);
+		SpecPlanner.Recommendation left = opt.best(Optimizer.Group.MELEE).specPlan;
+		assertTrue(left.best == null || left.best.specs.size() == 1);
+	}
+
+	@Test
 	public void specPlannerPicksOneSetupForTheWholeKill()
 	{
 		List<Gear> owned = new ArrayList<>();
@@ -622,7 +661,7 @@ public class CalcTest
 			plain.setSpecPlanner(false);
 			Optimizer.Result r0 = plain.best(Optimizer.Group.MELEE);
 			assertEquals(null, r0.specPlan);
-			SpecPlanner.Recommendation withPlain = SpecPlanner.recommend(r0.loadout, maxed(true), t, r0.specs, 100);
+			SpecPlanner.Recommendation withPlain = SpecPlanner.recommend(r0.loadout, maxed(true), t, r0.specs, 100, SpecPlanner.MAX_SPECS);
 			System.out.printf("%s: plain %s %.1fs avg, picked %s %.1fs avg (%s)%n", monster, r0.loadout.weapon().name(),
 				withPlain.ttk(), r.loadout.weapon().name(), r.specPlan.ttk(), r.specPlan.best == null ? "no spec" : r.specPlan.best.describe());
 			// the setup picked with its plan is never slower on average than the plain best setup with its plan

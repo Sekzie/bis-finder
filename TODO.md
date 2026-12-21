@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.10
+- "Max specs" counter (1-4) beside the Spec planner tick box, shown only while it's ticked. Plans (and the setup picked around them) use at most that many specs per kill, counting Defence reduction specs entered in the panel. Saved; Reset All sets it back to 4.
+- Defence reduction inputs back in a 2x2 grid, with each name above its box so nothing is cut off.
+
 ## Done in v0.3.9
 - One setup for the whole kill: with Max DPS and Spec planner ticked, the plugin also tries the setups that are best once the likely specs have landed, and keeps the one with the fastest average kill with its own spec plan (misses included). No more "if it lands, switch to..." lines; a note shows when the setup was picked for the plan. Unticked: plain best setup, no spec advice.
 - Defence reduction note is lighter, and each spec has its own row so the full names show (DWH hits, Elder maul hits, BGS damage, Arclight hits).

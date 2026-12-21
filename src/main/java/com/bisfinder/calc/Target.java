@@ -66,6 +66,12 @@ public final class Target
 			return 50 * (dwh + elderMaul + arclight + emberlight) + (bgsDamage > 0 ? 50 : 0);
 		}
 
+		/** How many specs these reductions took, as entered in the panel (a BGS drain counts as one). */
+		public int specsUsed()
+		{
+			return dwh + elderMaul + arclight + emberlight + (bgsDamage > 0 ? 1 : 0);
+		}
+
 		String key()
 		{
 			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed;

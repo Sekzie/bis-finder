@@ -5,6 +5,7 @@ import com.bisfinder.calc.DefenceCalc;
 import com.bisfinder.calc.DpsCalc;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
+import com.bisfinder.calc.SpecPlanner;
 import com.bisfinder.calc.Spell;
 import com.bisfinder.calc.Target;
 import com.bisfinder.data.Monster;
@@ -104,6 +105,8 @@ public class BisFinderPanel extends PluginPanel
 		public boolean forinthrySurge;
 		/** Recommend how to spend the special attack bar. */
 		public boolean specPlanner = true;
+		/** The most special attacks per kill, counting the defence reduction specs entered. */
+		public int maxSpecs = SpecPlanner.MAX_SPECS;
 		/** Fight phase for bosses that have them (null = the boss's default). */
 		public String phase;
 		public final Target.Reductions reductions = new Target.Reductions();
@@ -172,6 +175,7 @@ public class BisFinderPanel extends PluginPanel
 	private final JSpinner pathLevel = new JSpinner(new SpinnerNumberModel(0, 0, 6, 1));
 	private final JCheckBox challengeMode = new JCheckBox("CM");
 	private final JCheckBox specPlanner = new JCheckBox("Spec planner", true);
+	private final JSpinner maxSpecs = new JSpinner(new SpinnerNumberModel(SpecPlanner.MAX_SPECS, 1, SpecPlanner.MAX_SPECS, 1));
 	private final JPanel raidPanel = new JPanel(new GridLayout(0, 4, 4, 2));
 	private final SlotOverridePanel overrides = new SlotOverridePanel();
 	private final JSpinner dwh = spinner(0, 10);
@@ -361,16 +365,12 @@ public class BisFinderPanel extends PluginPanel
 		raidPanel.add(challengeMode);
 		challengeMode.setToolTipText("Chambers of Xeric challenge mode");
 
-		// one label and box per row, so the full names fit
-		JPanel reduce = new JPanel(new GridLayout(0, 2, 4, 2));
-		reduce.add(small("DWH hits"));
-		reduce.add(dwh);
-		reduce.add(small("Elder maul hits"));
-		reduce.add(elderMaul);
-		reduce.add(small("BGS damage"));
-		reduce.add(bgs);
-		reduce.add(small("Arclight hits"));
-		reduce.add(arclight);
+		// 2x2 grid, each name above its box so it isn't cut off
+		JPanel reduce = new JPanel(new GridLayout(2, 2, 6, 4));
+		reduce.add(labelled("DWH hits", dwh));
+		reduce.add(labelled("Elder maul hits", elderMaul));
+		reduce.add(labelled("BGS damage", bgs));
+		reduce.add(labelled("Arclight hits", arclight));
 
 		JButton go = new JButton("Find BIS Setup");
 		go.setFont(FontManager.getRunescapeBoldFont());
@@ -415,6 +415,7 @@ public class BisFinderPanel extends PluginPanel
 			r.raid.toaPathLevel = (int) pathLevel.getValue();
 			r.raid.coxChallengeMode = challengeMode.isSelected();
 			r.specPlanner = specPlanner.isSelected();
+			r.maxSpecs = (int) maxSpecs.getValue();
 			r.locks.putAll(overrides.locks());
 			if (meleeSpecsCanHit)
 			{
@@ -469,7 +470,22 @@ public class BisFinderPanel extends PluginPanel
 		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec bar (defence specs,<br>"
 			+ "damage specs or both), counting the chance each spec misses. With Max DPS it also picks one setup for<br>"
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
-		goalPanel.add(left(specPlanner));
+		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
+			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
+		JPanel maxSpecsBox = new JPanel(new BorderLayout(4, 0));
+		maxSpecsBox.add(small("Max specs"), BorderLayout.CENTER);
+		maxSpecsBox.add(maxSpecs, BorderLayout.EAST);
+		JPanel plannerRow = new JPanel(new BorderLayout(4, 0));
+		plannerRow.add(specPlanner, BorderLayout.WEST);
+		plannerRow.add(maxSpecsBox, BorderLayout.EAST);
+		plannerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+		specPlanner.addItemListener(e ->
+		{
+			maxSpecsBox.setVisible(specPlanner.isSelected());
+			revalidate();
+		});
+		maxSpecsBox.setVisible(specPlanner.isSelected());
+		goalPanel.add(plannerRow);
 		goalSection = new Collapsible("Goal", goalPanel, true);
 		goalSection.setToolTipText("What \"best\" means, and which protection prayer you'll use");
 		Runnable goalNote = () -> goalSection.setClosedNote(goalSummary());
@@ -749,6 +765,15 @@ public class BisFinderPanel extends PluginPanel
 	}
 
 	/** A label + dropdown row. */
+	/** A small label above its input. */
+	private static JPanel labelled(String label, Component input)
+	{
+		JPanel p = new JPanel(new BorderLayout(0, 1));
+		p.add(small(label), BorderLayout.NORTH);
+		p.add(input, BorderLayout.CENTER);
+		return p;
+	}
+
 	private static JPanel row(String label, JComboBox<?> box)
 	{
 		box.setFont(FontManager.getRunescapeSmallFont());
@@ -1008,6 +1033,7 @@ public class BisFinderPanel extends PluginPanel
 			pathLevel.setValue(intOr(pr.getProperty("pathLevel"), 0));
 			challengeMode.setSelected(Boolean.parseBoolean(pr.getProperty("cm", "false")));
 			specPlanner.setSelected(Boolean.parseBoolean(pr.getProperty("specPlanner", "true")));
+			maxSpecs.setValue(Math.max(1, Math.min(SpecPlanner.MAX_SPECS, intOr(pr.getProperty("maxSpecs"), SpecPlanner.MAX_SPECS))));
 			dwh.setValue(intOr(pr.getProperty("dwh"), 0));
 			elderMaul.setValue(intOr(pr.getProperty("elderMaul"), 0));
 			bgs.setValue(intOr(pr.getProperty("bgs"), 0));
@@ -1055,7 +1081,7 @@ public class BisFinderPanel extends PluginPanel
 		spell.addActionListener(act);
 		phase.addActionListener(act);
 		protect.addActionListener(act);
-		for (JSpinner sp : new JSpinner[]{minDps, partySize, invocation, pathLevel, dwh, elderMaul, bgs, arclight})
+		for (JSpinner sp : new JSpinner[]{minDps, maxSpecs, partySize, invocation, pathLevel, dwh, elderMaul, bgs, arclight})
 		{
 			sp.addChangeListener(e -> saveState());
 		}
@@ -1102,6 +1128,7 @@ public class BisFinderPanel extends PluginPanel
 		pr.setProperty("pathLevel", String.valueOf(pathLevel.getValue()));
 		pr.setProperty("cm", String.valueOf(challengeMode.isSelected()));
 		pr.setProperty("specPlanner", String.valueOf(specPlanner.isSelected()));
+		pr.setProperty("maxSpecs", String.valueOf(maxSpecs.getValue()));
 		pr.setProperty("dwh", String.valueOf(dwh.getValue()));
 		pr.setProperty("elderMaul", String.valueOf(elderMaul.getValue()));
 		pr.setProperty("bgs", String.valueOf(bgs.getValue()));
@@ -1197,6 +1224,7 @@ public class BisFinderPanel extends PluginPanel
 			pathLevel.setValue(0);
 			challengeMode.setSelected(false);
 			specPlanner.setSelected(false);
+			maxSpecs.setValue(SpecPlanner.MAX_SPECS);
 			dwh.setValue(0);
 			elderMaul.setValue(0);
 			bgs.setValue(0);

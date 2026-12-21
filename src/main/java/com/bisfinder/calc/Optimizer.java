@@ -159,6 +159,7 @@ public final class Optimizer
 	/** Max defence must keep at least this fraction of the best possible DPS. */
 	private double minDpsFraction = 0.75;
 	private boolean specPlanner = true;
+	private int maxSpecs = SpecPlanner.MAX_SPECS;
 	/** Set while optimizing for Max defence: the DPS floor for the current style. */
 	private double dpsFloor;
 
@@ -173,6 +174,12 @@ public final class Optimizer
 	public void setSpecPlanner(boolean on)
 	{
 		this.specPlanner = on;
+	}
+
+	/** The most special attacks per kill, counting the defence reduction specs already entered. */
+	public void setMaxSpecs(int max)
+	{
+		this.maxSpecs = max;
 	}
 
 	/** For Max defence: the share of your best DPS (0-1) a tank setup must still deal. */
@@ -696,7 +703,8 @@ public final class Optimizer
 			return result;
 		}
 		int energy = 100 - t.reductions().energyUsed();
-		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy);
+		int specsLeft = maxSpecs - t.reductions().specsUsed();
+		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy, specsLeft);
 		if (goal != Goal.MAX_DPS || result.specPlan == null)
 		{
 			return result;
@@ -714,7 +722,7 @@ public final class Optimizer
 				continue;
 			}
 			Result candidate = result(group, after.loadout);
-			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy);
+			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy, specsLeft);
 			if (candidate.specPlan != null && candidate.specPlan.ttk() < best.specPlan.ttk() - 1e-9)
 			{
 				candidate.pickedForSpecs = true;

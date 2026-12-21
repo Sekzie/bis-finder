@@ -21,7 +21,8 @@ public final class SpecPlanner
 	private static final double SECONDS_PER_TICK = 0.6;
 	/** Damage specs considered for the rest of the bar (the strongest per full bar). */
 	private static final int DAMAGE_OPTIONS = 4;
-	private static final int MAX_SPECS = 4;
+	/** The most specs a plan can use (four 25% specs fill the bar). */
+	public static final int MAX_SPECS = 4;
 	/** Outcomes less likely than this are dropped. */
 	private static final double MIN_PROBABILITY = 1e-6;
 	/** A plan must save at least this many seconds to be recommended over no spec. */
@@ -123,27 +124,32 @@ public final class SpecPlanner
 	private final Map<String, Double> mainSpeed = new HashMap<>();
 	private final Map<String, Double> mainDps = new HashMap<>();
 	private final Map<Optimizer.SpecOption, Integer> index = new HashMap<>();
+	/** The most specs a plan may use (the player's limit, at most {@link #MAX_SPECS}). */
+	private final int maxSpecs;
 
-	private SpecPlanner(Loadout main, PlayerSetup p, Target t)
+	private SpecPlanner(Loadout main, PlayerSetup p, Target t, int maxSpecs)
 	{
 		this.main = main;
 		this.p = p;
 		this.t = t;
+		this.maxSpecs = Math.min(MAX_SPECS, maxSpecs);
 	}
 
 	/**
 	 * The best use of the special attack bar against this target with the given main setup.
 	 * @param options the spec weapons you own for this style (with the main armour)
-	 * @param energy  special energy (%) left after the reductions already entered in the panel
-	 * @return null if no spec weapon fits in the energy left
+	 * @param energy   special energy (%) left after the reductions already entered in the panel
+	 * @param maxSpecs the most specs to use this kill (after the ones entered in the panel)
+	 * @return null if no spec weapon fits in the energy left, or no specs are allowed
 	 */
-	public static Recommendation recommend(Loadout main, PlayerSetup p, Target t, List<Optimizer.SpecOption> options, int energy)
+	public static Recommendation recommend(Loadout main, PlayerSetup p, Target t, List<Optimizer.SpecOption> options, int energy,
+		int maxSpecs)
 	{
-		if (options == null || options.isEmpty() || energy <= 0 || t.hp <= 0)
+		if (options == null || options.isEmpty() || energy <= 0 || maxSpecs <= 0 || t.hp <= 0)
 		{
 			return null;
 		}
-		return new SpecPlanner(main, p, t).run(options, energy);
+		return new SpecPlanner(main, p, t, maxSpecs).run(options, energy);
 	}
 
 	static Kind kind(Gear weapon, Target t)
@@ -226,7 +232,7 @@ public final class SpecPlanner
 			int left = energy - cost(lower);
 			for (List<Optimizer.SpecOption> hit : multisets(damage, left))
 			{
-				if (lower.size() + hit.size() == 0 || lower.size() + hit.size() > MAX_SPECS)
+				if (lower.size() + hit.size() == 0 || lower.size() + hit.size() > maxSpecs)
 				{
 					continue;
 				}
@@ -302,19 +308,22 @@ public final class SpecPlanner
 		return out;
 	}
 
-	/** Every multiset of options (in list order, repeats allowed) costing at most {@code energy}, the empty one included. */
-	private static List<List<Optimizer.SpecOption>> multisets(List<Optimizer.SpecOption> options, int energy)
+	/**
+	 * Every multiset of options (in list order, repeats allowed) costing at most {@code energy} and using at most
+	 * {@link #maxSpecs} specs, the empty one included.
+	 */
+	private List<List<Optimizer.SpecOption>> multisets(List<Optimizer.SpecOption> options, int energy)
 	{
 		List<List<Optimizer.SpecOption>> out = new ArrayList<>();
 		build(options, 0, energy, new ArrayList<>(), out);
 		return out;
 	}
 
-	private static void build(List<Optimizer.SpecOption> options, int from, int energy, List<Optimizer.SpecOption> cur,
+	private void build(List<Optimizer.SpecOption> options, int from, int energy, List<Optimizer.SpecOption> cur,
 		List<List<Optimizer.SpecOption>> out)
 	{
 		out.add(new ArrayList<>(cur));
-		if (cur.size() == MAX_SPECS)
+		if (cur.size() >= maxSpecs)
 		{
 			return;
 		}
