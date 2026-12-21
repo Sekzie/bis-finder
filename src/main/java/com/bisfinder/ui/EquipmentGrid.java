@@ -164,7 +164,9 @@ public class EquipmentGrid extends JPanel
 				{
 					g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, blocked ? 0.25f : 0.6f));
 				}
-				g2.drawImage(img, (w - img.getWidth()) / 2, (h - img.getHeight()) / 2, null);
+				// centred in the slot; item icons sit 1px right of centre, as in the game's Worn Equipment tab
+				int nudge = icon != null ? 1 : 0;
+				g2.drawImage(img, (w - img.getWidth()) / 2 + nudge, (h - img.getHeight()) / 2, null);
 			}
 			if (locked)
 			{

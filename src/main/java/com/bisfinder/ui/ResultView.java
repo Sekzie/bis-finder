@@ -76,7 +76,11 @@ class ResultView extends JPanel
 		addRow(table, "Max hit", String.valueOf(r.eval.maxHit), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Accuracy", String.format("%.2f%%", r.eval.accuracy * 100), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Attack speed", trim(r.eval.speed) + " ticks", ColorScheme.LIGHT_GRAY_COLOR, false, null);
-		addRow(table, "Prayer bonus", (prayer >= 0 ? "+" : "") + prayer, ColorScheme.LIGHT_GRAY_COLOR, false, null);
+		if (!lockedSlots.isEmpty())
+		{
+			// only matters when you've fixed slots in Prayer saver / slot overrides (mostly ironmen saving prayer)
+			addRow(table, "Prayer bonus", (prayer >= 0 ? "+" : "") + prayer, ColorScheme.LIGHT_GRAY_COLOR, false, null);
+		}
 		table.setAlignmentX(Component.LEFT_ALIGNMENT);
 		table.setMaximumSize(new Dimension(Integer.MAX_VALUE, table.getPreferredSize().height));
 		add(table);
