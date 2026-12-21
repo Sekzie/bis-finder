@@ -359,8 +359,8 @@ public class BisFinderPlugin extends Plugin
 		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{
-			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced"
-				: "max defence, keeping " + req.minDpsPct + "% of max DPS"));
+			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced (least damage per kill)"
+				: "max defence (least damage per second), keeping " + req.minDpsPct + "% of max DPS"));
 		}
 		String tail = String.join(", ", common);
 		Map<Optimizer.Group, String> out = new EnumMap<>(Optimizer.Group.class);

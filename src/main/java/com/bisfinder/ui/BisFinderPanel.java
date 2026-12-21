@@ -440,8 +440,9 @@ public class BisFinderPanel extends PluginPanel
 		monsterSection = new Collapsible("Monster", monsterPanel, true);
 		monsterSection.setToolTipText("Pick the monster to fight and where you're fighting it");
 		top.add(monsterSection);
-		goal.setToolTipText("<html>Max DPS: kill fastest.<br>Balanced: least damage taken per kill (tanky gear that still kills fast).<br>"
-			+ "Max defence: least damage taken per second.<br>Only the monster's regular attacks are modelled.</html>");
+		goal.setToolTipText("<html>Max DPS: the fastest kill.<br>Balanced: the least damage taken over a whole kill (usually the fewest supplies).<br>"
+			+ "Max defence: the least damage taken per second, while keeping the DPS share you set.<br>"
+			+ "Only the monster's regular attacks are modelled.</html>");
 		protect.setToolTipText("<html>Your overhead prayer. Auto picks the one that blocks the most damage, and assumes you switch prayers<br>"
 			+ "on bosses where players block every attack (Yama, Zulrah, Jad, Hunllef, Leviathan, Muspah). None for no-prayer tasks.</html>");
 		JPanel goalPanel = new JPanel();
@@ -597,7 +598,7 @@ public class BisFinderPanel extends PluginPanel
 	private static final String ABOUT_TEXT = "<html><div style='width:" + WRAP_WIDTH + "px'>"
 		+ "<b>What it does</b><br>"
 		+ "BIS Finder looks at your bank, inventory and worn gear and finds the best setup against the monster you pick, "
-		+ "using only items you own. Goals: Max DPS, Balanced (least damage taken per kill) or Max defence. "
+		+ "using only items you own. Goals: Max DPS (fastest kill), Balanced (least damage per kill) or Max defence (least damage per second). "
 		+ "The maths follows the OSRS Wiki DPS calculator.<br><br>"
 		+ "<b>Careful when picking options</b><br>"
 		+ "&bull; Open your bank once so your items are known (they're remembered after that).<br>"

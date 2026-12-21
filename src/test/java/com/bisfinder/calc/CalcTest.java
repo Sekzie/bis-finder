@@ -484,6 +484,43 @@ public class CalcTest
 	}
 
 	@Test
+	public void warnsWhenPickedPrayerBlocksNothing()
+	{
+		PlayerSetup p = maxed(true);
+		Loadout ranged = new Loadout();
+		Gear bow = gear("Bow of Faerdhinen", "Inactive");
+		ranged.set(Slots.WEAPON, bow);
+		ranged.style = CombatStyle.forCategory(bow.stats.category()).get(0);
+
+		// Serpentine Zulrah only uses ranged: Protect from Magic blocks nothing, Missiles blocks it all
+		Target zulrah = new Target(monster("Zulrah", "Serpentine"), null);
+		DefenceCalc.Incoming magic = DefenceCalc.evaluate(ranged, p, zulrah, DefenceCalc.Protect.MAGIC, true);
+		System.out.println("Zulrah, Protect from Magic: " + magic.prayerWarning);
+		assertNotNull(magic.prayerWarning);
+		assertTrue(magic.prayerWarning.contains("doesn't block any"));
+		assertTrue(magic.prayerWarning.contains("Protect from Missiles"));
+		assertEquals(null, DefenceCalc.evaluate(ranged, p, zulrah, DefenceCalc.Protect.RANGED, true).prayerWarning);
+		assertEquals(null, DefenceCalc.evaluate(ranged, p, zulrah, DefenceCalc.Protect.AUTO, true).prayerWarning);
+		assertEquals(null, DefenceCalc.evaluate(ranged, p, zulrah, DefenceCalc.Protect.NONE, true).prayerWarning);
+
+		// Callisto's melee doesn't reach you at range, so Protect from Melee blocks nothing there
+		Target callisto = new Target(monster("Callisto", null), null);
+		DefenceCalc.Incoming melee = DefenceCalc.evaluate(ranged, p, callisto, DefenceCalc.Protect.MELEE, true);
+		System.out.println("Callisto at range, Protect from Melee: " + melee.prayerWarning);
+		assertNotNull(melee.prayerWarning);
+		assertTrue(melee.prayerWarning.contains("doesn't block any"));
+
+		// a banshee's magic attack is blocked by Protect from Melee: no warning
+		Loadout whip = new Loadout();
+		Gear w = gear("Abyssal whip");
+		whip.set(Slots.WEAPON, w);
+		whip.style = style(w, "Lash");
+		Target banshee = new Target(monster("Banshee", null), null);
+		assertEquals(null, DefenceCalc.evaluate(whip, p, banshee, DefenceCalc.Protect.MELEE, true).prayerWarning);
+		assertNotNull(DefenceCalc.evaluate(whip, p, banshee, DefenceCalc.Protect.MAGIC, true).prayerWarning);
+	}
+
+	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{
 		Loadout l = new Loadout();

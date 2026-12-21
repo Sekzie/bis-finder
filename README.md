@@ -9,7 +9,7 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
 
 ## Features
 
-- **Three goals:** Max DPS, Balanced (least damage taken per kill) or Max defence (keeping a DPS floor you choose).
+- **Three goals:** Max DPS (fastest kill), Balanced (least damage taken per kill) or Max defence (least damage taken per second, keeping a DPS floor you choose).
 - **Every monster and boss**, with phases, raid scaling (CoX, ToB, ToA), weaknesses, immunities and special mechanics.
 - **Set effects, passives and slayer/salve bonuses** worked out for you, plus the elemental fragments, Mark of Darkness,
   Charge and Sunfire runes.

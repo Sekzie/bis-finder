@@ -26,6 +26,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.5
+- Clearer Goal labels: "Max DPS (fastest kill)", "Balanced (least damage per kill)", "Max defence (least damage per second)"; tooltip, About text, results "goal:" line and README match.
+- Prayer warning in the results when a hand-picked overhead blocks none of the attacks that reach you, or another prayer lets through 10%+ less damage (suggests that prayer). Uses the prayer that really blocks each attack (banshees, drakes, smoke devils...), only counts attacks that reach you with that tab's style, skips monsters with no attack data, Auto, None and Switch.
+
 ## Done in v0.3.4
 - Reset All popup has a "Don't show this again" tick; turn the warning back on with "Ask before Reset All" in the plugin settings.
 

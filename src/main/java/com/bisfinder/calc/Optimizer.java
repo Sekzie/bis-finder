@@ -45,9 +45,9 @@ public final class Optimizer
 	/** What "best" means. */
 	public enum Goal
 	{
-		MAX_DPS("Max DPS"),
-		BALANCED("Balanced (least damage taken per kill)"),
-		MAX_DEFENCE("Max defence (keep some DPS)");
+		MAX_DPS("Max DPS (fastest kill)"),
+		BALANCED("Balanced (least damage per kill)"),
+		MAX_DEFENCE("Max defence (least damage per second)");
 
 		private final String label;
 

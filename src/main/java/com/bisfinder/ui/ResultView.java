@@ -27,6 +27,7 @@ class ResultView extends JPanel
 {
 	private static final Color GOOD = new Color(0x4c, 0xd1, 0x37);
 	private static final Color MUTED = new Color(0xa5, 0xa5, 0xa5);
+	private static final Color WARNING = new Color(0xff, 0xd0, 0x40);
 
 	ResultView(Optimizer.Result r, String assumptions, Set<Integer> lockedSlots, int specUsed, String specUsedBy,
 		ItemManager itemManager, SpriteManager spriteManager)
@@ -76,6 +77,14 @@ class ResultView extends JPanel
 			taken.setForeground(new Color(0xff, 0x9a, 0x6a));
 			taken.setToolTipText("From the monster's regular attacks only, assuming it uses each attack style equally");
 			add(left(taken));
+			if (r.incoming.prayerWarning != null)
+			{
+				JLabel warn = new JLabel("<html>Warning: " + r.incoming.prayerWarning + "</html>");
+				warn.setFont(FontManager.getRunescapeSmallFont());
+				warn.setForeground(WARNING);
+				warn.setToolTipText("Change the protection prayer in the Goal section (Auto picks the one that blocks the most)");
+				add(left(warn));
+			}
 		}
 		else if (r.incoming != null)
 		{

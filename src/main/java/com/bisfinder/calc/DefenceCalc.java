@@ -56,13 +56,16 @@ public final class DefenceCalc
 		/** False if the monster has no attacks we can model. */
 		public final boolean modelled;
 		public final List<String> notes;
+		/** Set when the prayer you picked blocks nothing that reaches you, or another prayer takes clearly less damage. */
+		public final String prayerWarning;
 
-		Incoming(double dps, Protect prayer, boolean modelled, List<String> notes)
+		Incoming(double dps, Protect prayer, boolean modelled, List<String> notes, String prayerWarning)
 		{
 			this.dps = dps;
 			this.prayer = prayer;
 			this.modelled = modelled;
 			this.notes = notes;
+			this.prayerWarning = prayerWarning;
 		}
 	}
 
@@ -85,33 +88,25 @@ public final class DefenceCalc
 		}
 		if (attacks == null || attacks.isEmpty())
 		{
-			return new Incoming(0, protect, false, notes == null ? Collections.emptyList() : notes);
+			return new Incoming(0, protect, false, notes == null ? Collections.emptyList() : notes, null);
 		}
 		Set<String> names = l.names();
 		attacks = picked(l, p, t, reachable(l, t, attacks));
 		Protect used = protect;
 		double dps;
+		String warning = null;
 		if (protect == Protect.AUTO)
 		{
-			dps = Double.MAX_VALUE;
-			for (Protect candidate : new Protect[]{Protect.SWITCH, Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.NONE})
-			{
-				if (candidate == Protect.SWITCH && !PRAYER_SWITCH.contains(t.name))
-				{
-					continue;
-				}
-				double d = average(l, names, p, t, attacks, candidate, null);
-				if (d < dps - 1e-9)
-				{
-					dps = d;
-					used = candidate;
-				}
-			}
+			used = bestPrayer(l, names, p, t, attacks);
 			dps = average(l, names, p, t, attacks, used, notes);
 		}
 		else
 		{
 			dps = average(l, names, p, t, attacks, protect, notes);
+			if (explain)
+			{
+				warning = prayerWarning(l, names, p, t, attacks, protect, dps);
+			}
 		}
 		if (notes != null)
 		{
@@ -132,7 +127,75 @@ public final class DefenceCalc
 		{
 			notes.add("Regular attacks only: special attacks, enrage phases, minions and dodgeable mechanics aren't included");
 		}
-		return new Incoming(dps, used, true, notes == null ? Collections.emptyList() : notes);
+		return new Incoming(dps, used, true, notes == null ? Collections.emptyList() : notes, warning);
+	}
+
+	/** The overhead prayer that lets through the least damage (what Auto picks). */
+	private static Protect bestPrayer(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks)
+	{
+		Protect best = Protect.NONE;
+		double least = Double.MAX_VALUE;
+		for (Protect candidate : new Protect[]{Protect.SWITCH, Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.NONE})
+		{
+			if (candidate == Protect.SWITCH && !PRAYER_SWITCH.contains(t.name))
+			{
+				continue;
+			}
+			double d = average(l, names, p, t, attacks, candidate, null);
+			if (d < least - 1e-9)
+			{
+				least = d;
+				best = candidate;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * A warning for a protection prayer picked by hand: it blocks none of the attacks that reach you, or another
+	 * prayer would let through at least 10% less damage. Uses the prayer that really blocks each attack, so
+	 * Protect from Melee on a banshee is fine. Null when the prayer is a sensible choice.
+	 */
+	private static String prayerWarning(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks,
+		Protect protect, double dps)
+	{
+		if (protect != Protect.MELEE && protect != Protect.RANGED && protect != Protect.MAGIC)
+		{
+			return null;
+		}
+		boolean blocksAny = false;
+		for (Monster.Attack a : attacks)
+		{
+			blocksAny |= protect.blocks(a.p);
+		}
+		// suggest a single prayer when it does as well as switching (e.g. Protect from Missiles vs Serpentine Zulrah)
+		Protect best = protect;
+		double bestDps = dps;
+		for (Protect candidate : new Protect[]{Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.SWITCH})
+		{
+			if (candidate == Protect.SWITCH && !PRAYER_SWITCH.contains(t.name))
+			{
+				continue;
+			}
+			double d = average(l, names, p, t, attacks, candidate, null);
+			if (d < bestDps - 1e-9)
+			{
+				bestDps = d;
+				best = candidate;
+			}
+		}
+		boolean better = best != protect && bestDps < dps * 0.9;
+		if (blocksAny && !better)
+		{
+			return null;
+		}
+		String text = blocksAny ? protect + " only blocks some of the attacks that reach you."
+			: protect + " doesn't block any of this monster's attacks that reach you.";
+		if (better)
+		{
+			text += String.format(" %s would let through %.3f/s.", best, bestDps);
+		}
+		return text;
 	}
 
 	/**
