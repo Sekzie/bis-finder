@@ -178,15 +178,16 @@ public class EquipmentGrid extends JPanel
 			{
 				g2.drawImage(tile, 0, 0, w, h, null);
 			}
+			else
+			{
+				// plain stand-in until the tile sprite has loaded
+				g2.setColor(new Color(0x3e, 0x35, 0x29));
+				g2.fillRoundRect(0, 0, w, h, 6, 6);
+			}
 			if (loaded)
 			{
 				// darker, so it reads as part of the weapon rather than a slot of its own
 				g2.setColor(new Color(0, 0, 0, 70));
-				g2.fillRoundRect(0, 0, w, h, 6, 6);
-			}
-			else
-			{
-				g2.setColor(new Color(0x3e, 0x35, 0x29));
 				g2.fillRoundRect(0, 0, w, h, 6, 6);
 			}
 			BufferedImage img = icon != null ? icon : placeholder;
