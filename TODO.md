@@ -28,7 +28,16 @@
 - Never copy code from osrs-dps-calc (ours is an independent Java reimplementation). Record the date of each data snapshot.
 
 ## Queued for next update
-(empty)
+- Attack-mix note in Active effects, only for monsters that mix melee with ranged/magic attacks (skip single-style
+  monsters and ones with their own rules, e.g. Araxxor):
+  - Melee tab (in melee range): "In melee range it mixes its attacks: assumed equally often (melee 50%, magic 50%)"
+    (thirds for three styles).
+  - Ranged / Magic tab: "Out of melee range: only its magic attack can reach you" (or "ranged and magic attacks").
+  Wording only; the damage-taken maths stays the same (DefenceCalc.reachable / average).
+
+## Done in v0.3.29
+- The results area is only as tall as the tab being shown (it used the tallest tab's height, so a short Ranged tab
+  next to a long Melee tab with a spec plan ended in a big blank space).
 
 ## Done in v0.3.28
 - Free ammo slot blessing prefers the highest Rada's blessing owned (2 to 4; 1 adds no prayer) for its teleports, even

@@ -16,6 +16,7 @@ import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -188,7 +189,24 @@ public class BisFinderPanel extends PluginPanel
 	private final JLabel summary = new JLabel(" ");
 	private final JPanel tabs = new JPanel(new GridLayout(1, 3, 4, 0));
 	private final CardLayout cards = new CardLayout();
-	private final JPanel results = new JPanel(cards);
+	/** The result tabs. Only as tall as the tab being shown, so a short tab doesn't get the tallest tab's empty space. */
+	private final JPanel results = new JPanel(cards)
+	{
+		@Override
+		public Dimension getPreferredSize()
+		{
+			for (Component c : getComponents())
+			{
+				if (c.isVisible())
+				{
+					Dimension d = c.getPreferredSize();
+					Insets in = getInsets();
+					return new Dimension(d.width + in.left + in.right, d.height + in.top + in.bottom);
+				}
+			}
+			return super.getPreferredSize();
+		}
+	};
 	/** The result tab the player last picked; kept across recalculations. */
 	private Optimizer.Group shownGroup;
 	/** Special energy already spent on the defence reductions of the last request. */
@@ -1345,6 +1363,10 @@ public class BisFinderPanel extends PluginPanel
 			{
 				cards.show(results, g.name());
 				shownGroup = g;
+				// the area resizes to the newly shown tab
+				results.revalidate();
+				revalidate();
+				repaint();
 			});
 			if (best == null || r.eval.dps > byGroup.get(best).eval.dps)
 			{
