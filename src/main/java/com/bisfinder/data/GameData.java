@@ -42,6 +42,21 @@ public final class GameData
 			equipment.put(e.id, e);
 			byName.putIfAbsent(e.n, e);
 		}
+		// mark everything a weapon can fire, so it can be told apart from blessings and the like
+		for (Equip e : items)
+		{
+			if (e.am != null)
+			{
+				for (int id : e.am)
+				{
+					Equip ammo = equipment.get(id);
+					if (ammo != null)
+					{
+						ammo.fired = true;
+					}
+				}
+			}
+		}
 		aliases = read(gson, "aliases.json", new TypeToken<Map<Integer, Integer>>()
 		{
 		}.getType());

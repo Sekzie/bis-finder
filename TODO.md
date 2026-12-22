@@ -30,6 +30,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.23
+- Free/Charged ammo list only offers items worn for their own bonus (blessings, Rada's blessings, ...): arrows, bolts,
+  javelins, darts and grapples are left out (items any weapon fires are marked when the data loads).
+
 ## Done in v0.3.22
 - Overrides section renamed "Overrides (prayer, ammo, darts)" (About, tooltips, Reset warning and README match).
 - New "Free/Charged ammo" override: what to wear in the ammo slot when the weapon fires no ammo (Bowfa, Craw's bow,

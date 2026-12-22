@@ -840,6 +840,10 @@ public class CalcTest
 		Optimizer.Result bowfa = bowOnly.best(Optimizer.Group.RANGED);
 		assertEquals("Bow of Faerdhinen", bowfa.loadout.weapon().name());
 		assertEquals("Holy blessing", bowfa.loadout.get(Slots.AMMO).name());
+		// only things worn for their own bonus are offered for the free ammo slot
+		assertTrue(!gear("Holy blessing").stats.firedAmmo() && !gear("Rada's blessing 4").stats.firedAmmo());
+		assertTrue(gear("Dragon arrow").stats.firedAmmo() && gear("Runite bolts").stats.firedAmmo()
+			&& gear("Mith grapple").stats.firedAmmo());
 		// a crossbow fires bolts, so it keeps them
 		List<Gear> xbowKit = new ArrayList<>();
 		for (String n : new String[]{"Rune crossbow", "Runite bolts", "Holy blessing"})

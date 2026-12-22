@@ -167,8 +167,9 @@ class SlotOverridePanel extends JPanel
 			{
 				bySlot.computeIfAbsent(Slots.DARTS, k -> new ArrayList<>()).add(g);
 			}
-			if (g.slot == Slots.AMMO)
+			if (g.slot == Slots.AMMO && !g.stats.firedAmmo())
 			{
+				// only things worn for their own bonus (blessings, ...): fired ammo does nothing in a free ammo slot
 				bySlot.computeIfAbsent(Slots.FREE_AMMO, k -> new ArrayList<>()).add(g);
 			}
 		}
