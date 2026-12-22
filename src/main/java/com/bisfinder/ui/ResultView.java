@@ -72,9 +72,9 @@ class ResultView extends JPanel
 		addRow(table, "Max hit", String.valueOf(r.eval.maxHit), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Accuracy", String.format("%.2f%%", r.eval.accuracy * 100), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Attack speed", trim(r.eval.speed) + " ticks", ColorScheme.LIGHT_GRAY_COLOR, false, null);
-		if (locks.keySet().stream().anyMatch(slot -> slot >= 0 && slot != Slots.AMMO))
+		if (locks.keySet().stream().anyMatch(slot -> (slot >= 0 && slot != Slots.AMMO) || slot == Slots.FREE_AMMO))
 		{
-			// only matters when you've fixed slots in Prayer saver / slot overrides (mostly ironmen saving prayer)
+			// only matters when you've fixed worn items in Overrides (mostly ironmen saving prayer)
 			int prayer = 0;
 			for (int slot = 0; slot < Slots.COUNT; slot++)
 			{

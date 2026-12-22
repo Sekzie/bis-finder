@@ -30,6 +30,12 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.22
+- Overrides section renamed "Overrides (prayer, ammo, darts)" (About, tooltips, Reset warning and README match).
+- New "Free/Charged ammo" override: what to wear in the ammo slot when the weapon fires no ammo (Bowfa, Craw's bow,
+  blowpipe, thrown, melee, magic), e.g. a blessing. Label sits above its dropdown; "Fill with best prayer gear" fills
+  it too; shown on the Assumes line ("ammo slot: ...") and outlined in the grid when used.
+
 ## Done in v0.3.21
 - Monster list: variants with identical stats are merged (2921 -> 2211 entries; e.g. Wyrm "Idle"/"Attacking" is just
   "Wyrm"). Monsters with id/version rules and Wilderness vs normal variants are never merged; partial merges get a short

@@ -23,7 +23,7 @@ import javax.swing.JPanel;
 import net.runelite.client.ui.FontManager;
 
 /**
- * "Prayer saver / slot overrides": lets the player fix chosen slots to an item they own
+ * "Overrides (prayer, ammo, darts)": lets the player fix chosen slots to an item they own
  * (e.g. Proselyte hauberk + cuisse) while the rest of the setup is optimized for DPS.
  * Items with a prayer bonus are listed first in each slot. The Ammo choice only applies to weapons that can fire it,
  * and Darts picks what a blowpipe is loaded with (handy for ironmen saving rare ammo).
@@ -34,6 +34,8 @@ class SlotOverridePanel extends JPanel
 	private static final Object[][] SLOTS = {
 		{Slots.HEAD, "Head", null}, {Slots.CAPE, "Cape", null}, {Slots.NECK, "Neck", null},
 		{Slots.AMMO, "Ammo", "Arrows or bolts to fire: used by every weapon that can fire them, others keep their best ammo"},
+		{Slots.FREE_AMMO, "Free/Charged ammo", "What to wear in the ammo slot when your weapon doesn't fire ammo (Bowfa, "
+			+ "Craw's bow, blowpipe, thrown, melee and magic weapons), e.g. a blessing. Auto picks what helps most."},
 		{Slots.DARTS, "Darts", "Darts loaded in a blowpipe (Auto uses your best owned darts)"},
 		{Slots.WEAPON, "Weapon", null}, {Slots.BODY, "Body", null}, {Slots.SHIELD, "Shield", null}, {Slots.LEGS, "Legs", null},
 		{Slots.HANDS, "Hands", null}, {Slots.FEET, "Feet", null}, {Slots.RING, "Ring", null},
@@ -63,7 +65,9 @@ class SlotOverridePanel extends JPanel
 
 	private final Map<Integer, JComboBox<Option>> boxes = new LinkedHashMap<>();
 	private final JPanel body = new JPanel();
-	private final Collapsible.Header header = new Collapsible.Header("Prayer saver / slot overrides  ▸");
+	/** Section title: says what can be fixed here, so the ammo and dart choices are easy to find. */
+	static final String TITLE = "Overrides (prayer, ammo, darts)";
+	private final Collapsible.Header header = new Collapsible.Header(TITLE + "  ▸");
 	/** Saved choices (slot -> item id) waiting for the item list to load. */
 	private Map<Integer, Integer> pending = new HashMap<>();
 	private Runnable onChange = () -> { };
@@ -99,8 +103,16 @@ class SlotOverridePanel extends JPanel
 				label.setToolTipText((String) s[2]);
 				box.setToolTipText((String) s[2]);
 			}
-			label.setPreferredSize(new Dimension(44, label.getPreferredSize().height));
-			row.add(label, BorderLayout.WEST);
+			if (((String) s[1]).length() > 8)
+			{
+				// long label: on its own line above the dropdown, so the other rows keep their width
+				row.add(label, BorderLayout.NORTH);
+			}
+			else
+			{
+				label.setPreferredSize(new Dimension(44, label.getPreferredSize().height));
+				row.add(label, BorderLayout.WEST);
+			}
 			row.add(box, BorderLayout.CENTER);
 			row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 			body.add(fit(row));
@@ -109,7 +121,8 @@ class SlotOverridePanel extends JPanel
 		JPanel buttons = new JPanel(new GridLayout(2, 1, 0, 4));
 		JButton prayer = new JButton("Fill with best prayer gear");
 		prayer.setFont(FontManager.getRunescapeSmallFont());
-		prayer.setToolTipText("Pick your highest-prayer item for head, cape, neck, body, legs, hands, feet and ring");
+		prayer.setToolTipText("<html>Pick your highest-prayer item for head, cape, neck, body, legs, hands, feet and ring,<br>"
+			+ "and for the ammo slot when the weapon fires no ammo (e.g. a blessing)</html>");
 		prayer.addActionListener(e -> fillPrayer());
 		JButton clear = new JButton("Clear all overrides");
 		clear.setFont(FontManager.getRunescapeSmallFont());
@@ -137,7 +150,7 @@ class SlotOverridePanel extends JPanel
 	private void toggle()
 	{
 		body.setVisible(header.isSelected());
-		header.setText("Prayer saver / slot overrides  " + (header.isSelected() ? "▾" : "▸"));
+		header.setText(TITLE + "  " + (header.isSelected() ? "▾" : "▸"));
 		revalidate();
 		repaint();
 	}
@@ -153,6 +166,10 @@ class SlotOverridePanel extends JPanel
 			if (g.slot == Slots.WEAPON && g.name().endsWith(" dart"))
 			{
 				bySlot.computeIfAbsent(Slots.DARTS, k -> new ArrayList<>()).add(g);
+			}
+			if (g.slot == Slots.AMMO)
+			{
+				bySlot.computeIfAbsent(Slots.FREE_AMMO, k -> new ArrayList<>()).add(g);
 			}
 		}
 		for (Map.Entry<Integer, JComboBox<Option>> e : boxes.entrySet())
@@ -221,10 +238,11 @@ class SlotOverridePanel extends JPanel
 		boxes.values().forEach(b -> b.setSelectedIndex(0));
 	}
 
-	/** Prayer saver: fixes each armour slot to the owned item with the highest prayer bonus. */
+	/** Prayer saver: fixes each armour slot (and the free ammo slot) to the owned item with the highest prayer bonus. */
 	private void fillPrayer()
 	{
-		int[] armour = {Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING};
+		int[] armour = {Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING,
+			Slots.FREE_AMMO};
 		for (int slot : armour)
 		{
 			JComboBox<Option> box = boxes.get(slot);

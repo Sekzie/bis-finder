@@ -821,6 +821,37 @@ public class CalcTest
 	}
 
 	@Test
+	public void freeAmmoOverrideFillsTheAmmoSlotForWeaponsThatFireNone()
+	{
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("General Graardor", null), null);
+		List<Gear> kit = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Bow of Faerdhinen", "Rune crossbow", "Runite bolts", "Holy blessing",
+			"Rada's blessing 4"})
+		{
+			kit.add(gear(n));
+		}
+		Optimizer opt = new Optimizer(kit, p, t);
+		opt.lock(Slots.FREE_AMMO, gear("Holy blessing"));
+		// melee and the Bowfa fire no ammo: the fixed blessing goes in the ammo slot
+		assertEquals("Holy blessing", opt.best(Optimizer.Group.MELEE).loadout.get(Slots.AMMO).name());
+		Optimizer bowOnly = new Optimizer(kit.subList(1, 2).stream().collect(java.util.stream.Collectors.toList()), p, t);
+		bowOnly.lock(Slots.FREE_AMMO, gear("Holy blessing"));
+		Optimizer.Result bowfa = bowOnly.best(Optimizer.Group.RANGED);
+		assertEquals("Bow of Faerdhinen", bowfa.loadout.weapon().name());
+		assertEquals("Holy blessing", bowfa.loadout.get(Slots.AMMO).name());
+		// a crossbow fires bolts, so it keeps them
+		List<Gear> xbowKit = new ArrayList<>();
+		for (String n : new String[]{"Rune crossbow", "Runite bolts", "Holy blessing"})
+		{
+			xbowKit.add(gear(n));
+		}
+		Optimizer xbow = new Optimizer(xbowKit, p, t);
+		xbow.lock(Slots.FREE_AMMO, gear("Holy blessing"));
+		assertEquals("Runite bolts", xbow.best(Optimizer.Group.RANGED).loadout.get(Slots.AMMO).name());
+	}
+
+	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{
 		Loadout l = new Loadout();

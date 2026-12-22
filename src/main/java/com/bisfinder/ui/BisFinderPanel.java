@@ -547,7 +547,7 @@ public class BisFinderPanel extends PluginPanel
 		JButton reset = new JButton("Reset All");
 		reset.setFont(FontManager.getRunescapeSmallFont());
 		colour(reset, RESET_RED);
-		reset.setToolTipText("Clear the monster, boosts, reductions and slot overrides to start a fresh setup");
+		reset.setToolTipText("Clear the monster, boosts, reductions and overrides to start a fresh setup");
 		reset.addActionListener(e -> confirmAndReset());
 		JPanel resetRow = new JPanel(new BorderLayout());
 		resetRow.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
@@ -673,7 +673,7 @@ public class BisFinderPanel extends PluginPanel
 		+ "<b>Notes</b><br>"
 		+ "&bull; Only gear you have the levels to wear is used (see the plugin settings).<br>"
 		+ "&bull; Ammo and darts: the best you own is used. To save rare ammo, fix Ammo (used by weapons that can fire "
-		+ "it) or Darts (blowpipe) in Prayer saver / slot overrides.<br>"
+		+ "it), Free/Charged ammo (Bowfa, blowpipe, melee, magic...) or Darts (blowpipe) in Overrides.<br>"
 		+ "&bull; Monster variants with identical stats are listed once (e.g. a wyrm idle or attacking).<br>"
 		+ "&bull; Uncharged items are treated as charged unless you turn that off in the settings.<br>"
 		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions aren't included.<br>"
@@ -774,7 +774,7 @@ public class BisFinderPanel extends PluginPanel
 
 	private static final String RESET_WARNING = "<html><div style='width:220px'>"
 		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spec planner, potions, "
-		+ "prayers, spell and buffs, raid settings, defence reductions and slot overrides. Your results will be cleared too.<br><br>"
+		+ "prayers, spell and buffs, raid settings, defence reductions and overrides. Your results will be cleared too.<br><br>"
 		+ "Your saved bank items are kept.<br><br>Reset everything?</div></html>";
 
 	/** Solid-coloured button with white text that lightens on hover. */

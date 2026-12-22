@@ -360,11 +360,15 @@ public class BisFinderPlugin extends Plugin
 		}
 		// worn items the player fixed; fixed ammo and darts only matter on the ranged tab (added there below)
 		String fixedGear = req.locks.entrySet().stream()
-			.filter(e -> e.getKey() != Slots.AMMO && e.getKey() != Slots.DARTS)
+			.filter(e -> e.getKey() != Slots.AMMO && e.getKey() != Slots.DARTS && e.getKey() != Slots.FREE_AMMO)
 			.map(e -> e.getValue().displayName).collect(Collectors.joining(", "));
 		if (!fixedGear.isEmpty())
 		{
 			common.add("fixed: " + fixedGear);
+		}
+		if (req.locks.containsKey(Slots.FREE_AMMO))
+		{
+			common.add("ammo slot: " + req.locks.get(Slots.FREE_AMMO).displayName + " (weapons that fire no ammo)");
 		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{

@@ -169,6 +169,8 @@ public final class Optimizer
 	private final Map<Integer, Gear> locks = new HashMap<>();
 	/** Ammo the player fixed: used by every weapon that can fire it; other weapons keep their best ammo. */
 	private Gear ammoLock;
+	/** What the player fixed for the ammo slot when the weapon fires no ammo (Bowfa, blowpipe, melee, magic, ...). */
+	private Gear freeAmmoLock;
 	/** Darts loaded in a blowpipe: the best owned, or the ones the player fixed. */
 	private Gear bestDart;
 	private Goal goal = Goal.MAX_DPS;
@@ -234,6 +236,7 @@ public final class Optimizer
 		bySlot.putAll(src.bySlot);
 		locks.putAll(src.locks);
 		ammoLock = src.ammoLock;
+		freeAmmoLock = src.freeAmmoLock;
 		bestDart = src.bestDart;
 		goal = src.goal;
 		protect = src.protect;
@@ -242,14 +245,19 @@ public final class Optimizer
 	}
 
 	/**
-	 * Forces a slot to always hold this item. Ammo is the exception: it's only used by weapons that can fire it.
-	 * {@link Slots#DARTS} picks the darts a blowpipe uses.
+	 * Forces a slot to always hold this item. Ammo is the exception: it's only used by weapons that can fire it, and
+	 * {@link Slots#FREE_AMMO} fills the ammo slot for weapons that fire none. {@link Slots#DARTS} picks the darts a
+	 * blowpipe uses.
 	 */
 	public void lock(int slot, Gear g)
 	{
 		if (slot == Slots.AMMO)
 		{
 			ammoLock = g;
+		}
+		else if (slot == Slots.FREE_AMMO)
+		{
+			freeAmmoLock = g;
 		}
 		else if (slot == Slots.DARTS)
 		{
@@ -265,6 +273,30 @@ public final class Optimizer
 	private boolean locked(int slot)
 	{
 		return locks.containsKey(slot);
+	}
+
+	/** Whether this slot is fixed for this loadout: a locked slot, or the ammo slot when the free-ammo item applies. */
+	private boolean fixed(Loadout l, int slot)
+	{
+		return locked(slot) || (slot == Slots.AMMO && freeAmmo(l.weapon()) != null);
+	}
+
+	/** The player's fixed free-ammo item (as owned) when this weapon fires no ammo, else null. */
+	private Gear freeAmmo(Gear weapon)
+	{
+		if (freeAmmoLock == null || (weapon != null && weapon.stats.am != null && weapon.stats.am.length > 0))
+		{
+			return null;
+		}
+		// the fixed item comes from the panel's item list, so match it by id
+		for (Gear a : bySlot.getOrDefault(Slots.AMMO, new ArrayList<>()))
+		{
+			if (a.displayId == freeAmmoLock.displayId)
+			{
+				return a;
+			}
+		}
+		return freeAmmoLock;
 	}
 
 	/** Whether an item has an effect beyond its stats (see {@link #SPECIAL}), so it's always worth trying. */
@@ -382,6 +414,12 @@ public final class Optimizer
 	{
 		if (weapon.stats.am == null || weapon.stats.am.length == 0)
 		{
+			if (freeAmmo(weapon) != null)
+			{
+				List<Gear> only = new ArrayList<>();
+				only.add(freeAmmo(weapon));
+				return only;
+			}
 			// Bowfa, crystal bow, blowpipe, thrown weapons: the ammo slot's ranged bonuses don't count,
 			// so only keep items that help some other way (god blessings with defence, etc.)
 			List<Gear> ok = new ArrayList<>();
@@ -584,6 +622,11 @@ public final class Optimizer
 				l.set(slot, locks.get(slot));
 				continue;
 			}
+			if (slot == Slots.AMMO && freeAmmo(weapon) != null)
+			{
+				l.set(slot, freeAmmo(weapon));
+				continue;
+			}
 			Gear best = null;
 			int bestScore = 0;
 			for (Gear g : cands.get(slot))
@@ -658,7 +701,7 @@ public final class Optimizer
 			improved = false;
 			for (int a : Slots.NON_WEAPON)
 			{
-				if ((a == Slots.SHIELD && twoHanded) || locked(a))
+				if ((a == Slots.SHIELD && twoHanded) || fixed(l, a))
 				{
 					continue;
 				}
@@ -670,7 +713,7 @@ public final class Optimizer
 					}
 					for (int b : Slots.NON_WEAPON)
 					{
-						if (b == a || (b == Slots.SHIELD && twoHanded) || locked(b))
+						if (b == a || (b == Slots.SHIELD && twoHanded) || fixed(l, b))
 						{
 							continue;
 						}
@@ -718,7 +761,7 @@ public final class Optimizer
 			boolean improved = false;
 			for (int slot : Slots.NON_WEAPON)
 			{
-				if ((slot == Slots.SHIELD && twoHanded) || locked(slot))
+				if ((slot == Slots.SHIELD && twoHanded) || fixed(l, slot))
 				{
 					continue;
 				}
