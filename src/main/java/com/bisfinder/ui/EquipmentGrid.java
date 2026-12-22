@@ -24,6 +24,8 @@ import net.runelite.client.util.AsyncBufferedImage;
 public class EquipmentGrid extends JPanel
 {
 	private static final int CELL = 36;
+	/** The smaller "loaded" tile for ammo carried inside the weapon (blowpipe darts). */
+	private static final int LOADED_CELL = 26;
 	private static final int[] COL_X = {24, 84, 144};
 	private static final int ROW_GAP = 40;
 	private static final Color LINE = new Color(0x4b, 0x43, 0x36);
@@ -44,8 +46,8 @@ public class EquipmentGrid extends JPanel
 	};
 
 	/**
-	 * The grid for one loadout. Items the player fixed get an orange outline; a blowpipe's darts are shown faded in the
-	 * ammo slot, since they're loaded in it rather than worn.
+	 * The grid for one loadout. Items the player fixed get an orange outline. A blowpipe's darts get a smaller "loaded"
+	 * tile on the line between the weapon and the gloves, since they're inside the weapon rather than worn.
 	 */
 	public EquipmentGrid(Loadout loadout, Map<Integer, Gear> locks, ItemManager itemManager, SpriteManager spriteManager)
 	{
@@ -60,19 +62,25 @@ public class EquipmentGrid extends JPanel
 		for (int[] spec : LAYOUT)
 		{
 			Gear g = loadout.get(spec[0]);
-			boolean loaded = false;
-			if (spec[0] == Slots.AMMO && g == null && loadout.loadedDart() != null)
-			{
-				g = loadout.loadedDart();
-				loaded = true;
-			}
 			// outlined only when the slot really holds what the player fixed (fixed ammo isn't used by every weapon)
-			Gear fixed = locks.get(loaded ? Slots.DARTS : spec[0]);
+			Gear fixed = locks.get(spec[0]);
 			boolean locked = fixed != null && g != null && fixed.displayId == g.displayId;
 			// a two-handed weapon blocks the shield slot
 			boolean blocked = spec[0] == Slots.SHIELD && loadout.weapon() != null && loadout.weapon().stats.twoHanded();
-			SlotView v = new SlotView(g, blocked, locked, loaded, spec[3], itemManager, spriteManager);
+			SlotView v = new SlotView(g, blocked, locked, false, spec[3], itemManager, spriteManager);
 			v.setBounds(COL_X[spec[1]], 2 + spec[2] * ROW_GAP, CELL, CELL);
+			add(v);
+		}
+		Gear dart = loadout.loadedDart();
+		if (dart != null)
+		{
+			Gear fixed = locks.get(Slots.DARTS);
+			SlotView v = new SlotView(dart, false, fixed != null && fixed.displayId == dart.displayId, true,
+				SpriteID.Wornicons.AMMUNITION, itemManager, spriteManager);
+			// centred on the line from the weapon (column 0, row 2) down to the gloves (row 4)
+			int cx = COL_X[0] + CELL / 2;
+			int cy = 2 + 3 * ROW_GAP + CELL / 2;
+			v.setBounds(cx - LOADED_CELL / 2, cy - LOADED_CELL / 2, LOADED_CELL, LOADED_CELL);
 			add(v);
 		}
 	}
@@ -103,7 +111,7 @@ public class EquipmentGrid extends JPanel
 		private BufferedImage icon;
 		private final boolean blocked;
 		private final boolean locked;
-		/** The item is loaded in the weapon (blowpipe darts), not worn: drawn faded. */
+		/** The item is loaded in the weapon (blowpipe darts), not worn: a smaller, darker tile with the icon scaled down. */
 		private final boolean loaded;
 
 		SlotView(Gear gear, boolean blocked, boolean locked, boolean loaded, int placeholderSprite, ItemManager itemManager,
@@ -134,7 +142,7 @@ public class EquipmentGrid extends JPanel
 				String tip = tooltip(gear);
 				if (loaded)
 				{
-					tip = tip.replace("<html>", "<html><i>Loaded in the blowpipe (not worn)</i><br>");
+					tip = tip.replace("<html>", "<html><i>Loaded in the blowpipe</i><br>");
 				}
 				setToolTipText(locked ? tip.replace("<html>", "<html><i>Fixed by you</i><br>") : tip);
 			}
@@ -170,6 +178,12 @@ public class EquipmentGrid extends JPanel
 			{
 				g2.drawImage(tile, 0, 0, w, h, null);
 			}
+			if (loaded)
+			{
+				// darker, so it reads as part of the weapon rather than a slot of its own
+				g2.setColor(new Color(0, 0, 0, 70));
+				g2.fillRoundRect(0, 0, w, h, 6, 6);
+			}
 			else
 			{
 				g2.setColor(new Color(0x3e, 0x35, 0x29));
@@ -178,14 +192,25 @@ public class EquipmentGrid extends JPanel
 			BufferedImage img = icon != null ? icon : placeholder;
 			if (img != null)
 			{
-				if (icon == null || loaded)
+				if (icon == null)
 				{
-					// empty-slot silhouettes and loaded (not worn) darts are drawn faded
+					// empty-slot silhouettes are drawn faded
 					g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, blocked ? 0.25f : 0.6f));
 				}
-				// centred in the slot; item icons sit 1px right of centre, as in the game's Worn Equipment tab
-				int nudge = icon != null ? 1 : 0;
-				g2.drawImage(img, (w - img.getWidth()) / 2 + nudge, (h - img.getHeight()) / 2, null);
+				if (loaded)
+				{
+					// shrink the 36x32 icon to fit the smaller tile
+					g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+					int iw = img.getWidth() * (w - 2) / CELL;
+					int ih = img.getHeight() * (w - 2) / CELL;
+					g2.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih, null);
+				}
+				else
+				{
+					// centred in the slot; item icons sit 1px right of centre, as in the game's Worn Equipment tab
+					int nudge = icon != null ? 1 : 0;
+					g2.drawImage(img, (w - img.getWidth()) / 2 + nudge, (h - img.getHeight()) / 2, null);
+				}
 			}
 			if (locked)
 			{

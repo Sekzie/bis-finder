@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -117,6 +118,16 @@ class ResultView extends JPanel
 		assumed.setForeground(MUTED);
 		assumed.setToolTipText("Change potions/prayers in the plugin's settings (wrench icon)");
 		add(left(assumed));
+		if (r.prayerAmmo != null)
+		{
+			JLabel blessing = new JLabel("<html>Ammo slot: " + r.prayerAmmo.displayName + " (+" + r.prayerAmmo.stats.prayer()
+				+ " prayer, no DPS lost)</html>");
+			blessing.setFont(FontManager.getRunescapeSmallFont());
+			blessing.setForeground(MUTED);
+			blessing.setToolTipText("You're saving prayer and this weapon fires nothing from the ammo slot, so your best "
+				+ "prayer item goes there");
+			add(left(blessing));
+		}
 
 		add(gap(6));
 		EquipmentGrid grid = new EquipmentGrid(r.loadout, locks, itemManager, spriteManager);
@@ -124,6 +135,8 @@ class ResultView extends JPanel
 		gridRow.setOpaque(false);
 		gridRow.add(grid);
 		gridRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+		// keep the grid's row at its own height, or the layout hands it any spare space as a blank gap
+		gridRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, gridRow.getPreferredSize().height));
 		add(gridRow);
 
 		SpecPlanner.Recommendation plan = r.specPlan;
@@ -225,6 +238,8 @@ class ResultView extends JPanel
 				add(left(l));
 			}
 		}
+		// the tabs share the tallest tab's height: leave a shorter tab's spare room at the bottom, not between sections
+		add(Box.createVerticalGlue());
 	}
 
 	/** One label / value row of the stats table. */

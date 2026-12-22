@@ -849,6 +849,30 @@ public class CalcTest
 	}
 
 	@Test
+	public void prayerSavingPutsABlessingInAFreeAmmoSlot()
+	{
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("General Graardor", null), null);
+		List<Gear> kit = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Proselyte hauberk", "Holy blessing", "Rada's blessing 4", "Rune crossbow",
+			"Runite bolts"})
+		{
+			kit.add(gear(n));
+		}
+		// saving prayer (a fixed armour slot) with a melee weapon: the best prayer blessing goes in the ammo slot
+		Optimizer saving = new Optimizer(kit, p, t);
+		saving.lock(Slots.BODY, gear("Proselyte hauberk"));
+		Optimizer.Result melee = saving.best(Optimizer.Group.MELEE);
+		assertNotNull(melee.prayerAmmo);
+		assertEquals(melee.prayerAmmo.name(), melee.loadout.get(Slots.AMMO).name());
+		assertTrue(!melee.prayerAmmo.stats.firedAmmo() && melee.prayerAmmo.stats.prayer() > 0);
+		// a crossbow fires bolts from that slot: no blessing
+		assertEquals(null, saving.best(Optimizer.Group.RANGED).prayerAmmo);
+		// not saving prayer: left alone
+		assertEquals(null, new Optimizer(kit, p, t).best(Optimizer.Group.MELEE).prayerAmmo);
+	}
+
+	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{
 		Loadout l = new Loadout();

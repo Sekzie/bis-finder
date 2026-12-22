@@ -119,6 +119,8 @@ public final class Optimizer
 		public SpecPlanner.Recommendation specPlan;
 		/** True when this setup was picked for its spec plan rather than for the highest DPS at full Defence. */
 		public boolean pickedForSpecs;
+		/** A prayer item (blessing) put in the free ammo slot because the player is saving prayer, or null. */
+		public Gear prayerAmmo;
 
 		Result(Group group, Loadout loadout, DpsCalc.Eval eval, List<SpecOption> specs, double ttkSeconds)
 		{
@@ -935,7 +937,57 @@ public final class Optimizer
 		{
 			return null;
 		}
-		return result(group, best);
+		Gear prayerAmmo = addPrayerAmmo(best);
+		Result result = result(group, best);
+		result.prayerAmmo = prayerAmmo;
+		return result;
+	}
+
+	/** Prayer saving is in use when the player fixed any armour slot (what "Fill with best prayer gear" does). */
+	private boolean savingPrayer()
+	{
+		for (int slot : new int[]{Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING})
+		{
+			if (locked(slot))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * While saving prayer, if the weapon fires nothing from the ammo slot (melee, magic, Bowfa, blowpipe, ...), wear the
+	 * owned item with the most prayer there (a blessing), as long as that doesn't lower the score. Returns it, or null.
+	 */
+	private Gear addPrayerAmmo(Loadout l)
+	{
+		Gear w = l.weapon();
+		if (!savingPrayer() || w == null || (w.stats.am != null && w.stats.am.length > 0))
+		{
+			return null;
+		}
+		Gear best = null;
+		for (Gear a : bySlot.getOrDefault(Slots.AMMO, new ArrayList<>()))
+		{
+			if (!a.stats.firedAmmo() && a.stats.prayer() > 0 && (best == null || a.stats.prayer() > best.stats.prayer()))
+			{
+				best = a;
+			}
+		}
+		Gear current = l.get(Slots.AMMO);
+		if (best == null || (current != null && current.stats.prayer() >= best.stats.prayer()))
+		{
+			return null;
+		}
+		double before = dps(l);
+		l.set(Slots.AMMO, best);
+		if (dps(l) < before - 1e-9)
+		{
+			l.set(Slots.AMMO, current);
+			return null;
+		}
+		return best;
 	}
 
 	/** Stats, spec weapons and damage taken for a setup against this target. */

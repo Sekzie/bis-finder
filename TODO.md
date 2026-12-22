@@ -30,6 +30,15 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.25
+- Results tab: no more big gap between the equipment grid and Special attack (the grid's row is capped at its height,
+  and a shorter tab's spare room goes to the bottom).
+- Saving prayer (any armour slot fixed in Overrides) with a weapon that fires nothing from the ammo slot: the owned item
+  with the most prayer (Rada's blessing, god blessings, ...) goes in the ammo slot when it costs no DPS, with an
+  "Ammo slot: X (+N prayer, no DPS lost)" line. Fired ammo (arrows, bolts, ...) is never used for this.
+- Blowpipe darts get their own smaller, darker "loaded" tile between the weapon and the gloves; the ammo slot only
+  shows what's really worn.
+
 ## Done in v0.3.24
 - "Free/Charged ammo" is now a choice in the Ammo dropdown (replacing the separate row from v0.3.22-0.3.23): ranged
   then only uses weapons that use nothing up (Bow of Faerdhinen, crystal / corrupted bow, Craw's bow, Webweaver bow,
