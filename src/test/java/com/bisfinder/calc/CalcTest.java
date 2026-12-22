@@ -849,27 +849,33 @@ public class CalcTest
 	}
 
 	@Test
-	public void prayerSavingPutsABlessingInAFreeAmmoSlot()
+	public void prayersOnPutABlessingInAFreeAmmoSlot()
 	{
-		PlayerSetup p = maxed(true);
 		Target t = new Target(monster("General Graardor", null), null);
 		List<Gear> kit = new ArrayList<>();
-		for (String n : new String[]{"Abyssal whip", "Proselyte hauberk", "Holy blessing", "Rada's blessing 4", "Rune crossbow",
+		for (String n : new String[]{"Abyssal whip", "Bow of Faerdhinen", "Holy blessing", "Rada's blessing 4", "Rune crossbow",
 			"Runite bolts"})
 		{
 			kit.add(gear(n));
 		}
-		// saving prayer (a fixed armour slot) with a melee weapon: the best prayer blessing goes in the ammo slot
-		Optimizer saving = new Optimizer(kit, p, t);
-		saving.lock(Slots.BODY, gear("Proselyte hauberk"));
-		Optimizer.Result melee = saving.best(Optimizer.Group.MELEE);
+		// prayers on with a melee weapon or the Bowfa: the best prayer blessing goes in the ammo slot
+		Optimizer prayers = new Optimizer(kit, maxed(true), t);
+		Optimizer.Result melee = prayers.best(Optimizer.Group.MELEE);
 		assertNotNull(melee.prayerAmmo);
 		assertEquals(melee.prayerAmmo.name(), melee.loadout.get(Slots.AMMO).name());
 		assertTrue(!melee.prayerAmmo.stats.firedAmmo() && melee.prayerAmmo.stats.prayer() > 0);
+		Optimizer.Result bowfa = prayers.best(Optimizer.Group.RANGED);
+		if (bowfa.loadout.weapon().name().startsWith("Bow of Faerdhinen"))
+		{
+			assertNotNull(bowfa.prayerAmmo);
+		}
 		// a crossbow fires bolts from that slot: no blessing
-		assertEquals(null, saving.best(Optimizer.Group.RANGED).prayerAmmo);
-		// not saving prayer: left alone
-		assertEquals(null, new Optimizer(kit, p, t).best(Optimizer.Group.MELEE).prayerAmmo);
+		List<Gear> xbowKit = new ArrayList<>(kit.subList(2, 6));
+		assertEquals(null, new Optimizer(xbowKit, maxed(true), t).best(Optimizer.Group.RANGED).prayerAmmo);
+		// no prayers at all (no overhead, no offensive prayer): left alone
+		Optimizer none = new Optimizer(kit, maxed(false), t);
+		none.setGoal(Optimizer.Goal.MAX_DPS, DefenceCalc.Protect.NONE);
+		assertEquals(null, none.best(Optimizer.Group.MELEE).prayerAmmo);
 	}
 
 	@Test

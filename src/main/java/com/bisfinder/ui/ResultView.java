@@ -124,7 +124,7 @@ class ResultView extends JPanel
 				+ " prayer, no DPS lost)</html>");
 			blessing.setFont(FontManager.getRunescapeSmallFont());
 			blessing.setForeground(MUTED);
-			blessing.setToolTipText("You're saving prayer and this weapon fires nothing from the ammo slot, so your best "
+			blessing.setToolTipText("Prayers are on and this weapon fires nothing from the ammo slot, so your best "
 				+ "prayer item goes there");
 			add(left(blessing));
 		}

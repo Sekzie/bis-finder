@@ -30,6 +30,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.27
+- The prayer blessing in a free ammo slot now applies whenever prayers are on (an overhead, or an offensive prayer for
+  that style), not only when armour slots are fixed for prayer saving. Still only when it costs no DPS.
+
 ## Done in v0.3.26
 - Fixed the equipment grid's slot tiles: since v0.3.25 a misplaced "else" painted the plain brown stand-in over every
   normal slot's stone tile.

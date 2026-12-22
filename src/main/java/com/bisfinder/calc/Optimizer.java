@@ -937,33 +937,38 @@ public final class Optimizer
 		{
 			return null;
 		}
-		Gear prayerAmmo = addPrayerAmmo(best);
+		Gear prayerAmmo = addPrayerAmmo(best, group);
 		Result result = result(group, best);
 		result.prayerAmmo = prayerAmmo;
 		return result;
 	}
 
-	/** Prayer saving is in use when the player fixed any armour slot (what "Fill with best prayer gear" does). */
-	private boolean savingPrayer()
+	/** Whether prayer is being used with this style: an overhead prayer, or an offensive prayer for the style. */
+	private boolean usesPrayer(Group group)
 	{
-		for (int slot : new int[]{Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING})
+		if (protect != DefenceCalc.Protect.NONE)
 		{
-			if (locked(slot))
-			{
-				return true;
-			}
+			return true;
 		}
-		return false;
+		switch (group)
+		{
+			case MELEE:
+				return p.meleeAccuracyPct > 100 || p.meleeStrengthPct > 100;
+			case RANGED:
+				return p.rangedAccuracyPct > 100 || p.rangedStrengthPct > 100;
+			default:
+				return p.magicAccuracyPct > 100 || p.magicDamagePrayer > 0;
+		}
 	}
 
 	/**
-	 * While saving prayer, if the weapon fires nothing from the ammo slot (melee, magic, Bowfa, blowpipe, ...), wear the
+	 * While prayers are on, if the weapon fires nothing from the ammo slot (melee, magic, Bowfa, blowpipe, ...), wear the
 	 * owned item with the most prayer there (a blessing), as long as that doesn't lower the score. Returns it, or null.
 	 */
-	private Gear addPrayerAmmo(Loadout l)
+	private Gear addPrayerAmmo(Loadout l, Group group)
 	{
 		Gear w = l.weapon();
-		if (!savingPrayer() || w == null || (w.stats.am != null && w.stats.am.length > 0))
+		if (!usesPrayer(group) || w == null || (w.stats.am != null && w.stats.am.length > 0))
 		{
 			return null;
 		}
