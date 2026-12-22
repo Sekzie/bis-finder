@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -94,6 +96,7 @@ public final class DefenceCalc
 			return new Incoming(0, protect, false, notes == null ? Collections.emptyList() : notes, null);
 		}
 		Set<String> names = l.names();
+		String mix = notes == null ? null : mixNote(l, t, attacks);
 		attacks = picked(l, p, t, reachable(l, t, attacks));
 		Protect used = protect;
 		double dps;
@@ -128,9 +131,51 @@ public final class DefenceCalc
 		}
 		if (notes != null)
 		{
+			if (mix != null)
+			{
+				notes.add(mix);
+			}
 			notes.add("Regular attacks only: special attacks, enrage phases, minions and dodgeable mechanics aren't included");
 		}
 		return new Incoming(dps, used, true, notes == null ? Collections.emptyList() : notes, warning);
+	}
+
+	/**
+	 * For monsters that mix melee with ranged / magic attacks, how their attacks are counted: an even mix in melee range,
+	 * or only the ranged / magic ones from a distance. Null for single-style monsters and ones with their own rules.
+	 */
+	private static String mixNote(Loadout l, Target t, List<Monster.Attack> all)
+	{
+		if (MELEE_WHEN_CLOSE.contains(t.name) || PICKS_BEST_STYLE.contains(t.name))
+		{
+			return null;
+		}
+		Map<String, Integer> byStyle = new LinkedHashMap<>();
+		for (String style : new String[]{"melee", "ranged", "magic"})
+		{
+			for (Monster.Attack a : all)
+			{
+				if (style.equals(a.r))
+				{
+					byStyle.merge(style, 1, Integer::sum);
+				}
+			}
+		}
+		if (!byStyle.containsKey("melee") || byStyle.size() < 2)
+		{
+			return null;
+		}
+		boolean close = l.style != null && l.style.type.melee();
+		if (close)
+		{
+			List<String> parts = new ArrayList<>();
+			byStyle.forEach((style, n) -> parts.add(style + " " + Math.round(100.0 * n / all.size()) + "%"));
+			return "In melee range it mixes its attacks: assumed equally often (" + String.join(", ", parts) + ")";
+		}
+		List<String> far = new ArrayList<>(byStyle.keySet());
+		far.remove("melee");
+		return "Out of melee range: only its " + String.join(" and ", far) + " attack" + (far.size() > 1 ? "s" : "")
+			+ " can reach you";
 	}
 
 	/** The overhead prayer that lets through the least damage (what Auto picks). */

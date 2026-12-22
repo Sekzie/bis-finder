@@ -744,7 +744,10 @@ public final class Optimizer
 		return current;
 	}
 
-	/** Swaps one slot at a time to whichever candidate scores best, repeating while anything improves. */
+	/**
+	 * Swaps one slot at a time to whichever candidate scores best, repeating while anything improves. With Max DPS, an
+	 * item with exactly the same DPS still wins if you take less damage with it (then: more prayer bonus).
+	 */
 	private double descend(Loadout l, Map<Integer, List<Gear>> cands, double current)
 	{
 		boolean twoHanded = l.weapon().stats.twoHanded();
@@ -758,6 +761,8 @@ public final class Optimizer
 					continue;
 				}
 				Gear keep = l.get(slot);
+				// tie-break values of the item kept, worked out only when a tie comes up
+				double[] keepTie = null;
 				List<Gear> options = new ArrayList<>(cands.get(slot));
 				options.add(null);
 				for (Gear g : options)
@@ -772,7 +777,24 @@ public final class Optimizer
 					{
 						current = d;
 						keep = g;
+						keepTie = null;
 						improved = true;
+					}
+					else if (goal == Goal.MAX_DPS && d > current - 1e-9)
+					{
+						double[] tie = tieScore(l);
+						if (keepTie == null)
+						{
+							l.set(slot, keep);
+							keepTie = tieScore(l);
+							l.set(slot, g);
+						}
+						if (betterTie(tie, keepTie))
+						{
+							keep = g;
+							keepTie = tie;
+							improved = true;
+						}
 					}
 				}
 				l.set(slot, keep);
@@ -821,6 +843,30 @@ public final class Optimizer
 			}
 		}
 		return best;
+	}
+
+	/** Tie-break values for setups with the same DPS: damage taken per second, then prayer bonus (negated). Lower wins. */
+	private double[] tieScore(Loadout l)
+	{
+		int prayer = 0;
+		for (int slot = 0; slot < Slots.COUNT; slot++)
+		{
+			if (l.get(slot) != null)
+			{
+				prayer += l.get(slot).stats.prayer();
+			}
+		}
+		return new double[]{DefenceCalc.evaluate(l, p, t, protect, false).dps, -prayer};
+	}
+
+	/** Whether tie-break values {@code a} beat {@code b}: less damage taken, or the same with more prayer. */
+	private static boolean betterTie(double[] a, double[] b)
+	{
+		if (a[0] < b[0] - 1e-9)
+		{
+			return true;
+		}
+		return a[0] <= b[0] + 1e-9 && a[1] < b[1] - 1e-9;
 	}
 
 	/** Item names in every slot, plus the attack style and spell: equal keys mean the same setup. */
@@ -926,9 +972,10 @@ public final class Optimizer
 				d = descend(l, cands, d);
 				d = pairSwaps(l, cands, d);
 				d = descend(l, cands, d);
-				if (d > bestDps)
+				if (d > bestDps + 1e-9
+					|| (goal == Goal.MAX_DPS && best != null && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
 				{
-					bestDps = d;
+					bestDps = Math.max(bestDps, d);
 					best = l.copy();
 				}
 			}
@@ -993,9 +1040,14 @@ public final class Optimizer
 			}
 		}
 		Gear current = l.get(Slots.AMMO);
-		if (best == null || (current != null && blessingRank(current) >= blessingRank(best)))
+		if (best == null)
 		{
 			return null;
+		}
+		if (current != null && blessingRank(current) >= blessingRank(best))
+		{
+			// already wearing the right prayer item (the search can pick it on a DPS tie): report it
+			return current.stats.prayer() > 0 && !current.stats.firedAmmo() ? current : null;
 		}
 		double before = dps(l);
 		l.set(Slots.AMMO, best);

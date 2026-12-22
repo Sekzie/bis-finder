@@ -895,6 +895,50 @@ public class CalcTest
 	}
 
 	@Test
+	public void equalDpsPrefersLessDamageTaken()
+	{
+		// Fighter torso and Blood Moon chestplate both give +4 strength: same DPS with the fang
+		List<Gear> kit = new ArrayList<>();
+		for (String n : new String[]{"Osmumten's fang", "Fighter torso", "Blood Moon chestplate"})
+		{
+			kit.add(gear(n));
+		}
+		// Dagannoth Prime only uses magic: Blood Moon (+40 magic defence) beats the torso (-10)
+		Optimizer prime = new Optimizer(kit, maxed(true), new Target(monster("Dagannoth Prime", null), null));
+		prime.setGoal(Optimizer.Goal.MAX_DPS, DefenceCalc.Protect.NONE);
+		assertEquals("Blood Moon chestplate", prime.best(Optimizer.Group.MELEE).loadout.get(Slots.BODY).name());
+		// Dagannoth Rex only slashes: the torso's 85 slash defence beats Blood Moon's 80
+		Optimizer rex = new Optimizer(kit, maxed(true), new Target(monster("Dagannoth Rex", null), null));
+		rex.setGoal(Optimizer.Goal.MAX_DPS, DefenceCalc.Protect.NONE);
+		assertEquals("Fighter torso", rex.best(Optimizer.Group.MELEE).loadout.get(Slots.BODY).name());
+	}
+
+	@Test
+	public void attackMixNoteForMixedMonsters()
+	{
+		PlayerSetup p = maxed(true);
+		Target wyrm = new Target(monster("Wyrm", null), null);
+		Loadout melee = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		melee.set(Slots.WEAPON, whip);
+		melee.style = style(whip, "Lash");
+		assertTrue(DefenceCalc.evaluate(melee, p, wyrm, DefenceCalc.Protect.AUTO, true).notes
+			.contains("In melee range it mixes its attacks: assumed equally often (melee 50%, magic 50%)"));
+		Loadout ranged = new Loadout();
+		Gear bow = gear("Bow of Faerdhinen", "Inactive");
+		ranged.set(Slots.WEAPON, bow);
+		ranged.style = CombatStyle.forCategory(bow.stats.category()).get(0);
+		assertTrue(DefenceCalc.evaluate(ranged, p, wyrm, DefenceCalc.Protect.AUTO, true).notes
+			.contains("Out of melee range: only its magic attack can reach you"));
+		// single-style monsters get no note
+		for (String n : DefenceCalc.evaluate(melee, p, new Target(monster("Dagannoth Rex", null), null), DefenceCalc.Protect.AUTO,
+			true).notes)
+		{
+			assertTrue(!n.contains("mixes") && !n.contains("Out of melee range"));
+		}
+	}
+
+	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{
 		Loadout l = new Loadout();

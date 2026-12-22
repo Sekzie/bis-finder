@@ -28,12 +28,14 @@
 - Never copy code from osrs-dps-calc (ours is an independent Java reimplementation). Record the date of each data snapshot.
 
 ## Queued for next update
-- Attack-mix note in Active effects, only for monsters that mix melee with ranged/magic attacks (skip single-style
-  monsters and ones with their own rules, e.g. Araxxor):
-  - Melee tab (in melee range): "In melee range it mixes its attacks: assumed equally often (melee 50%, magic 50%)"
-    (thirds for three styles).
-  - Ranged / Magic tab: "Out of melee range: only its magic attack can reach you" (or "ranged and magic attacks").
-  Wording only; the damage-taken maths stays the same (DefenceCalc.reachable / average).
+(empty)
+
+## Done in v0.3.30
+- Attack-mix note in Active effects for monsters that mix melee with ranged / magic: "In melee range it mixes its
+  attacks: assumed equally often (melee 50%, magic 50%)" on the Melee tab, "Out of melee range: only its magic attack
+  can reach you" on the others. Wording only.
+- Tie-break: with Max DPS, items or setups with exactly the same DPS are decided by less damage taken (with the chosen
+  prayer), then more prayer bonus (e.g. Fighter torso vs Blood Moon chestplate with the fang).
 
 ## Done in v0.3.29
 - The results area is only as tall as the tab being shown (it used the tallest tab's height, so a short Ranged tab
