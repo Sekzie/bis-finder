@@ -943,6 +943,17 @@ public final class Optimizer
 		return result;
 	}
 
+	/** Preference for the free ammo slot: any Rada's blessing with prayer first (highest tier wins), then most prayer. */
+	private static int blessingRank(Gear g)
+	{
+		String n = g.name();
+		if (n.startsWith("Rada's blessing") && g.stats.prayer() > 0)
+		{
+			return 1000 + Character.getNumericValue(n.charAt(n.length() - 1));
+		}
+		return g.stats.prayer();
+	}
+
 	/** Whether prayer is being used with this style: an overhead prayer, or an offensive prayer for the style. */
 	private boolean usesPrayer(Group group)
 	{
@@ -962,8 +973,9 @@ public final class Optimizer
 	}
 
 	/**
-	 * While prayers are on, if the weapon fires nothing from the ammo slot (melee, magic, Bowfa, blowpipe, ...), wear the
-	 * owned item with the most prayer there (a blessing), as long as that doesn't lower the score. Returns it, or null.
+	 * While prayers are on, if the weapon fires nothing from the ammo slot (melee, magic, Bowfa, blowpipe, ...), wear a
+	 * prayer blessing there, as long as that doesn't lower the score: the highest Rada's blessing owned (2 to 4: they add
+	 * prayer and Kourend teleports; 1 adds no prayer), else the item with the most prayer. Returns it, or null.
 	 */
 	private Gear addPrayerAmmo(Loadout l, Group group)
 	{
@@ -975,13 +987,13 @@ public final class Optimizer
 		Gear best = null;
 		for (Gear a : bySlot.getOrDefault(Slots.AMMO, new ArrayList<>()))
 		{
-			if (!a.stats.firedAmmo() && a.stats.prayer() > 0 && (best == null || a.stats.prayer() > best.stats.prayer()))
+			if (!a.stats.firedAmmo() && a.stats.prayer() > 0 && (best == null || blessingRank(a) > blessingRank(best)))
 			{
 				best = a;
 			}
 		}
 		Gear current = l.get(Slots.AMMO);
-		if (best == null || (current != null && current.stats.prayer() >= best.stats.prayer()))
+		if (best == null || (current != null && blessingRank(current) >= blessingRank(best)))
 		{
 			return null;
 		}

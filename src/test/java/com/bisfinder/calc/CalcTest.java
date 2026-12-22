@@ -864,6 +864,22 @@ public class CalcTest
 		assertNotNull(melee.prayerAmmo);
 		assertEquals(melee.prayerAmmo.name(), melee.loadout.get(Slots.AMMO).name());
 		assertTrue(!melee.prayerAmmo.stats.firedAmmo() && melee.prayerAmmo.stats.prayer() > 0);
+		// a Rada's blessing (2+) is preferred, for its teleports, even over a blessing with more prayer
+		List<Gear> withCrystal = new ArrayList<>(kit);
+		withCrystal.add(gear("Crystal blessing"));
+		withCrystal.add(gear("Rada's blessing 2"));
+		assertEquals("Rada's blessing 4", new Optimizer(withCrystal, maxed(true), t).best(Optimizer.Group.MELEE).prayerAmmo.name());
+		List<Gear> lowRada = new ArrayList<>(kit);
+		lowRada.removeIf(g -> g.name().equals("Rada's blessing 4"));
+		lowRada.add(gear("Rada's blessing 1"));
+		lowRada.add(gear("Rada's blessing 2"));
+		lowRada.add(gear("Crystal blessing"));
+		assertEquals("Rada's blessing 2", new Optimizer(lowRada, maxed(true), t).best(Optimizer.Group.MELEE).prayerAmmo.name());
+		// without a Rada's blessing 2+, the blessing with the most prayer
+		List<Gear> noRada = new ArrayList<>(kit);
+		noRada.removeIf(g -> g.name().startsWith("Rada's"));
+		noRada.add(gear("Crystal blessing"));
+		assertEquals("Crystal blessing", new Optimizer(noRada, maxed(true), t).best(Optimizer.Group.MELEE).prayerAmmo.name());
 		Optimizer.Result bowfa = prayers.best(Optimizer.Group.RANGED);
 		if (bowfa.loadout.weapon().name().startsWith("Bow of Faerdhinen"))
 		{

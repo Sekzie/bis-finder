@@ -30,6 +30,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.28
+- Free ammo slot blessing prefers the highest Rada's blessing owned (2 to 4; 1 adds no prayer) for its teleports, even
+  over a blessing with more prayer; without one, the item with the most prayer.
+
 ## Done in v0.3.27
 - The prayer blessing in a free ammo slot now applies whenever prayers are on (an overhead, or an offensive prayer for
   that style), not only when armour slots are fixed for prayer saving. Still only when it costs no DPS.
