@@ -821,38 +821,31 @@ public class CalcTest
 	}
 
 	@Test
-	public void freeAmmoOverrideFillsTheAmmoSlotForWeaponsThatFireNone()
+	public void freeChargedAmmoUsesOnlyWeaponsThatUseNothingUp()
 	{
 		PlayerSetup p = maxed(true);
 		Target t = new Target(monster("General Graardor", null), null);
 		List<Gear> kit = new ArrayList<>();
-		for (String n : new String[]{"Abyssal whip", "Bow of Faerdhinen", "Rune crossbow", "Runite bolts", "Holy blessing",
-			"Rada's blessing 4"})
+		for (String n : new String[]{"Bow of Faerdhinen", "Twisted bow", "Dragon arrow", "Toxic blowpipe", "Dragon dart",
+			"Rune crossbow", "Runite bolts"})
 		{
 			kit.add(gear(n));
 		}
-		Optimizer opt = new Optimizer(kit, p, t);
-		opt.lock(Slots.FREE_AMMO, gear("Holy blessing"));
-		// melee and the Bowfa fire no ammo: the fixed blessing goes in the ammo slot
-		assertEquals("Holy blessing", opt.best(Optimizer.Group.MELEE).loadout.get(Slots.AMMO).name());
-		Optimizer bowOnly = new Optimizer(kit.subList(1, 2).stream().collect(java.util.stream.Collectors.toList()), p, t);
-		bowOnly.lock(Slots.FREE_AMMO, gear("Holy blessing"));
-		Optimizer.Result bowfa = bowOnly.best(Optimizer.Group.RANGED);
-		assertEquals("Bow of Faerdhinen", bowfa.loadout.weapon().name());
-		assertEquals("Holy blessing", bowfa.loadout.get(Slots.AMMO).name());
-		// only things worn for their own bonus are offered for the free ammo slot
-		assertTrue(!gear("Holy blessing").stats.firedAmmo() && !gear("Rada's blessing 4").stats.firedAmmo());
-		assertTrue(gear("Dragon arrow").stats.firedAmmo() && gear("Runite bolts").stats.firedAmmo()
-			&& gear("Mith grapple").stats.firedAmmo());
-		// a crossbow fires bolts, so it keeps them
-		List<Gear> xbowKit = new ArrayList<>();
-		for (String n : new String[]{"Rune crossbow", "Runite bolts", "Holy blessing"})
+		Optimizer free = new Optimizer(kit, p, t);
+		free.setFreeAmmoOnly(true);
+		Optimizer.Result r = free.best(Optimizer.Group.RANGED);
+		assertEquals("Bow of Faerdhinen", r.loadout.weapon().name());
+		// specs that use ammo or darts aren't offered either
+		for (Optimizer.SpecOption o : r.specs)
 		{
-			xbowKit.add(gear(n));
+			assertTrue(o.weapon.name().startsWith("Bow of Faerdhinen"));
 		}
-		Optimizer xbow = new Optimizer(xbowKit, p, t);
-		xbow.lock(Slots.FREE_AMMO, gear("Holy blessing"));
-		assertEquals("Runite bolts", xbow.best(Optimizer.Group.RANGED).loadout.get(Slots.AMMO).name());
+		// variants missing their ammo list borrow the base item's; free bows still fire nothing
+		assertTrue(gear("Rune crossbow (or)").stats.am.length > 0 && gear("Dark bow (Deadman)").stats.am.length > 0);
+		assertTrue(gear("Bow of Faerdhinen").stats.am == null || gear("Bow of Faerdhinen").stats.am.length == 0);
+		// with Auto every weapon is allowed again
+		Optimizer.Result any = new Optimizer(kit, p, t).best(Optimizer.Group.RANGED);
+		assertTrue(any.eval.dps >= r.eval.dps);
 	}
 
 	@Test

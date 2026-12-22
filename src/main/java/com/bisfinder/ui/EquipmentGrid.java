@@ -69,11 +69,6 @@ public class EquipmentGrid extends JPanel
 			// outlined only when the slot really holds what the player fixed (fixed ammo isn't used by every weapon)
 			Gear fixed = locks.get(loaded ? Slots.DARTS : spec[0]);
 			boolean locked = fixed != null && g != null && fixed.displayId == g.displayId;
-			if (!locked && spec[0] == Slots.AMMO && !loaded && g != null)
-			{
-				Gear free = locks.get(Slots.FREE_AMMO);
-				locked = free != null && free.displayId == g.displayId;
-			}
 			// a two-handed weapon blocks the shield slot
 			boolean blocked = spec[0] == Slots.SHIELD && loadout.weapon() != null && loadout.weapon().stats.twoHanded();
 			SlotView v = new SlotView(g, blocked, locked, loaded, spec[3], itemManager, spriteManager);

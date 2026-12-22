@@ -271,6 +271,7 @@ public class BisFinderPlugin extends Plugin
 					opt.setMinDpsFraction(req.minDpsPct / 100.0);
 					opt.setSpecPlanner(req.specPlanner);
 					opt.setMaxSpecs(req.maxSpecs);
+					opt.setFreeAmmoOnly(req.freeAmmo);
 					Map<Optimizer.Group, Optimizer.Result> results = new EnumMap<>(Optimizer.Group.class);
 					for (Optimizer.Group g : Optimizer.Group.values())
 					{
@@ -360,15 +361,11 @@ public class BisFinderPlugin extends Plugin
 		}
 		// worn items the player fixed; fixed ammo and darts only matter on the ranged tab (added there below)
 		String fixedGear = req.locks.entrySet().stream()
-			.filter(e -> e.getKey() != Slots.AMMO && e.getKey() != Slots.DARTS && e.getKey() != Slots.FREE_AMMO)
+			.filter(e -> e.getKey() != Slots.AMMO && e.getKey() != Slots.DARTS)
 			.map(e -> e.getValue().displayName).collect(Collectors.joining(", "));
 		if (!fixedGear.isEmpty())
 		{
 			common.add("fixed: " + fixedGear);
-		}
-		if (req.locks.containsKey(Slots.FREE_AMMO))
-		{
-			common.add("ammo slot: " + req.locks.get(Slots.FREE_AMMO).displayName + " (weapons that fire no ammo)");
 		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{
@@ -380,6 +377,10 @@ public class BisFinderPlugin extends Plugin
 		out.put(Optimizer.Group.MELEE, meleePotionText(req) + ", "
 			+ prayerText(req.meleePrayer) + (req.meleeAuto ? " (auto)" : "") + ", " + tail);
 		String ammo = "";
+		if (req.freeAmmo)
+		{
+			ammo += ", ammo: free/charged weapons only";
+		}
 		if (req.locks.containsKey(Slots.AMMO))
 		{
 			ammo += ", ammo: " + req.locks.get(Slots.AMMO).displayName + " (weapons that fire it)";

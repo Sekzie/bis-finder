@@ -42,18 +42,24 @@ public final class GameData
 			equipment.put(e.id, e);
 			byName.putIfAbsent(e.n, e);
 		}
-		// mark everything a weapon can fire, so it can be told apart from blessings and the like
+		// a few bow / crossbow variants (recolours, ornament kits, Deadman, Karil's degrade levels) come without their ammo
+		// list, which would make them fire nothing: give them their base item's ("Rune crossbow (or)" -> "Rune crossbow")
+		Map<String, int[]> ammoByName = new HashMap<>();
 		for (Equip e : items)
 		{
-			if (e.am != null)
+			if (e.am != null && e.am.length > 0)
 			{
-				for (int id : e.am)
+				ammoByName.putIfAbsent(e.n, e.am);
+			}
+		}
+		for (Equip e : items)
+		{
+			if ((e.am == null || e.am.length == 0) && ("Bow".equals(e.c) || "Crossbow".equals(e.c)))
+			{
+				int[] am = ammoByName.get(e.n.replaceAll("\\s*\\([^)]*\\)\\s*$", ""));
+				if (am != null)
 				{
-					Equip ammo = equipment.get(id);
-					if (ammo != null)
-					{
-						ammo.fired = true;
-					}
+					e.am = am;
 				}
 			}
 		}

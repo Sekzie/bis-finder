@@ -22,8 +22,8 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
 - **Protection prayers:** *Auto* picks the overhead that blocks the most, and you're warned if the one you pick
   doesn't block the monster's attacks.
 - **Overrides (prayer, ammo, darts):** lock chosen slots (e.g. Proselyte, or best prayer gear in one click) and
-  optimise everything else around them, or fix the ammo, blowpipe darts, or what goes in the ammo slot when the weapon
-  doesn't fire ammo, so rare ammo isn't assumed.
+  optimise everything else around them, or fix the ammo and blowpipe darts so rare ammo isn't assumed. Picking
+  *Free/Charged ammo* limits ranged to weapons that use nothing up, like the Bowfa, crystal bow or Craw's bow.
 - **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator.
 
 ## How to use

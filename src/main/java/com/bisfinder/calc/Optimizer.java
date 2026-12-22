@@ -157,6 +157,13 @@ public final class Optimizer
 		"Amulet of avarice", "Crystal blessing", "Gadderhammer",
 	};
 
+	/**
+	 * Ranged weapons that use nothing up: no arrows, bolts or darts, they run on charges or nothing at all (names as
+	 * prefixes, so every variant counts). Blowpipes, thrown weapons, chinchompas and salamanders use items up.
+	 */
+	private static final String[] FREE_RANGED = {"Bow of Faerdhinen", "Crystal bow", "Corrupted bow", "Craw's bow",
+		"Webweaver bow", "Starter bow"};
+
 	/** How many of the best greedy weapons get the full slot-by-slot search. */
 	private static final int WEAPONS_TO_REFINE = 12;
 	/** Most passes over all slots in {@link #descend}; it usually settles in two. */
@@ -169,14 +176,37 @@ public final class Optimizer
 	private final Map<Integer, Gear> locks = new HashMap<>();
 	/** Ammo the player fixed: used by every weapon that can fire it; other weapons keep their best ammo. */
 	private Gear ammoLock;
-	/** What the player fixed for the ammo slot when the weapon fires no ammo (Bowfa, blowpipe, melee, magic, ...). */
-	private Gear freeAmmoLock;
+	/** Ammo choice "Free/Charged ammo": ranged only uses weapons that use nothing up (see {@link #FREE_RANGED}). */
+	private boolean freeAmmoOnly;
 	/** Darts loaded in a blowpipe: the best owned, or the ones the player fixed. */
 	private Gear bestDart;
 	private Goal goal = Goal.MAX_DPS;
 	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
 	/** Max defence must keep at least this fraction of the best possible DPS. */
 	private double minDpsFraction = 0.75;
+	/** Ammo choice "Free/Charged ammo": only weapons like the Bowfa that use no ammo are used for ranged. */
+	public void setFreeAmmoOnly(boolean on)
+	{
+		this.freeAmmoOnly = on;
+	}
+
+	/** Whether this ranged weapon is allowed under the current ammo choice. */
+	private boolean ammoChoiceAllows(Gear weapon, Group group)
+	{
+		if (!freeAmmoOnly || group != Group.RANGED)
+		{
+			return true;
+		}
+		for (String name : FREE_RANGED)
+		{
+			if (weapon.name().startsWith(name))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Whether results get a spec recommendation (and, for Max DPS, a setup picked around it). */
 	private boolean specPlanner = true;
 	/** The most specs per kill, counting the defence reduction specs entered in the panel. */
@@ -236,7 +266,7 @@ public final class Optimizer
 		bySlot.putAll(src.bySlot);
 		locks.putAll(src.locks);
 		ammoLock = src.ammoLock;
-		freeAmmoLock = src.freeAmmoLock;
+		freeAmmoOnly = src.freeAmmoOnly;
 		bestDart = src.bestDart;
 		goal = src.goal;
 		protect = src.protect;
@@ -245,19 +275,14 @@ public final class Optimizer
 	}
 
 	/**
-	 * Forces a slot to always hold this item. Ammo is the exception: it's only used by weapons that can fire it, and
-	 * {@link Slots#FREE_AMMO} fills the ammo slot for weapons that fire none. {@link Slots#DARTS} picks the darts a
-	 * blowpipe uses.
+	 * Forces a slot to always hold this item. Ammo is the exception: it's only used by weapons that can fire it.
+	 * {@link Slots#DARTS} picks the darts a blowpipe uses.
 	 */
 	public void lock(int slot, Gear g)
 	{
 		if (slot == Slots.AMMO)
 		{
 			ammoLock = g;
-		}
-		else if (slot == Slots.FREE_AMMO)
-		{
-			freeAmmoLock = g;
 		}
 		else if (slot == Slots.DARTS)
 		{
@@ -273,30 +298,6 @@ public final class Optimizer
 	private boolean locked(int slot)
 	{
 		return locks.containsKey(slot);
-	}
-
-	/** Whether this slot is fixed for this loadout: a locked slot, or the ammo slot when the free-ammo item applies. */
-	private boolean fixed(Loadout l, int slot)
-	{
-		return locked(slot) || (slot == Slots.AMMO && freeAmmo(l.weapon()) != null);
-	}
-
-	/** The player's fixed free-ammo item (as owned) when this weapon fires no ammo, else null. */
-	private Gear freeAmmo(Gear weapon)
-	{
-		if (freeAmmoLock == null || (weapon != null && weapon.stats.am != null && weapon.stats.am.length > 0))
-		{
-			return null;
-		}
-		// the fixed item comes from the panel's item list, so match it by id
-		for (Gear a : bySlot.getOrDefault(Slots.AMMO, new ArrayList<>()))
-		{
-			if (a.displayId == freeAmmoLock.displayId)
-			{
-				return a;
-			}
-		}
-		return freeAmmoLock;
 	}
 
 	/** Whether an item has an effect beyond its stats (see {@link #SPECIAL}), so it's always worth trying. */
@@ -414,12 +415,6 @@ public final class Optimizer
 	{
 		if (weapon.stats.am == null || weapon.stats.am.length == 0)
 		{
-			if (freeAmmo(weapon) != null)
-			{
-				List<Gear> only = new ArrayList<>();
-				only.add(freeAmmo(weapon));
-				return only;
-			}
 			// Bowfa, crystal bow, blowpipe, thrown weapons: the ammo slot's ranged bonuses don't count,
 			// so only keep items that help some other way (god blessings with defence, etc.)
 			List<Gear> ok = new ArrayList<>();
@@ -622,11 +617,6 @@ public final class Optimizer
 				l.set(slot, locks.get(slot));
 				continue;
 			}
-			if (slot == Slots.AMMO && freeAmmo(weapon) != null)
-			{
-				l.set(slot, freeAmmo(weapon));
-				continue;
-			}
 			Gear best = null;
 			int bestScore = 0;
 			for (Gear g : cands.get(slot))
@@ -701,7 +691,7 @@ public final class Optimizer
 			improved = false;
 			for (int a : Slots.NON_WEAPON)
 			{
-				if ((a == Slots.SHIELD && twoHanded) || fixed(l, a))
+				if ((a == Slots.SHIELD && twoHanded) || locked(a))
 				{
 					continue;
 				}
@@ -713,7 +703,7 @@ public final class Optimizer
 					}
 					for (int b : Slots.NON_WEAPON)
 					{
-						if (b == a || (b == Slots.SHIELD && twoHanded) || fixed(l, b))
+						if (b == a || (b == Slots.SHIELD && twoHanded) || locked(b))
 						{
 							continue;
 						}
@@ -761,7 +751,7 @@ public final class Optimizer
 			boolean improved = false;
 			for (int slot : Slots.NON_WEAPON)
 			{
-				if ((slot == Slots.SHIELD && twoHanded) || fixed(l, slot))
+				if ((slot == Slots.SHIELD && twoHanded) || locked(slot))
 				{
 					continue;
 				}
@@ -885,7 +875,7 @@ public final class Optimizer
 				continue;
 			}
 			List<CombatStyle> styles = styles(w, group);
-			if (styles.isEmpty() || w.stats.category().isEmpty())
+			if (styles.isEmpty() || w.stats.category().isEmpty() || !ammoChoiceAllows(w, group))
 			{
 				continue;
 			}
@@ -988,7 +978,7 @@ public final class Optimizer
 				continue;
 			}
 			List<CombatStyle> styles = styles(w, group);
-			if (styles.isEmpty())
+			if (styles.isEmpty() || !ammoChoiceAllows(w, group))
 			{
 				continue;
 			}

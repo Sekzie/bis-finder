@@ -33,27 +33,42 @@ class SlotOverridePanel extends JPanel
 	/** Each row: slot, label, tooltip (null for none). */
 	private static final Object[][] SLOTS = {
 		{Slots.HEAD, "Head", null}, {Slots.CAPE, "Cape", null}, {Slots.NECK, "Neck", null},
-		{Slots.AMMO, "Ammo", "Arrows or bolts to fire: used by every weapon that can fire them, others keep their best ammo"},
-		{Slots.FREE_AMMO, "Free/Charged ammo", "What to wear in the ammo slot when your weapon doesn't fire ammo (Bowfa, "
-			+ "Craw's bow, blowpipe, thrown, melee and magic weapons), e.g. a blessing. Auto picks what helps most."},
+		{Slots.AMMO, "Ammo", "<html>Arrows or bolts to fire: used by every weapon that can fire them, others keep their best ammo.<br>"
+			+ "Free/Charged ammo: only ranged weapons that use no arrows, bolts or darts (Bowfa, crystal bow, Craw's bow, "
+			+ "Webweaver, ...)</html>"},
 		{Slots.DARTS, "Darts", "Darts loaded in a blowpipe (Auto uses your best owned darts)"},
 		{Slots.WEAPON, "Weapon", null}, {Slots.BODY, "Body", null}, {Slots.SHIELD, "Shield", null}, {Slots.LEGS, "Legs", null},
 		{Slots.HANDS, "Hands", null}, {Slots.FEET, "Feet", null}, {Slots.RING, "Ring", null},
 	};
 
-	/** A dropdown entry: an owned item, or null for "let the plugin pick". */
+	/** Saved in place of an item id when the Ammo choice is "Free/Charged ammo". */
+	private static final int FREE_AMMO_ID = -10;
+
+	/** A dropdown entry: an owned item, or null for "let the plugin pick" (or, for Ammo, "free/charged weapons only"). */
 	private static final class Option
 	{
 		final Gear gear;
+		/** The Ammo dropdown's "Free/Charged ammo" entry. */
+		final boolean free;
 
 		Option(Gear gear)
 		{
+			this(gear, false);
+		}
+
+		Option(Gear gear, boolean free)
+		{
 			this.gear = gear;
+			this.free = free;
 		}
 
 		@Override
 		public String toString()
 		{
+			if (free)
+			{
+				return "Free/Charged ammo";
+			}
 			if (gear == null)
 			{
 				return "Auto (best DPS)";
@@ -103,16 +118,8 @@ class SlotOverridePanel extends JPanel
 				label.setToolTipText((String) s[2]);
 				box.setToolTipText((String) s[2]);
 			}
-			if (((String) s[1]).length() > 8)
-			{
-				// long label: on its own line above the dropdown, so the other rows keep their width
-				row.add(label, BorderLayout.NORTH);
-			}
-			else
-			{
-				label.setPreferredSize(new Dimension(44, label.getPreferredSize().height));
-				row.add(label, BorderLayout.WEST);
-			}
+			label.setPreferredSize(new Dimension(44, label.getPreferredSize().height));
+			row.add(label, BorderLayout.WEST);
 			row.add(box, BorderLayout.CENTER);
 			row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 			body.add(fit(row));
@@ -121,8 +128,7 @@ class SlotOverridePanel extends JPanel
 		JPanel buttons = new JPanel(new GridLayout(2, 1, 0, 4));
 		JButton prayer = new JButton("Fill with best prayer gear");
 		prayer.setFont(FontManager.getRunescapeSmallFont());
-		prayer.setToolTipText("<html>Pick your highest-prayer item for head, cape, neck, body, legs, hands, feet and ring,<br>"
-			+ "and for the ammo slot when the weapon fires no ammo (e.g. a blessing)</html>");
+		prayer.setToolTipText("Pick your highest-prayer item for head, cape, neck, body, legs, hands, feet and ring");
 		prayer.addActionListener(e -> fillPrayer());
 		JButton clear = new JButton("Clear all overrides");
 		clear.setFont(FontManager.getRunescapeSmallFont());
@@ -167,17 +173,13 @@ class SlotOverridePanel extends JPanel
 			{
 				bySlot.computeIfAbsent(Slots.DARTS, k -> new ArrayList<>()).add(g);
 			}
-			if (g.slot == Slots.AMMO && !g.stats.firedAmmo())
-			{
-				// only things worn for their own bonus (blessings, ...): fired ammo does nothing in a free ammo slot
-				bySlot.computeIfAbsent(Slots.FREE_AMMO, k -> new ArrayList<>()).add(g);
-			}
 		}
 		for (Map.Entry<Integer, JComboBox<Option>> e : boxes.entrySet())
 		{
 			JComboBox<Option> box = e.getValue();
 			Option current = (Option) box.getSelectedItem();
-			int keepId = current == null || current.gear == null ? pending.getOrDefault(e.getKey(), -1) : current.gear.stats.id;
+			int keepId = current != null && current.free ? FREE_AMMO_ID
+				: current == null || current.gear == null ? pending.getOrDefault(e.getKey(), -1) : current.gear.stats.id;
 
 			List<Gear> items = bySlot.getOrDefault(e.getKey(), new ArrayList<>());
 			if (e.getKey() == Slots.DARTS)
@@ -193,6 +195,15 @@ class SlotOverridePanel extends JPanel
 			DefaultComboBoxModel<Option> model = new DefaultComboBoxModel<>();
 			model.addElement(new Option(null));
 			Option select = null;
+			if (e.getKey() == Slots.AMMO)
+			{
+				Option free = new Option(null, true);
+				model.addElement(free);
+				if (keepId == FREE_AMMO_ID)
+				{
+					select = free;
+				}
+			}
 			for (Gear g : items)
 			{
 				Option o = new Option(g);
@@ -221,6 +232,10 @@ class SlotOverridePanel extends JPanel
 	{
 		Map<Integer, Integer> out = new HashMap<>();
 		locks().forEach((slot, g) -> out.put(slot, g.stats.id));
+		if (freeAmmo())
+		{
+			out.put(Slots.AMMO, FREE_AMMO_ID);
+		}
 		// keep saved choices that haven't been matched to an item yet
 		pending.forEach(out::putIfAbsent);
 		return out;
@@ -239,11 +254,10 @@ class SlotOverridePanel extends JPanel
 		boxes.values().forEach(b -> b.setSelectedIndex(0));
 	}
 
-	/** Prayer saver: fixes each armour slot (and the free ammo slot) to the owned item with the highest prayer bonus. */
+	/** Prayer saver: fixes each armour slot to the owned item with the highest prayer bonus. */
 	private void fillPrayer()
 	{
-		int[] armour = {Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING,
-			Slots.FREE_AMMO};
+		int[] armour = {Slots.HEAD, Slots.CAPE, Slots.NECK, Slots.BODY, Slots.LEGS, Slots.HANDS, Slots.FEET, Slots.RING};
 		for (int slot : armour)
 		{
 			JComboBox<Option> box = boxes.get(slot);
@@ -258,6 +272,13 @@ class SlotOverridePanel extends JPanel
 			header.setSelected(true);
 			toggle();
 		}
+	}
+
+	/** Whether the Ammo choice is "Free/Charged ammo": only ranged weapons that use no ammo. */
+	boolean freeAmmo()
+	{
+		Option o = (Option) boxes.get(Slots.AMMO).getSelectedItem();
+		return o != null && o.free;
 	}
 
 	/** The slots the player fixed. */

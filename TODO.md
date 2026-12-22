@@ -30,6 +30,15 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.24
+- "Free/Charged ammo" is now a choice in the Ammo dropdown (replacing the separate row from v0.3.22-0.3.23): ranged
+  then only uses weapons that use nothing up (Bow of Faerdhinen, crystal / corrupted bow, Craw's bow, Webweaver bow,
+  Starter bow); blowpipes, thrown weapons, chinchompas and salamanders are left out, and so are their specs.
+- Bow / crossbow variants that came without an ammo list (Dark bow recolours and Deadman, Dragon crossbow (cr), Dragon
+  hunter crossbow (b)/(t), Heavy ballista (or), Rune crossbow (or), Karil's crossbow) now use their base item's, so
+  they fire their bolts/arrows instead of nothing. Still without one: Echo venator bow, Painted shortbow, Silvthrill
+  ballista.
+
 ## Done in v0.3.23
 - Free/Charged ammo list only offers items worn for their own bonus (blessings, Rada's blessings, ...): arrows, bolts,
   javelins, darts and grapples are left out (items any weapon fires are marked when the data loads).

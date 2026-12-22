@@ -37,8 +37,6 @@ public final class Equip
 	 * its bonuses count, but any special effect isn't modelled until the data is updated.
 	 */
 	public transient boolean fromRuneLite;
-	/** True when some weapon fires this item (set when the data is loaded). */
-	public transient boolean fired;
 
 	/** Canonical name (base item for recolours and variants), used for effect checks. */
 	public String name()
@@ -112,16 +110,6 @@ public final class Equip
 	public int prayer()
 	{
 		return b[3];
-	}
-
-	/**
-	 * Whether this is ammo meant to be fired (arrows, bolts, javelins, darts, ...) rather than something worn in the ammo
-	 * slot for its own bonus, like a blessing.
-	 */
-	public boolean firedAmmo()
-	{
-		String lower = n == null ? "" : n.toLowerCase();
-		return fired || lower.matches(".*\\b(arrows?|bolts?|javelins?|darts?|grapple|rack)\\b.*");
 	}
 
 	/** Defence bonus by index: 0 stab, 1 slash, 2 crush, 3 magic, 4 ranged. */
