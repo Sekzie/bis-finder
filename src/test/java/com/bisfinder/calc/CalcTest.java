@@ -46,7 +46,9 @@ public class CalcTest
 	{
 		for (Monster m : data.getMonsters())
 		{
-			if (m.n.equals(name) && (version == null || version.equals(m.v)))
+			// a version may have been merged into an identical variant's entry
+			if (m.n.equals(name) && (version == null || version.equals(m.v)
+				|| (m.mergedKeys != null && m.mergedKeys.stream().anyMatch(k -> k.endsWith("|" + version)))))
 			{
 				return m;
 			}
@@ -741,6 +743,81 @@ public class CalcTest
 			assertTrue(r.specPlan.ttk() <= withPlain.ttk() + 1e-6);
 			assertEquals(r.pickedForSpecs, r.specPlan.ttk() < withPlain.ttk() - 1e-9);
 		}
+	}
+
+	@Test
+	public void identicalMonsterVariantsAreMerged()
+	{
+		List<Monster> wyrms = new ArrayList<>();
+		List<Monster> zulrahs = new ArrayList<>();
+		for (Monster m : data.getMonsters())
+		{
+			if (m.n.equals("Wyrm"))
+			{
+				wyrms.add(m);
+			}
+			if (m.n.equals("Zulrah"))
+			{
+				zulrahs.add(m);
+			}
+		}
+		// Wyrm "Idle" and "Attacking" have identical stats: one entry, no variant label, level shown
+		assertEquals(1, wyrms.size());
+		Monster wyrm = wyrms.get(0);
+		assertEquals("Wyrm", wyrm.displayName());
+		assertEquals("Wyrm (lvl 97)", wyrm.levelName());
+		assertTrue(wyrm.matches(wyrm.mergedKeys.get(0)) && wyrm.matches(wyrm.mergedKeys.get(1)));
+		// Zulrah's forms differ (and have rules of their own): all kept
+		assertEquals(3, zulrahs.size());
+		// a Wilderness variant is never merged with a normal one (it turns on the Wilderness bonuses)
+		for (Monster m : data.getMonsters())
+		{
+			if (m.mergedKeys != null)
+			{
+				long wild = m.mergedKeys.stream().filter(k -> k.contains("Wilderness")).count();
+				assertTrue("mixed Wilderness group: " + m.displayName(), wild == 0 || wild == m.mergedKeys.size());
+			}
+		}
+	}
+
+	@Test
+	public void ammoAndDartOverrides()
+	{
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("General Graardor", null), null);
+		// fixed arrows: the bow uses them...
+		List<Gear> bowKit = new ArrayList<>();
+		for (String n : new String[]{"Magic shortbow (i)", "Dragon arrow", "Amethyst arrow"})
+		{
+			bowKit.add(gear(n));
+		}
+		Optimizer bow = new Optimizer(bowKit, p, t);
+		bow.lock(Slots.AMMO, gear("Amethyst arrow"));
+		assertEquals("Amethyst arrow", bow.best(Optimizer.Group.RANGED).loadout.get(Slots.AMMO).name());
+		// ...but a crossbow, which can't fire them, keeps its best bolts
+		List<Gear> xbowKit = new ArrayList<>();
+		for (String n : new String[]{"Rune crossbow", "Runite bolts", "Amethyst arrow"})
+		{
+			xbowKit.add(gear(n));
+		}
+		Optimizer xbow = new Optimizer(xbowKit, p, t);
+		xbow.lock(Slots.AMMO, gear("Amethyst arrow"));
+		Optimizer.Result xr = xbow.best(Optimizer.Group.RANGED);
+		assertEquals("Rune crossbow", xr.loadout.weapon().name());
+		assertEquals("Runite bolts", xr.loadout.get(Slots.AMMO).name());
+		// blowpipe darts: the best by default, or the ones fixed
+		List<Gear> bpKit = new ArrayList<>();
+		for (String n : new String[]{"Toxic blowpipe", "Dragon dart", "Adamant dart"})
+		{
+			bpKit.add(gear(n));
+		}
+		Optimizer.Result best = new Optimizer(bpKit, p, t).best(Optimizer.Group.RANGED);
+		assertEquals("Dragon dart", best.loadout.loadedDart().name());
+		Optimizer fixed = new Optimizer(bpKit, p, t);
+		fixed.lock(Slots.DARTS, gear("Adamant dart"));
+		Optimizer.Result saved = fixed.best(Optimizer.Group.RANGED);
+		assertEquals("Adamant dart", saved.loadout.loadedDart().name());
+		assertTrue(saved.eval.dps < best.eval.dps);
 	}
 
 	@Test

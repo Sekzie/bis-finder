@@ -25,14 +25,18 @@ import net.runelite.client.ui.FontManager;
 /**
  * "Prayer saver / slot overrides": lets the player fix chosen slots to an item they own
  * (e.g. Proselyte hauberk + cuisse) while the rest of the setup is optimized for DPS.
- * Items with a prayer bonus are listed first in each slot.
+ * Items with a prayer bonus are listed first in each slot. The Ammo choice only applies to weapons that can fire it,
+ * and Darts picks what a blowpipe is loaded with (handy for ironmen saving rare ammo).
  */
 class SlotOverridePanel extends JPanel
 {
+	/** Each row: slot, label, tooltip (null for none). */
 	private static final Object[][] SLOTS = {
-		{Slots.HEAD, "Head"}, {Slots.CAPE, "Cape"}, {Slots.NECK, "Neck"}, {Slots.AMMO, "Ammo"},
-		{Slots.WEAPON, "Weapon"}, {Slots.BODY, "Body"}, {Slots.SHIELD, "Shield"}, {Slots.LEGS, "Legs"},
-		{Slots.HANDS, "Hands"}, {Slots.FEET, "Feet"}, {Slots.RING, "Ring"},
+		{Slots.HEAD, "Head", null}, {Slots.CAPE, "Cape", null}, {Slots.NECK, "Neck", null},
+		{Slots.AMMO, "Ammo", "Arrows or bolts to fire: used by every weapon that can fire them, others keep their best ammo"},
+		{Slots.DARTS, "Darts", "Darts loaded in a blowpipe (Auto uses your best owned darts)"},
+		{Slots.WEAPON, "Weapon", null}, {Slots.BODY, "Body", null}, {Slots.SHIELD, "Shield", null}, {Slots.LEGS, "Legs", null},
+		{Slots.HANDS, "Hands", null}, {Slots.FEET, "Feet", null}, {Slots.RING, "Ring", null},
 	};
 
 	/** A dropdown entry: an owned item, or null for "let the plugin pick". */
@@ -90,6 +94,11 @@ class SlotOverridePanel extends JPanel
 			JPanel row = new JPanel(new BorderLayout(4, 0));
 			JLabel label = new JLabel((String) s[1]);
 			label.setFont(FontManager.getRunescapeSmallFont());
+			if (s[2] != null)
+			{
+				label.setToolTipText((String) s[2]);
+				box.setToolTipText((String) s[2]);
+			}
 			label.setPreferredSize(new Dimension(44, label.getPreferredSize().height));
 			row.add(label, BorderLayout.WEST);
 			row.add(box, BorderLayout.CENTER);
@@ -141,6 +150,10 @@ class SlotOverridePanel extends JPanel
 		for (Gear g : owned)
 		{
 			bySlot.computeIfAbsent(g.slot, k -> new ArrayList<>()).add(g);
+			if (g.slot == Slots.WEAPON && g.name().endsWith(" dart"))
+			{
+				bySlot.computeIfAbsent(Slots.DARTS, k -> new ArrayList<>()).add(g);
+			}
 		}
 		for (Map.Entry<Integer, JComboBox<Option>> e : boxes.entrySet())
 		{
@@ -149,7 +162,16 @@ class SlotOverridePanel extends JPanel
 			int keepId = current == null || current.gear == null ? pending.getOrDefault(e.getKey(), -1) : current.gear.stats.id;
 
 			List<Gear> items = bySlot.getOrDefault(e.getKey(), new ArrayList<>());
-			items.sort(Comparator.comparingInt((Gear g) -> -g.stats.prayer()).thenComparing(g -> g.displayName));
+			if (e.getKey() == Slots.DARTS)
+			{
+				// strongest darts first
+				items.sort(Comparator.comparingInt((Gear g) -> -g.stats.rangedStr()).thenComparing(g -> g.displayName));
+			}
+			else
+			{
+				// prayer gear first, for the prayer saver
+				items.sort(Comparator.comparingInt((Gear g) -> -g.stats.prayer()).thenComparing(g -> g.displayName));
+			}
 			DefaultComboBoxModel<Option> model = new DefaultComboBoxModel<>();
 			model.addElement(new Option(null));
 			Option select = null;

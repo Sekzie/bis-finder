@@ -30,7 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -673,6 +672,9 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"
 		+ "&bull; Only gear you have the levels to wear is used (see the plugin settings).<br>"
+		+ "&bull; Ammo and darts: the best you own is used. To save rare ammo, fix Ammo (used by weapons that can fire "
+		+ "it) or Darts (blowpipe) in Prayer saver / slot overrides.<br>"
+		+ "&bull; Monster variants with identical stats are listed once (e.g. a wyrm idle or attacking).<br>"
 		+ "&bull; Uncharged items are treated as charged unless you turn that off in the settings.<br>"
 		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions aren't included.<br>"
 		+ "&bull; DPS after specs and TTK with specs show what the spec plan adds; the other numbers are without specs, "
@@ -865,7 +867,7 @@ public class BisFinderPanel extends PluginPanel
 		Monster m = (Monster) monsterBox.getSelectedItem();
 		if (monsterSection != null)
 		{
-			String name = m == null ? "(none selected)" : m.displayName();
+			String name = m == null ? "(none selected)" : m.levelName().length() <= 22 ? m.levelName() : m.displayName();
 			monsterSection.setClosedNote(name.length() > 22 ? name.substring(0, 21) + "..." : name);
 			// no monster yet: say so even while the section is open
 			monsterSection.setOpenNote(m == null ? "(none selected)" : "");
@@ -1040,7 +1042,7 @@ public class BisFinderPanel extends PluginPanel
 			{
 				for (Monster m : allMonsters)
 				{
-					if ((m.id + "|" + (m.v == null ? "" : m.v)).equals(monster))
+					if (m.matches(monster))
 					{
 						if (!m.bo)
 						{
@@ -1149,7 +1151,7 @@ public class BisFinderPanel extends PluginPanel
 	{
 		Properties pr = new Properties();
 		Monster m = (Monster) monsterBox.getSelectedItem();
-		pr.setProperty("monster", m == null ? "" : m.id + "|" + (m.v == null ? "" : m.v));
+		pr.setProperty("monster", m == null ? "" : m.key());
 		pr.setProperty("bossesOnly", String.valueOf(bossesOnly.isSelected()));
 		pr.setProperty("onTask", String.valueOf(onTask.isSelected()));
 		pr.setProperty("wilderness", String.valueOf(wilderness.isSelected()));
@@ -1313,7 +1315,7 @@ public class BisFinderPanel extends PluginPanel
 
 	/** Shows one tab per combat style and opens the one the player was looking at (or the best one). */
 	public void showResults(Monster m, Map<Optimizer.Group, Optimizer.Result> byGroup, Map<Optimizer.Group, String> assumptions,
-		Set<Integer> lockedSlots)
+		Map<Integer, Gear> locks)
 	{
 		tabs.removeAll();
 		results.removeAll();
@@ -1335,7 +1337,7 @@ public class BisFinderPanel extends PluginPanel
 				continue;
 			}
 			b.setToolTipText(String.format("%.3f DPS", r.eval.dps));
-			results.add(new ResultView(r, assumptions.get(g), lockedSlots, specPlan.used, specPlan.label, itemManager, spriteManager), g.name());
+			results.add(new ResultView(r, assumptions.get(g), locks, specPlan.used, specPlan.label, itemManager, spriteManager), g.name());
 			b.addActionListener(e ->
 			{
 				cards.show(results, g.name());
@@ -1363,7 +1365,7 @@ public class BisFinderPanel extends PluginPanel
 			cards.show(results, show.name());
 			// two lines, wrapped to the panel width, so long monster names don't run off the side
 			summary.setText(String.format("<html><div style='width:%dpx'>Best vs %s:<br><font color='#4cd137'>%s, %.3f DPS</font></div></html>",
-				WRAP_WIDTH, m.displayName(), best.label, byGroup.get(best).eval.dps));
+				WRAP_WIDTH, m.levelName(), best.label, byGroup.get(best).eval.dps));
 		}
 		tabs.revalidate();
 		results.revalidate();

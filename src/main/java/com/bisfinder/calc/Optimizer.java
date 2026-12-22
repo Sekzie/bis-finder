@@ -167,6 +167,9 @@ public final class Optimizer
 	private final Map<Integer, List<Gear>> bySlot = new HashMap<>();
 	/** Slots the player fixed to a specific item (e.g. prayer gear); the rest is optimized around them. */
 	private final Map<Integer, Gear> locks = new HashMap<>();
+	/** Ammo the player fixed: used by every weapon that can fire it; other weapons keep their best ammo. */
+	private Gear ammoLock;
+	/** Darts loaded in a blowpipe: the best owned, or the ones the player fixed. */
 	private Gear bestDart;
 	private Goal goal = Goal.MAX_DPS;
 	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
@@ -230,6 +233,7 @@ public final class Optimizer
 		this.t = t;
 		bySlot.putAll(src.bySlot);
 		locks.putAll(src.locks);
+		ammoLock = src.ammoLock;
 		bestDart = src.bestDart;
 		goal = src.goal;
 		protect = src.protect;
@@ -237,10 +241,24 @@ public final class Optimizer
 		specPlanner = false;
 	}
 
-	/** Forces a slot to always hold this item. */
+	/**
+	 * Forces a slot to always hold this item. Ammo is the exception: it's only used by weapons that can fire it.
+	 * {@link Slots#DARTS} picks the darts a blowpipe uses.
+	 */
 	public void lock(int slot, Gear g)
 	{
-		locks.put(slot, g);
+		if (slot == Slots.AMMO)
+		{
+			ammoLock = g;
+		}
+		else if (slot == Slots.DARTS)
+		{
+			bestDart = g;
+		}
+		else
+		{
+			locks.put(slot, g);
+		}
 	}
 
 	/** Whether the player fixed this slot to an item. */
@@ -356,15 +374,12 @@ public final class Optimizer
 		return out;
 	}
 
-	/** Ammo this weapon can fire, or, for weapons that need none, ammo-slot items that help anyway. */
+	/**
+	 * Ammo this weapon can fire (only the player's fixed ammo, if it can fire that), or, for weapons that need none,
+	 * ammo-slot items that help anyway.
+	 */
 	private List<Gear> ammoFor(Gear weapon, List<Gear> ammoCandidates)
 	{
-		if (locked(Slots.AMMO))
-		{
-			List<Gear> only = new ArrayList<>();
-			only.add(locks.get(Slots.AMMO));
-			return only;
-		}
 		if (weapon.stats.am == null || weapon.stats.am.length == 0)
 		{
 			// Bowfa, crystal bow, blowpipe, thrown weapons: the ammo slot's ranged bonuses don't count,
@@ -386,6 +401,19 @@ public final class Optimizer
 			{
 				if (id == a.stats.id || id == a.displayId)
 				{
+					ok.add(a);
+					break;
+				}
+			}
+		}
+		if (ammoLock != null)
+		{
+			// the fixed ammo comes from the panel's item list, so match it by id
+			for (Gear a : ok)
+			{
+				if (a.displayId == ammoLock.displayId)
+				{
+					ok.clear();
 					ok.add(a);
 					break;
 				}

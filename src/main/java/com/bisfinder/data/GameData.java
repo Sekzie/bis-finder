@@ -1,5 +1,6 @@
 package com.bisfinder.data;
 
+import com.bisfinder.calc.Target;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.io.InputStream;
@@ -7,7 +8,9 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
@@ -15,6 +18,7 @@ import lombok.Getter;
 /** Loads the bundled monster and equipment data. */
 public final class GameData
 {
+	/** The monster list, with variants that have identical stats merged into one entry (see {@link #mergeIdentical}). */
 	@Getter
 	private final List<Monster> monsters;
 	private final Map<Integer, Equip> equipment = new HashMap<>();
@@ -27,9 +31,9 @@ public final class GameData
 	/** Loads the bundled monster, item and alias data. */
 	public GameData(Gson gson)
 	{
-		monsters = read(gson, "monsters.json", new TypeToken<List<Monster>>()
+		monsters = mergeIdentical(gson, read(gson, "monsters.json", new TypeToken<List<Monster>>()
 		{
-		}.getType());
+		}.getType()));
 		List<Equip> items = read(gson, "equipment.json", new TypeToken<List<Equip>>()
 		{
 		}.getType());
@@ -41,6 +45,93 @@ public final class GameData
 		aliases = read(gson, "aliases.json", new TypeToken<Map<Integer, Integer>>()
 		{
 		}.getType());
+	}
+
+	/** Variant labels joined like "Post-quest / Quest" are only used up to this length. */
+	private static final int MAX_JOINED_LABEL = 30;
+
+	/**
+	 * Merges variants of a monster whose data is identical apart from id and version (e.g. Wyrm "Idle" / "Attacking"),
+	 * so the list only shows variants that really differ. The first variant stays as the entry, with a shorter
+	 * {@link Monster#label} and the saved keys of all of them. Monsters with rules of their own (by id or version) and
+	 * Wilderness / non-Wilderness variants are never merged.
+	 */
+	private static List<Monster> mergeIdentical(Gson gson, List<Monster> all)
+	{
+		Map<String, List<Monster>> groups = new LinkedHashMap<>();
+		Map<String, Integer> perName = new HashMap<>();
+		for (Monster m : all)
+		{
+			perName.merge(m.n, 1, Integer::sum);
+			String key;
+			if (Target.hasIdRules(m))
+			{
+				key = "own:" + m.key();
+			}
+			else
+			{
+				boolean wild = m.wildernessOnly();
+				int id = m.id;
+				String v = m.v;
+				m.id = 0;
+				m.v = null;
+				key = gson.toJson(m) + "|" + wild;
+				m.id = id;
+				m.v = v;
+			}
+			groups.computeIfAbsent(key, k -> new ArrayList<>()).add(m);
+		}
+		List<Monster> out = new ArrayList<>(groups.size());
+		for (List<Monster> group : groups.values())
+		{
+			Monster first = group.get(0);
+			if (group.size() > 1)
+			{
+				first.mergedKeys = new ArrayList<>();
+				List<String> labels = new ArrayList<>();
+				for (Monster m : group)
+				{
+					first.mergedKeys.add(m.key());
+					labels.add(m.v == null ? "" : m.v);
+				}
+				first.label = group.size() == perName.get(first.n) ? "" : mergedLabel(labels);
+			}
+			out.add(first);
+		}
+		return out;
+	}
+
+	/** A short label for some merged variants: "Post-quest / Quest", or their shared start ("Task only"). */
+	private static String mergedLabel(List<String> labels)
+	{
+		String joined = String.join(" / ", labels);
+		if (joined.length() <= MAX_JOINED_LABEL)
+		{
+			return joined;
+		}
+		String prefix = labels.get(0);
+		for (String l : labels)
+		{
+			int i = 0;
+			while (i < prefix.length() && i < l.length() && prefix.charAt(i) == l.charAt(i))
+			{
+				i++;
+			}
+			prefix = prefix.substring(0, i);
+		}
+		// cut back to a word boundary ("Level 10 (A" -> "Level 10 (") unless a whole label is shared,
+		// then drop the trailing separators ("Level 10 (" -> "Level 10", "Task only, " -> "Task only")
+		if (!labels.contains(prefix))
+		{
+			int cut = -1;
+			for (char c : new char[]{' ', ',', '(', '/', '-'})
+			{
+				cut = Math.max(cut, prefix.lastIndexOf(c));
+			}
+			prefix = cut < 0 ? "" : prefix.substring(0, cut + 1);
+		}
+		prefix = prefix.replaceAll("[\\s,(/-]+$", "").trim();
+		return prefix.isEmpty() ? labels.get(0) + " +" + (labels.size() - 1) : prefix;
 	}
 
 	/** Reads one of the bundled JSON files. */

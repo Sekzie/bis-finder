@@ -30,6 +30,16 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.21
+- Monster list: variants with identical stats are merged (2921 -> 2211 entries; e.g. Wyrm "Idle"/"Attacking" is just
+  "Wyrm"). Monsters with id/version rules and Wilderness vs normal variants are never merged; partial merges get a short
+  label ("Task only", "Post-quest / Quest"). Saved selections of merged variants still restore.
+- Combat level shown next to every monster in the list ("Wyrm (lvl 97)"), the summary, and the collapsed header when it fits.
+- Blowpipe darts shown: faded dart icon in the ammo slot ("Loaded in the blowpipe (not worn)") and in the style line.
+- Overrides: new Darts choice (blowpipe); the Ammo choice now only applies to weapons that can fire it (crossbows keep
+  their bolts). The fixed-item outline only shows when the slot really holds the fixed item; fixed ammo / darts are
+  listed on the Ranged tab's Assumes line.
+
 ## Done in v0.3.20 (full review)
 - Plugin Hub: the version now lives in version.properties (read by the plugin and by build.gradle). The Hub builds with
   its own build.gradle, so the old build-time fill-in would have shown "Version: dev" to Hub users.

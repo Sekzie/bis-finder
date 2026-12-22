@@ -12,7 +12,7 @@ import java.awt.Graphics2D;
 import java.awt.Graphics;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.util.Set;
+import java.util.Map;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import net.runelite.api.gameval.SpriteID;
@@ -43,8 +43,11 @@ public class EquipmentGrid extends JPanel
 		{Slots.RING, 2, 4, SpriteID.Wornicons.RING},
 	};
 
-	/** The grid for one loadout; slots the player fixed get an orange outline. */
-	public EquipmentGrid(Loadout loadout, Set<Integer> lockedSlots, ItemManager itemManager, SpriteManager spriteManager)
+	/**
+	 * The grid for one loadout. Items the player fixed get an orange outline; a blowpipe's darts are shown faded in the
+	 * ammo slot, since they're loaded in it rather than worn.
+	 */
+	public EquipmentGrid(Loadout loadout, Map<Integer, Gear> locks, ItemManager itemManager, SpriteManager spriteManager)
 	{
 		setLayout(null);
 		setOpaque(false);
@@ -57,15 +60,20 @@ public class EquipmentGrid extends JPanel
 		for (int[] spec : LAYOUT)
 		{
 			Gear g = loadout.get(spec[0]);
+			boolean loaded = false;
+			if (spec[0] == Slots.AMMO && g == null && loadout.loadedDart() != null)
+			{
+				g = loadout.loadedDart();
+				loaded = true;
+			}
+			// outlined only when the slot really holds what the player fixed (fixed ammo isn't used by every weapon)
+			Gear fixed = locks.get(loaded ? Slots.DARTS : spec[0]);
+			boolean locked = fixed != null && g != null && fixed.displayId == g.displayId;
 			// a two-handed weapon blocks the shield slot
 			boolean blocked = spec[0] == Slots.SHIELD && loadout.weapon() != null && loadout.weapon().stats.twoHanded();
-			SlotView v = new SlotView(g, blocked, lockedSlots.contains(spec[0]), spec[3], itemManager, spriteManager);
+			SlotView v = new SlotView(g, blocked, locked, loaded, spec[3], itemManager, spriteManager);
 			v.setBounds(COL_X[spec[1]], 2 + spec[2] * ROW_GAP, CELL, CELL);
 			add(v);
-		}
-		if (loadout.weapon() != null && loadout.dart != null && loadout.weapon().name().contains("blowpipe"))
-		{
-			setToolTipText("Blowpipe loaded with " + loadout.dart.displayName);
 		}
 	}
 
@@ -95,12 +103,15 @@ public class EquipmentGrid extends JPanel
 		private BufferedImage icon;
 		private final boolean blocked;
 		private final boolean locked;
+		/** The item is loaded in the weapon (blowpipe darts), not worn: drawn faded. */
+		private final boolean loaded;
 
-		SlotView(Gear gear, boolean blocked, boolean locked, int placeholderSprite, ItemManager itemManager,
+		SlotView(Gear gear, boolean blocked, boolean locked, boolean loaded, int placeholderSprite, ItemManager itemManager,
 			SpriteManager spriteManager)
 		{
 			this.blocked = blocked;
 			this.locked = locked;
+			this.loaded = loaded;
 			spriteManager.getSpriteAsync(SpriteID.Miscgraphics.EQUIPMENT_SLOT_TILE, 0, img ->
 			{
 				tile = img;
@@ -120,7 +131,12 @@ public class EquipmentGrid extends JPanel
 				AsyncBufferedImage img = itemManager.getImage(gear.displayId);
 				icon = img;
 				img.onLoaded(this::repaint);
-				setToolTipText(locked ? tooltip(gear).replace("<html>", "<html><i>Fixed by you</i><br>") : tooltip(gear));
+				String tip = tooltip(gear);
+				if (loaded)
+				{
+					tip = tip.replace("<html>", "<html><i>Loaded in the blowpipe (not worn)</i><br>");
+				}
+				setToolTipText(locked ? tip.replace("<html>", "<html><i>Fixed by you</i><br>") : tip);
 			}
 		}
 
@@ -162,8 +178,9 @@ public class EquipmentGrid extends JPanel
 			BufferedImage img = icon != null ? icon : placeholder;
 			if (img != null)
 			{
-				if (icon == null)
+				if (icon == null || loaded)
 				{
+					// empty-slot silhouettes and loaded (not worn) darts are drawn faded
 					g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, blocked ? 0.25f : 0.6f));
 				}
 				// centred in the slot; item icons sit 1px right of centre, as in the game's Worn Equipment tab

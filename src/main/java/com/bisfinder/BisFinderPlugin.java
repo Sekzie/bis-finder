@@ -3,6 +3,7 @@ package com.bisfinder;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.PlayerSetup;
+import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.Target;
 import com.bisfinder.data.Equip;
 import com.bisfinder.data.GameData;
@@ -280,7 +281,7 @@ public class BisFinderPlugin extends Plugin
 					Map<Optimizer.Group, String> assumed = assumptions(req, opt.forcedSpellUsable());
 					SwingUtilities.invokeLater(() ->
 					{
-						panel.showResults(req.monster, results, assumed, req.locks.keySet());
+						panel.showResults(req.monster, results, assumed, req.locks);
 						panel.setOwnedItems(owned);
 						if (!bankKnown)
 						{
@@ -357,9 +358,13 @@ public class BisFinderPlugin extends Plugin
 				common.add("challenge mode");
 			}
 		}
-		if (!req.locks.isEmpty())
+		// worn items the player fixed; fixed ammo and darts only matter on the ranged tab (added there below)
+		String fixedGear = req.locks.entrySet().stream()
+			.filter(e -> e.getKey() != Slots.AMMO && e.getKey() != Slots.DARTS)
+			.map(e -> e.getValue().displayName).collect(Collectors.joining(", "));
+		if (!fixedGear.isEmpty())
 		{
-			common.add("fixed: " + req.locks.values().stream().map(g -> g.displayName).collect(Collectors.joining(", ")));
+			common.add("fixed: " + fixedGear);
 		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{
@@ -370,8 +375,17 @@ public class BisFinderPlugin extends Plugin
 		Map<Optimizer.Group, String> out = new EnumMap<>(Optimizer.Group.class);
 		out.put(Optimizer.Group.MELEE, meleePotionText(req) + ", "
 			+ prayerText(req.meleePrayer) + (req.meleeAuto ? " (auto)" : "") + ", " + tail);
+		String ammo = "";
+		if (req.locks.containsKey(Slots.AMMO))
+		{
+			ammo += ", ammo: " + req.locks.get(Slots.AMMO).displayName + " (weapons that fire it)";
+		}
+		if (req.locks.containsKey(Slots.DARTS))
+		{
+			ammo += ", darts: " + req.locks.get(Slots.DARTS).displayName;
+		}
 		out.put(Optimizer.Group.RANGED, (allStatPotion(req) != null ? allStatPotion(req) : potionText(req.rangedPotion != null ? req.rangedPotion : config.rangedPotion())) + ", "
-			+ prayerText(req.rangedPrayer) + (req.rangedAuto ? " (auto)" : "") + ", " + tail);
+			+ prayerText(req.rangedPrayer) + (req.rangedAuto ? " (auto)" : "") + ammo + ", " + tail);
 		out.put(Optimizer.Group.MAGIC, (allStatPotion(req) != null ? allStatPotion(req) : potionText(req.magicPotion != null ? req.magicPotion : config.magicPotion())) + ", "
 			+ prayerText(req.magicPrayer) + (req.magicAuto ? " (auto)" : "") + magicText(req, spellUsable) + ", " + tail);
 		return out;

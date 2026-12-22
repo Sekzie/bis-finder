@@ -192,6 +192,16 @@ public final class Target
 		}
 	}
 
+	/**
+	 * Whether any rule refers to this monster by id or reads its version (phases, Yama, Vardorvis, Araxxor, Bork,
+	 * Ocellus, raid bosses, immunities, ...). Such monsters are kept as they are when identical variants are merged.
+	 */
+	public static boolean hasIdRules(Monster m)
+	{
+		return DpsCalc.hasIdRules(m.id) || phasesFor(m).length > 0 || m.id == 13668 || m.id == 16640 || m.id == 16677
+			|| "Yama".equals(m.n) || "Vardorvis".equals(m.n) || (m.v != null && m.v.contains("Glyphic"));
+	}
+
 	/** Whether this target is in the given fight phase. */
 	public boolean phase(String p)
 	{

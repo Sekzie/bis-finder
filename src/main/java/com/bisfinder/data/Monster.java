@@ -65,6 +65,14 @@ public final class Monster
 	public String we;
 	public int ws;
 
+	/**
+	 * Variant label shown when other variants with identical stats were merged into this entry ("" for none).
+	 * {@link #v} itself is kept unchanged, since a few rules read it. Null when nothing was merged.
+	 */
+	public transient String label;
+	/** Saved-selection keys ({@link #key()}) of the variants merged into this entry, this one included. */
+	public transient List<String> mergedKeys;
+
 	/** Wiki monster attribute, e.g. "demon", "undead", "dragon", "flying". */
 	public boolean has(String attribute)
 	{
@@ -107,15 +115,34 @@ public final class Monster
 		return has("xerician") || tagged("toa") || tagged("tob") || tagged("tobEm");
 	}
 
-	/** Name plus version, e.g. "Zulrah (Serpentine)". */
+	/** Name plus version, e.g. "Zulrah (Serpentine)" (the merged label when identical variants were merged). */
 	public String displayName()
 	{
-		return v == null || v.isEmpty() ? n : n + " (" + v + ")";
+		String shown = label != null ? label : v;
+		return shown == null || shown.isEmpty() ? n : n + " (" + shown + ")";
+	}
+
+	/** {@link #displayName()} with the combat level, e.g. "Wyrm (lvl 97)". */
+	public String levelName()
+	{
+		return lvl > 0 ? displayName() + " (lvl " + lvl + ")" : displayName();
+	}
+
+	/** How a picked monster is saved: id and version. */
+	public String key()
+	{
+		return id + "|" + (v == null ? "" : v);
+	}
+
+	/** Whether a saved selection points at this entry, or at a variant merged into it. */
+	public boolean matches(String savedKey)
+	{
+		return key().equals(savedKey) || (mergedKeys != null && mergedKeys.contains(savedKey));
 	}
 
 	@Override
 	public String toString()
 	{
-		return displayName();
+		return levelName();
 	}
 }

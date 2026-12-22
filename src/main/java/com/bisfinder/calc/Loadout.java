@@ -51,6 +51,13 @@ public final class Loadout
 		return items[Slots.WEAPON];
 	}
 
+	/** The dart the weapon fires when it's a blowpipe (loaded in it, not worn), or null. */
+	public Gear loadedDart()
+	{
+		Gear w = weapon();
+		return w != null && dart != null && w.name().contains("blowpipe") ? dart : null;
+	}
+
 	/** Canonical names of everything worn, for effect checks. */
 	Set<String> names()
 	{

@@ -21,7 +21,8 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
 - **Defence reduction:** enter specs that have already landed to get the best setup for the lowered Defence.
 - **Protection prayers:** *Auto* picks the overhead that blocks the most, and you're warned if the one you pick
   doesn't block the monster's attacks.
-- **Prayer saver / slot overrides:** lock chosen slots (e.g. Proselyte) and optimise everything else around them.
+- **Prayer saver / slot overrides:** lock chosen slots (e.g. Proselyte) and optimise everything else around them,
+  or fix the ammo / blowpipe darts to use so rare ammo isn't assumed.
 - **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator.
 
 ## How to use

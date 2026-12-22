@@ -15,6 +15,8 @@ public final class Slots
 	public static final int RING = 12;
 	public static final int AMMO = 13;
 	public static final int COUNT = 14;
+	/** Not a worn slot: the dart loaded in a blowpipe. Used as the override key for the Darts choice. */
+	public static final int DARTS = -2;
 
 	/** Every slot except the weapon, in the order the optimizer tries them. */
 	public static final int[] NON_WEAPON = {HEAD, CAPE, NECK, BODY, SHIELD, LEGS, HANDS, FEET, RING, AMMO};

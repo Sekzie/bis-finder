@@ -1,6 +1,7 @@
 package com.bisfinder.ui;
 
 import com.bisfinder.calc.CombatStyle;
+import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.SpecPlanner;
@@ -13,7 +14,6 @@ import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
@@ -30,7 +30,8 @@ class ResultView extends JPanel
 	private static final Color MUTED = new Color(0xa5, 0xa5, 0xa5);
 	private static final Color WARNING = new Color(0xff, 0xd0, 0x40);
 
-	ResultView(Optimizer.Result r, String assumptions, Set<Integer> lockedSlots, int specUsed, String specUsedBy,
+	/** @param locks the items the player fixed, by slot ({@link Slots#DARTS} for blowpipe darts) */
+	ResultView(Optimizer.Result r, String assumptions, Map<Integer, Gear> locks, int specUsed, String specUsedBy,
 		ItemManager itemManager, SpriteManager spriteManager)
 	{
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -42,6 +43,10 @@ class ResultView extends JPanel
 		if (r.loadout.spell != null)
 		{
 			styleText = r.loadout.spell.displayName + " (autocast)";
+		}
+		if (r.loadout.loadedDart() != null)
+		{
+			styleText += " · " + r.loadout.loadedDart().displayName + " loaded";
 		}
 		// results table, laid out like the OSRS Wiki DPS calculator's
 		JPanel table = new JPanel(new GridLayout(0, 2, 1, 1));
@@ -67,7 +72,7 @@ class ResultView extends JPanel
 		addRow(table, "Max hit", String.valueOf(r.eval.maxHit), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Accuracy", String.format("%.2f%%", r.eval.accuracy * 100), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Attack speed", trim(r.eval.speed) + " ticks", ColorScheme.LIGHT_GRAY_COLOR, false, null);
-		if (!lockedSlots.isEmpty())
+		if (locks.keySet().stream().anyMatch(slot -> slot >= 0 && slot != Slots.AMMO))
 		{
 			// only matters when you've fixed slots in Prayer saver / slot overrides (mostly ironmen saving prayer)
 			int prayer = 0;
@@ -114,7 +119,7 @@ class ResultView extends JPanel
 		add(left(assumed));
 
 		add(gap(6));
-		EquipmentGrid grid = new EquipmentGrid(r.loadout, lockedSlots, itemManager, spriteManager);
+		EquipmentGrid grid = new EquipmentGrid(r.loadout, locks, itemManager, spriteManager);
 		JPanel gridRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 		gridRow.setOpaque(false);
 		gridRow.add(grid);

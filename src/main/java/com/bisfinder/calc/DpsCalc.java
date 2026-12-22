@@ -84,6 +84,9 @@ public final class DpsCalc
 	private static final Set<Integer> ALWAYS_MAX_MAGIC = ids(11709, 11712, 12816, 14151, 14150, 14179, 14180);
 	private static final Set<Integer> TITAN_ELEMENTAL_IDS = ids(14150, 14151);
 	private static final Set<Integer> TANGLEFOOT_IDS = ids(5848, 5853, 5854, 6291, 6353);
+	/** Monster ids checked one by one in the rules below (keep in step when adding an id check). */
+	private static final Set<Integer> SINGLE_RULE_IDS = ids(7223, 12596, 14147, 14707, 15742, 16305, 16309, 16314, 16315,
+		16640, 16677, 14009, 14010, 14013, 14014);
 
 	/** Result of evaluating one loadout. */
 	public static final class Eval
@@ -166,6 +169,25 @@ public final class DpsCalc
 	public static Eval evaluate(Loadout l, PlayerSetup p, Target t, boolean spec, boolean explain)
 	{
 		return new DpsCalc(l, p, t, spec, explain).run();
+	}
+
+	/** Every monster id set above: a monster in any of them has rules of its own. */
+	private static final List<Set<Integer>> ID_RULES = Arrays.asList(MELEE_IMMUNE_IDS, DUSK_IDS, CYCLOPES_IDS, TEKTON_IDS,
+		GLOWING_CRYSTAL_IDS, GUARDIAN_IDS, OLM_HEAD_IDS, OLM_MELEE_HAND_IDS, OLM_MAGE_HAND_IDS, ICE_DEMON_IDS, AVIANSIE_IDS,
+		VERZIK_P1_IDS, MAGIC_USES_DEFENCE_IDS, NIGHTMARE_TOTEM_IDS, P2_WARDEN_IDS, GUARANTEED_ACCURACY_IDS, ONE_HIT_IDS,
+		ALWAYS_MAX_MELEE, ALWAYS_MAX_RANGED, ALWAYS_MAX_MAGIC, TITAN_ELEMENTAL_IDS, TANGLEFOOT_IDS, SINGLE_RULE_IDS);
+
+	/** Whether any damage rule here refers to this monster id (such monsters are never merged with look-alikes). */
+	static boolean hasIdRules(int id)
+	{
+		for (Set<Integer> ids : ID_RULES)
+		{
+			if (ids.contains(id))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** An ordered set of item names. */
