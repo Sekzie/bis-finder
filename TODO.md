@@ -30,6 +30,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.26
+- Fixed the equipment grid's slot tiles: since v0.3.25 a misplaced "else" painted the plain brown stand-in over every
+  normal slot's stone tile.
+
 ## Done in v0.3.25
 - Results tab: no more big gap between the equipment grid and Special attack (the grid's row is capped at its height,
   and a shorter tab's spare room goes to the bottom).
