@@ -193,13 +193,18 @@ public final class Target
 	}
 
 	/**
-	 * Whether any rule refers to this monster by id or reads its version (phases, Yama, Vardorvis, Araxxor, Bork,
-	 * Ocellus, raid bosses, immunities, ...). Such monsters are kept as they are when identical variants are merged.
+	 * The special rules that apply to this monster by id or version (immunities, raid bosses, phase lists, ...): equal
+	 * keys mean the same rules, so look-alike variants with equal keys can be merged. Monsters with a rule of their own
+	 * (Araxxor, Bork, Ocellus, Yama, Vardorvis, ...) get a key nobody else shares.
 	 */
-	public static boolean hasIdRules(Monster m)
+	public static String ruleKey(Monster m)
 	{
-		return DpsCalc.hasIdRules(m.id) || phasesFor(m).length > 0 || m.id == 13668 || m.id == 16640 || m.id == 16677
-			|| "Yama".equals(m.n) || "Vardorvis".equals(m.n) || (m.v != null && m.v.contains("Glyphic"));
+		if (m.id == 13668 || m.id == 16640 || m.id == 16677 || "Yama".equals(m.n) || "Vardorvis".equals(m.n)
+			|| (m.v != null && m.v.contains("Glyphic")))
+		{
+			return "own:" + m.key();
+		}
+		return DpsCalc.idRuleKey(m.id) + "|" + String.join("/", phasesFor(m));
 	}
 
 	/** Whether this target is in the given fight phase. */

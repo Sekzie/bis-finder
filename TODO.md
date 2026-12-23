@@ -30,6 +30,14 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.31
+- Smarter monster merge: variants also merge when their special rules match (same id-rule sets and phase list), e.g.
+  "Abyssal Sire (Phase 1 / 2 / 3 (stage 1))" with the Standard / Transition dropdown, and "Phase 3 (stage 2)" apart.
+  Merged labels show a shared start once ("Phase 1 / 2 / 3 (stage 1)", "Task only, 1 / 2 / 3").
+- "Wear it on every style" tick under the Ammo override: the fixed ammo stays in the ammo slot on Melee and Magic (and
+  with bows that fire nothing), for weapon switches like the Sire's tentacles; no blessing then. Saved, reset, and on
+  the Assumes lines.
+
 ## Done in v0.3.30
 - Attack-mix note in Active effects for monsters that mix melee with ranged / magic: "In melee range it mixes its
   attacks: assumed equally often (melee 50%, magic 50%)" on the Melee tab, "Out of melee range: only its magic attack

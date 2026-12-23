@@ -16,6 +16,7 @@ import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -43,6 +44,8 @@ class SlotOverridePanel extends JPanel
 
 	/** Saved in place of an item id when the Ammo choice is "Free/Charged ammo". */
 	private static final int FREE_AMMO_ID = -10;
+	/** Saved-choice key for the "Wear it on every style" tick (not a slot). */
+	private static final int AMMO_EVERYWHERE_KEY = -4;
 
 	/** A dropdown entry: an owned item, or null for "let the plugin pick" (or, for Ammo, "free/charged weapons only"). */
 	private static final class Option
@@ -79,6 +82,8 @@ class SlotOverridePanel extends JPanel
 	}
 
 	private final Map<Integer, JComboBox<Option>> boxes = new LinkedHashMap<>();
+	/** Wear the fixed ammo on every style (for a weapon switch), not just with weapons that fire it. */
+	private final JCheckBox ammoEverywhere = new JCheckBox("Wear it on every style");
 	private final JPanel body = new JPanel();
 	/** Section title: says what can be fixed here, so the ammo and dart choices are easy to find. */
 	static final String TITLE = "Overrides (prayer, ammo, darts)";
@@ -123,6 +128,21 @@ class SlotOverridePanel extends JPanel
 			row.add(box, BorderLayout.CENTER);
 			row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 			body.add(fit(row));
+			if (slot == Slots.AMMO)
+			{
+				ammoEverywhere.setFont(FontManager.getRunescapeSmallFont());
+				ammoEverywhere.setToolTipText("<html>Keep the fixed ammo in the ammo slot on Melee and Magic too (and with bows "
+					+ "that fire nothing),<br>so a weapon switch is ready, e.g. shooting the Abyssal Sire's tentacles.</html>");
+				ammoEverywhere.addActionListener(e ->
+				{
+					pending.remove(AMMO_EVERYWHERE_KEY);
+					onChange.run();
+				});
+				JPanel tick = new JPanel(new BorderLayout());
+				tick.setBorder(BorderFactory.createEmptyBorder(0, 48, 1, 0));
+				tick.add(ammoEverywhere, BorderLayout.WEST);
+				body.add(fit(tick));
+			}
 		}
 
 		JPanel buttons = new JPanel(new GridLayout(2, 1, 0, 4));
@@ -236,6 +256,10 @@ class SlotOverridePanel extends JPanel
 		{
 			out.put(Slots.AMMO, FREE_AMMO_ID);
 		}
+		if (ammoEverywhere.isSelected())
+		{
+			out.put(AMMO_EVERYWHERE_KEY, 1);
+		}
 		// keep saved choices that haven't been matched to an item yet
 		pending.forEach(out::putIfAbsent);
 		return out;
@@ -245,6 +269,7 @@ class SlotOverridePanel extends JPanel
 	void setPendingLocks(Map<Integer, Integer> ids)
 	{
 		pending = new HashMap<>(ids);
+		ammoEverywhere.setSelected(pending.containsKey(AMMO_EVERYWHERE_KEY));
 	}
 
 	/** Back to "Auto" in every slot. */
@@ -252,6 +277,13 @@ class SlotOverridePanel extends JPanel
 	{
 		pending.clear();
 		boxes.values().forEach(b -> b.setSelectedIndex(0));
+		ammoEverywhere.setSelected(false);
+	}
+
+	/** Whether the fixed ammo is worn on every style ("Wear it on every style"). */
+	boolean ammoEverywhere()
+	{
+		return ammoEverywhere.isSelected();
 	}
 
 	/** Prayer saver: fixes each armour slot to the owned item with the highest prayer bonus. */

@@ -180,6 +180,8 @@ public final class Optimizer
 	private Gear ammoLock;
 	/** Ammo choice "Free/Charged ammo": ranged only uses weapons that use nothing up (see {@link #FREE_RANGED}). */
 	private boolean freeAmmoOnly;
+	/** "Wear it on every style": the fixed ammo also fills the ammo slot for weapons that fire nothing from it. */
+	private boolean ammoEverywhere;
 	/** Darts loaded in a blowpipe: the best owned, or the ones the player fixed. */
 	private Gear bestDart;
 	private Goal goal = Goal.MAX_DPS;
@@ -190,6 +192,39 @@ public final class Optimizer
 	public void setFreeAmmoOnly(boolean on)
 	{
 		this.freeAmmoOnly = on;
+	}
+
+	/** "Wear it on every style": keep the fixed ammo in the ammo slot even when the weapon doesn't fire it. */
+	public void setAmmoEverywhere(boolean on)
+	{
+		this.ammoEverywhere = on;
+	}
+
+	/**
+	 * The fixed ammo (as owned) to wear with a weapon that fires nothing from the ammo slot, when it's set to be worn on
+	 * every style; else null.
+	 */
+	private Gear ammoWornAnyway(Gear weapon)
+	{
+		if (!ammoEverywhere || ammoLock == null || (weapon != null && weapon.stats.am != null && weapon.stats.am.length > 0))
+		{
+			return null;
+		}
+		// the fixed ammo comes from the panel's item list, so match it by id
+		for (Gear a : bySlot.getOrDefault(Slots.AMMO, new ArrayList<>()))
+		{
+			if (a.displayId == ammoLock.displayId)
+			{
+				return a;
+			}
+		}
+		return ammoLock;
+	}
+
+	/** Whether this slot is fixed for this loadout: a locked slot, or the ammo slot holding ammo worn on every style. */
+	private boolean fixed(Loadout l, int slot)
+	{
+		return locked(slot) || (slot == Slots.AMMO && ammoWornAnyway(l.weapon()) != null);
 	}
 
 	/** Whether this ranged weapon is allowed under the current ammo choice. */
@@ -269,6 +304,7 @@ public final class Optimizer
 		locks.putAll(src.locks);
 		ammoLock = src.ammoLock;
 		freeAmmoOnly = src.freeAmmoOnly;
+		ammoEverywhere = src.ammoEverywhere;
 		bestDart = src.bestDart;
 		goal = src.goal;
 		protect = src.protect;
@@ -417,6 +453,12 @@ public final class Optimizer
 	{
 		if (weapon.stats.am == null || weapon.stats.am.length == 0)
 		{
+			if (ammoWornAnyway(weapon) != null)
+			{
+				List<Gear> only = new ArrayList<>();
+				only.add(ammoWornAnyway(weapon));
+				return only;
+			}
 			// Bowfa, crystal bow, blowpipe, thrown weapons: the ammo slot's ranged bonuses don't count,
 			// so only keep items that help some other way (god blessings with defence, etc.)
 			List<Gear> ok = new ArrayList<>();
@@ -619,6 +661,11 @@ public final class Optimizer
 				l.set(slot, locks.get(slot));
 				continue;
 			}
+			if (slot == Slots.AMMO && ammoWornAnyway(weapon) != null)
+			{
+				l.set(slot, ammoWornAnyway(weapon));
+				continue;
+			}
 			Gear best = null;
 			int bestScore = 0;
 			for (Gear g : cands.get(slot))
@@ -693,7 +740,7 @@ public final class Optimizer
 			improved = false;
 			for (int a : Slots.NON_WEAPON)
 			{
-				if ((a == Slots.SHIELD && twoHanded) || locked(a))
+				if ((a == Slots.SHIELD && twoHanded) || fixed(l, a))
 				{
 					continue;
 				}
@@ -705,7 +752,7 @@ public final class Optimizer
 					}
 					for (int b : Slots.NON_WEAPON)
 					{
-						if (b == a || (b == Slots.SHIELD && twoHanded) || locked(b))
+						if (b == a || (b == Slots.SHIELD && twoHanded) || fixed(l, b))
 						{
 							continue;
 						}
@@ -756,7 +803,7 @@ public final class Optimizer
 			boolean improved = false;
 			for (int slot : Slots.NON_WEAPON)
 			{
-				if ((slot == Slots.SHIELD && twoHanded) || locked(slot))
+				if ((slot == Slots.SHIELD && twoHanded) || fixed(l, slot))
 				{
 					continue;
 				}
@@ -1027,7 +1074,7 @@ public final class Optimizer
 	private Gear addPrayerAmmo(Loadout l, Group group)
 	{
 		Gear w = l.weapon();
-		if (!usesPrayer(group) || w == null || (w.stats.am != null && w.stats.am.length > 0))
+		if (!usesPrayer(group) || w == null || (w.stats.am != null && w.stats.am.length > 0) || ammoWornAnyway(w) != null)
 		{
 			return null;
 		}

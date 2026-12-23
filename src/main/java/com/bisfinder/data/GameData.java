@@ -89,8 +89,8 @@ public final class GameData
 	/**
 	 * Merges variants of a monster whose data is identical apart from id and version (e.g. Wyrm "Idle" / "Attacking"),
 	 * so the list only shows variants that really differ. The first variant stays as the entry, with a shorter
-	 * {@link Monster#label} and the saved keys of all of them. Monsters with rules of their own (by id or version) and
-	 * Wilderness / non-Wilderness variants are never merged.
+	 * {@link Monster#label} and the saved keys of all of them. Variants are only merged when their special rules match
+	 * too ({@link Target#ruleKey}), and Wilderness / non-Wilderness variants never are.
 	 */
 	private static List<Monster> mergeIdentical(Gson gson, List<Monster> all)
 	{
@@ -99,10 +99,11 @@ public final class GameData
 		for (Monster m : all)
 		{
 			perName.merge(m.n, 1, Integer::sum);
+			String rules = Target.ruleKey(m);
 			String key;
-			if (Target.hasIdRules(m))
+			if (rules.startsWith("own:"))
 			{
-				key = "own:" + m.key();
+				key = rules;
 			}
 			else
 			{
@@ -111,7 +112,7 @@ public final class GameData
 				String v = m.v;
 				m.id = 0;
 				m.v = null;
-				key = gson.toJson(m) + "|" + wild;
+				key = gson.toJson(m) + "|" + wild + "|" + rules;
 				m.id = id;
 				m.v = v;
 			}
@@ -155,8 +156,7 @@ public final class GameData
 			}
 			prefix = prefix.substring(0, i);
 		}
-		// cut back to a word boundary ("Level 10 (A" -> "Level 10 (") unless a whole label is shared,
-		// then drop the trailing separators ("Level 10 (" -> "Level 10", "Task only, " -> "Task only")
+		// cut back to a word boundary ("Level 10 (A" -> "Level 10 (") unless a whole label is shared
 		if (!labels.contains(prefix))
 		{
 			int cut = -1;
@@ -166,6 +166,21 @@ public final class GameData
 			}
 			prefix = cut < 0 ? "" : prefix.substring(0, cut + 1);
 		}
+		// the shared start once, then the rest of each: "Phase 1 / 2 / 3 (stage 1)", "Task only, 1 / 2 / 3"
+		if (!prefix.isEmpty() && !labels.contains(prefix))
+		{
+			List<String> rests = new ArrayList<>();
+			for (String l : labels)
+			{
+				rests.add(l.substring(prefix.length()));
+			}
+			String compressed = prefix + String.join(" / ", rests);
+			if (compressed.length() <= MAX_JOINED_LABEL)
+			{
+				return compressed;
+			}
+		}
+		// otherwise just the shared start, without trailing separators ("Level 10 (" -> "Level 10")
 		prefix = prefix.replaceAll("[\\s,(/-]+$", "").trim();
 		return prefix.isEmpty() ? labels.get(0) + " +" + (labels.size() - 1) : prefix;
 	}

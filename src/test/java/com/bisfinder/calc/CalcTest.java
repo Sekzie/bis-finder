@@ -939,6 +939,53 @@ public class CalcTest
 	}
 
 	@Test
+	public void variantsWithTheSameRulesMergeToo()
+	{
+		List<String> sire = new ArrayList<>();
+		int araxxor = 0;
+		for (Monster m : data.getMonsters())
+		{
+			if (m.n.equals("Abyssal Sire"))
+			{
+				sire.add(m.displayName());
+			}
+			if (m.n.equals("Araxxor"))
+			{
+				araxxor++;
+			}
+		}
+		System.out.println("Sire entries: " + sire);
+		// phases 1, 2 and 3 (stage 1) share stats and the Standard / Transition phase list; stage 2 has other defences
+		assertEquals(2, sire.size());
+		assertTrue(sire.contains("Abyssal Sire (Phase 1 / 2 / 3 (stage 1))"));
+		assertTrue(sire.contains("Abyssal Sire (Phase 3 (stage 2))"));
+		assertNotNull(monster("Abyssal Sire", "Phase 2"));
+		assertTrue(araxxor >= 1);
+	}
+
+	@Test
+	public void fixedAmmoCanBeWornOnEveryStyle()
+	{
+		Target t = new Target(monster("General Graardor", null), null);
+		List<Gear> kit = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Rune arrow", "Rada's blessing 4"})
+		{
+			kit.add(gear(n));
+		}
+		// normally the arrows aren't worn with a melee weapon: the blessing goes there instead
+		Optimizer normal = new Optimizer(kit, maxed(true), t);
+		normal.lock(Slots.AMMO, gear("Rune arrow"));
+		assertEquals("Rada's blessing 4", normal.best(Optimizer.Group.MELEE).loadout.get(Slots.AMMO).name());
+		// "Wear it on every style": the arrows stay on for a weapon switch, and no blessing is added
+		Optimizer everywhere = new Optimizer(kit, maxed(true), t);
+		everywhere.lock(Slots.AMMO, gear("Rune arrow"));
+		everywhere.setAmmoEverywhere(true);
+		Optimizer.Result r = everywhere.best(Optimizer.Group.MELEE);
+		assertEquals("Rune arrow", r.loadout.get(Slots.AMMO).name());
+		assertEquals(null, r.prayerAmmo);
+	}
+
+	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{
 		Loadout l = new Loadout();

@@ -108,6 +108,8 @@ public class BisFinderPanel extends PluginPanel
 		public boolean specPlanner = true;
 		/** Ammo choice "Free/Charged ammo": only ranged weapons that use no arrows, bolts or darts. */
 		public boolean freeAmmo;
+		/** Wear the fixed ammo on every style, for a weapon switch. */
+		public boolean ammoEverywhere;
 		/** The most special attacks per kill, counting the defence reduction specs entered. */
 		public int maxSpecs = SpecPlanner.MAX_SPECS;
 		/** Fight phase for bosses that have them (null = the boss's default). */
@@ -445,6 +447,7 @@ public class BisFinderPanel extends PluginPanel
 			r.maxSpecs = (int) maxSpecs.getValue();
 			r.locks.putAll(overrides.locks());
 			r.freeAmmo = overrides.freeAmmo();
+			r.ammoEverywhere = overrides.ammoEverywhere();
 			if (meleeSpecsCanHit)
 			{
 				r.reductions.dwh = (int) dwh.getValue();

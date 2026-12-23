@@ -177,17 +177,25 @@ public final class DpsCalc
 		VERZIK_P1_IDS, MAGIC_USES_DEFENCE_IDS, NIGHTMARE_TOTEM_IDS, P2_WARDEN_IDS, GUARANTEED_ACCURACY_IDS, ONE_HIT_IDS,
 		ALWAYS_MAX_MELEE, ALWAYS_MAX_RANGED, ALWAYS_MAX_MAGIC, TITAN_ELEMENTAL_IDS, TANGLEFOOT_IDS, SINGLE_RULE_IDS);
 
-	/** Whether any damage rule here refers to this monster id (such monsters are never merged with look-alikes). */
-	static boolean hasIdRules(int id)
+	/**
+	 * Which damage rules here refer to this monster id: equal keys mean the same rules. Ids checked one by one get a key
+	 * of their own, so they're never merged with another variant.
+	 */
+	static String idRuleKey(int id)
 	{
-		for (Set<Integer> ids : ID_RULES)
+		if (SINGLE_RULE_IDS.contains(id))
 		{
-			if (ids.contains(id))
+			return "id" + id;
+		}
+		StringBuilder key = new StringBuilder();
+		for (int i = 0; i < ID_RULES.size(); i++)
+		{
+			if (ID_RULES.get(i).contains(id))
 			{
-				return true;
+				key.append(i).append(',');
 			}
 		}
-		return false;
+		return key.toString();
 	}
 
 	/** An ordered set of item names. */

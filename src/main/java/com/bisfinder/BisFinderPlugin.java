@@ -272,6 +272,7 @@ public class BisFinderPlugin extends Plugin
 					opt.setSpecPlanner(req.specPlanner);
 					opt.setMaxSpecs(req.maxSpecs);
 					opt.setFreeAmmoOnly(req.freeAmmo);
+					opt.setAmmoEverywhere(req.ammoEverywhere);
 					Map<Optimizer.Group, Optimizer.Result> results = new EnumMap<>(Optimizer.Group.class);
 					for (Optimizer.Group g : Optimizer.Group.values())
 					{
@@ -367,6 +368,10 @@ public class BisFinderPlugin extends Plugin
 		{
 			common.add("fixed: " + fixedGear);
 		}
+		if (req.ammoEverywhere && req.locks.containsKey(Slots.AMMO))
+		{
+			common.add("ammo: " + req.locks.get(Slots.AMMO).displayName + ", worn on every style");
+		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{
 			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced (least damage per kill)"
@@ -381,7 +386,7 @@ public class BisFinderPlugin extends Plugin
 		{
 			ammo += ", ammo: free/charged weapons only";
 		}
-		if (req.locks.containsKey(Slots.AMMO))
+		if (req.locks.containsKey(Slots.AMMO) && !req.ammoEverywhere)
 		{
 			ammo += ", ammo: " + req.locks.get(Slots.AMMO).displayName + " (weapons that fire it)";
 		}
