@@ -291,6 +291,11 @@ public class BisFinderPanel extends PluginPanel
 				((JLabel) c).setText("Select a monster...");
 				c.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
 			}
+			if (c instanceof JLabel)
+			{
+				// merged entries list the variants they cover when hovered
+				((JLabel) c).setToolTipText(value == null ? null : value.mergedNote());
+			}
 			return c;
 		});
 
@@ -892,6 +897,7 @@ public class BisFinderPanel extends PluginPanel
 		if (monsterSection != null)
 		{
 			String name = m == null ? "(none selected)" : m.levelName().length() <= 22 ? m.levelName() : m.displayName();
+			monsterBox.setToolTipText(m == null ? null : m.mergedNote());
 			monsterSection.setClosedNote(name.length() > 22 ? name.substring(0, 21) + "..." : name);
 			// no monster yet: say so even while the section is open
 			monsterSection.setOpenNote(m == null ? "(none selected)" : "");

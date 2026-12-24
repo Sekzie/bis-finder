@@ -960,6 +960,8 @@ public class CalcTest
 		assertTrue(sire.contains("Abyssal Sire (Phase 1 / 2 / 3 (stage 1))"));
 		assertTrue(sire.contains("Abyssal Sire (Phase 3 (stage 2))"));
 		assertNotNull(monster("Abyssal Sire", "Phase 2"));
+		assertEquals("Same stats as: Phase 1, Phase 2, Phase 3 (stage 1)", monster("Abyssal Sire", "Phase 2").mergedNote());
+		assertEquals(null, monster("Abyssal Sire", "Phase 3 (stage 2)").mergedNote());
 		assertTrue(araxxor >= 1);
 	}
 

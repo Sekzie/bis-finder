@@ -30,6 +30,11 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.32
+- Hovering a merged monster (in the list or the selected box) shows the variants it covers, e.g. "Same stats as:
+  Phase 1, Phase 2, Phase 3 (stage 1)".
+- Pre-submission check: tracked files contain no personal data or secrets; all commits use the GitHub no-reply address.
+
 ## Done in v0.3.31
 - Smarter monster merge: variants also merge when their special rules match (same id-rule sets and phase list), e.g.
   "Abyssal Sire (Phase 1 / 2 / 3 (stage 1))" with the Standard / Transition dropdown, and "Phase 3 (stage 2)" apart.

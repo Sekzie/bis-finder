@@ -1,5 +1,6 @@
 package com.bisfinder.data;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -132,6 +133,22 @@ public final class Monster
 	public String key()
 	{
 		return id + "|" + (v == null ? "" : v);
+	}
+
+	/** "Same stats as: Phase 1, Phase 2, Phase 3 (stage 1)" for an entry that merges variants, else null. */
+	public String mergedNote()
+	{
+		if (mergedKeys == null)
+		{
+			return null;
+		}
+		List<String> names = new ArrayList<>();
+		for (String k : mergedKeys)
+		{
+			String variant = k.substring(k.indexOf('|') + 1);
+			names.add(variant.isEmpty() ? n : variant);
+		}
+		return "Same stats as: " + String.join(", ", names);
 	}
 
 	/** Whether a saved selection points at this entry, or at a variant merged into it. */
