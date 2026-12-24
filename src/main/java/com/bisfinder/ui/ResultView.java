@@ -11,6 +11,9 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +32,10 @@ import net.runelite.client.ui.FontManager;
 /** Shows one combat style's best loadout: stats, the equipment grid, special attacks and active effects. */
 class ResultView extends JPanel
 {
+	/** The Inventory Setups button's label, and the short one used when the panel is too narrow for it. */
+	private static final String SETUPS_LABEL = "Inventory Setups";
+	private static final String SETUPS_SHORT = "Inv. Setups";
+
 	private static final Color GOOD = new Color(0x4c, 0xd1, 0x37);
 	private static final Color MUTED = new Color(0xa5, 0xa5, 0xa5);
 	private static final Color WARNING = new Color(0xff, 0xd0, 0x40);
@@ -169,7 +176,7 @@ class ResultView extends JPanel
 		bank.setToolTipText("<html>Opens a bank tab with just this setup's items (worn, darts, spec weapons and switch).<br>"
 			+ "If your bank is closed, it opens the next time you open it.</html>");
 		bank.addActionListener(e -> showInBank.accept(r));
-		JButton setups = new JButton("Inventory Setups");
+		JButton setups = new JButton(SETUPS_LABEL);
 		setups.setToolTipText("<html>Copies this setup for the Inventory Setups plugin:<br>"
 			+ "in Inventory Setups, click Import and paste (Ctrl+V)</html>");
 		setups.addActionListener(e -> export.accept(r));
@@ -177,8 +184,22 @@ class ResultView extends JPanel
 		{
 			b.setFont(FontManager.getRunescapeSmallFont());
 			b.setFocusPainted(false);
+			// slim inner margins, so the labels fit two buttons side by side in the narrow panel
+			b.setMargin(new Insets(2, 2, 2, 2));
 			actions.add(b);
 		}
+		// if the full name still doesn't fit the button's width, use the short one (the tooltip keeps the full name)
+		setups.addComponentListener(new ComponentAdapter()
+		{
+			@Override
+			public void componentResized(ComponentEvent e)
+			{
+				Insets in = setups.getInsets();
+				int room = setups.getWidth() - in.left - in.right;
+				int full = setups.getFontMetrics(setups.getFont()).stringWidth(SETUPS_LABEL);
+				setups.setText(full <= room ? SETUPS_LABEL : SETUPS_SHORT);
+			}
+		});
 		actions.setAlignmentX(Component.LEFT_ALIGNMENT);
 		actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, actions.getPreferredSize().height));
 		add(gap(6));

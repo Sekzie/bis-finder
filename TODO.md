@@ -30,6 +30,10 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.35
+- Results: the "Inventory Setups" button's label was cut off. The two buttons now have slim inner margins, and the
+  label switches to "Inv. Setups" if the panel is still too narrow (the tooltip keeps the full name).
+
 ## Done in v0.3.34
 - Weapon switch (Goal section: None / Melee / Ranged / Magic): each other style's tab shows the best weapon of that
   style to swap to in the same armour, with its ammo and DPS (e.g. a crossbow for the Abyssal Sire's tentacles). If it
