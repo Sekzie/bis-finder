@@ -119,8 +119,78 @@ public final class Optimizer
 		public SpecPlanner.Recommendation specPlan;
 		/** True when this setup was picked for its spec plan rather than for the highest DPS at full Defence. */
 		public boolean pickedForSpecs;
-		/** A prayer item (blessing) put in the free ammo slot because the player is saving prayer, or null. */
+		/** A prayer item (blessing) put in the free ammo slot because prayers are on, or null. */
 		public Gear prayerAmmo;
+		/** The weapon to swap to for another style (e.g. a bow for the Abyssal Sire's tentacles), or null. */
+		public WeaponSwitch weaponSwitch;
+
+		/** Everything worn, slot by slot ({@link Slots} order, nulls for empty slots). */
+		public Gear[] worn()
+		{
+			Gear[] out = new Gear[Slots.COUNT];
+			for (int slot = 0; slot < Slots.COUNT; slot++)
+			{
+				out[slot] = loadout.get(slot);
+			}
+			return out;
+		}
+
+		/** What to carry besides the worn gear: the recommended spec weapons and the switch weapon (and its ammo). */
+		public List<Gear> carried()
+		{
+			List<Gear> out = new ArrayList<>();
+			if (specPlan != null && specPlan.best != null)
+			{
+				for (SpecOption o : specPlan.best.specs)
+				{
+					addOnce(out, o.weapon);
+				}
+			}
+			if (weaponSwitch != null)
+			{
+				addOnce(out, weaponSwitch.weapon);
+				if (weaponSwitch.ammo != null && loadout.get(Slots.AMMO) != weaponSwitch.ammo)
+				{
+					addOnce(out, weaponSwitch.ammo);
+				}
+			}
+			return out;
+		}
+
+		/** Every item this setup uses: worn, loaded in a blowpipe, and carried. */
+		public List<Gear> allItems()
+		{
+			List<Gear> out = new ArrayList<>();
+			for (Gear g : worn())
+			{
+				if (g != null)
+				{
+					addOnce(out, g);
+				}
+			}
+			if (loadout.loadedDart() != null)
+			{
+				addOnce(out, loadout.loadedDart());
+			}
+			for (Gear g : carried())
+			{
+				addOnce(out, g);
+			}
+			return out;
+		}
+
+		/** Adds an item unless the list already has one with the same id. */
+		private static void addOnce(List<Gear> list, Gear g)
+		{
+			for (Gear o : list)
+			{
+				if (o.displayId == g.displayId)
+				{
+					return;
+				}
+			}
+			list.add(g);
+		}
 
 		Result(Group group, Loadout loadout, DpsCalc.Eval eval, List<SpecOption> specs, double ttkSeconds)
 		{
@@ -129,6 +199,30 @@ public final class Optimizer
 			this.eval = eval;
 			this.specs = specs;
 			this.ttkSeconds = ttkSeconds;
+		}
+	}
+
+	/** A weapon to swap to mid-fight for another combat style, keeping the main setup's armour on. */
+	public static final class WeaponSwitch
+	{
+		public final Group group;
+		public final Gear weapon;
+		/** Ammo it fires (worn in the ammo slot), or null. */
+		public final Gear ammo;
+		public final CombatStyle style;
+		/** Spell it casts (autocast), or null. */
+		public final Spell spell;
+		/** Its DPS in the main setup's armour. */
+		public final DpsCalc.Eval eval;
+
+		WeaponSwitch(Group group, Gear weapon, Gear ammo, CombatStyle style, Spell spell, DpsCalc.Eval eval)
+		{
+			this.group = group;
+			this.weapon = weapon;
+			this.ammo = ammo;
+			this.style = style;
+			this.spell = spell;
+			this.eval = eval;
 		}
 	}
 
@@ -182,6 +276,8 @@ public final class Optimizer
 	private boolean freeAmmoOnly;
 	/** "Wear it on every style": the fixed ammo also fills the ammo slot for weapons that fire nothing from it. */
 	private boolean ammoEverywhere;
+	/** Style to find a weapon switch for (null: none). */
+	private Group switchGroup;
 	/** Darts loaded in a blowpipe: the best owned, or the ones the player fixed. */
 	private Gear bestDart;
 	private Goal goal = Goal.MAX_DPS;
@@ -192,6 +288,12 @@ public final class Optimizer
 	public void setFreeAmmoOnly(boolean on)
 	{
 		this.freeAmmoOnly = on;
+	}
+
+	/** Also find the best weapon of this style to swap to in the main setup's armour (null: no switch). */
+	public void setWeaponSwitch(Group group)
+	{
+		this.switchGroup = group;
 	}
 
 	/** "Wear it on every style": keep the fixed ammo in the ammo slot even when the weapon doesn't fire it. */
@@ -854,16 +956,119 @@ public final class Optimizer
 		return current;
 	}
 
-	/** The best setup for one combat style under the current goal, or null if the style can't be used. */
+	/**
+	 * The best setup for one combat style under the current goal, or null if the style can't be used. With a weapon
+	 * switch set, it also says what to swap to for that style.
+	 */
 	public Result best(Group group)
+	{
+		Result result = planned(group);
+		if (result == null || switchGroup == null || switchGroup == group)
+		{
+			return result;
+		}
+		WeaponSwitch sw = bestSwitch(result.loadout, switchGroup);
+		if (sw == null)
+		{
+			return result;
+		}
+		Gear main = result.loadout.weapon();
+		boolean mainFiresAmmo = main != null && main.stats.am != null && main.stats.am.length > 0;
+		if (sw.ammo != null && !mainFiresAmmo && result.loadout.get(Slots.AMMO) != sw.ammo)
+		{
+			// the switch's ammo has to be worn: it takes the ammo slot, so redo the numbers with it there
+			Loadout l = result.loadout.copy();
+			l.set(Slots.AMMO, sw.ammo);
+			Result withAmmo = result(group, l);
+			withAmmo.pickedForSpecs = result.pickedForSpecs;
+			if (specPlanner)
+			{
+				withAmmo.specPlan = SpecPlanner.recommend(l, p, t, withAmmo.specs, specEnergy(), specsLeft());
+			}
+			result = withAmmo;
+		}
+		result.weaponSwitch = sw;
+		return result;
+	}
+
+	/** Special energy (%) left for the planner after the defence reductions entered in the panel. */
+	private int specEnergy()
+	{
+		return 100 - t.reductions().energyUsed();
+	}
+
+	/** Specs the planner may still use after the defence reductions entered in the panel. */
+	private int specsLeft()
+	{
+		return maxSpecs - t.reductions().specsUsed();
+	}
+
+	/**
+	 * The best weapon of another style to swap to while wearing this setup's armour: weapon (and a shield slot freed
+	 * for two-handers), its best ammo if it fires any, and the attack style or spell with the most DPS. Null if none.
+	 */
+	private WeaponSwitch bestSwitch(Loadout main, Group group)
+	{
+		WeaponSwitch best = null;
+		for (Gear w : bySlot.getOrDefault(Slots.WEAPON, new ArrayList<>()))
+		{
+			List<CombatStyle> styles = styles(w, group);
+			if (styles.isEmpty() || w.stats.category().isEmpty() || !ammoChoiceAllows(w, group)
+				|| (w.name().contains("blowpipe") && bestDart == null))
+			{
+				continue;
+			}
+			Loadout l = main.copy();
+			l.set(Slots.WEAPON, w);
+			if (w.stats.twoHanded())
+			{
+				l.set(Slots.SHIELD, null);
+			}
+			List<Gear> ammoOptions = new ArrayList<>();
+			boolean firesAmmo = w.stats.am != null && w.stats.am.length > 0;
+			if (firesAmmo)
+			{
+				ammoOptions.addAll(ammoFor(w, new ArrayList<>()));
+				if (ammoOptions.isEmpty())
+				{
+					continue;
+				}
+			}
+			else
+			{
+				ammoOptions.add(main.get(Slots.AMMO));
+			}
+			for (Gear ammo : ammoOptions)
+			{
+				l.set(Slots.AMMO, ammo);
+				for (CombatStyle s : styles)
+				{
+					for (Spell sp : spellsFor(s))
+					{
+						l.style = s;
+						l.spell = sp;
+						DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, false);
+						if (e.dps > 0 && (best == null || e.dps > best.eval.dps + 1e-9))
+						{
+							best = new WeaponSwitch(group, w, firesAmmo ? ammo : null, s, sp, e);
+						}
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	/** {@link #best} without the weapon switch: the searched setup, with its spec plan. */
+	private Result planned(Group group)
 	{
 		Result result = search(group);
 		if (result == null || !specPlanner)
 		{
 			return result;
 		}
-		int energy = 100 - t.reductions().energyUsed();
-		int specsLeft = maxSpecs - t.reductions().specsUsed();
+		int energy = specEnergy();
+		int specsLeft = specsLeft();
 		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy, specsLeft);
 		if (goal != Goal.MAX_DPS || result.specPlan == null)
 		{

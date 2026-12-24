@@ -7,6 +7,8 @@ It reads your bank (once you've opened it), inventory and worn gear, then recomm
 attack style, spell, ammo and special attacks. The damage calculations follow the
 [OSRS Wiki DPS calculator](https://tools.runescape.wiki/osrs-dps/).
 
+<img src="docs/screenshot.png" alt="BIS Finder's side panel: a melee setup against a wyrm, with its stats, equipment grid and recommended special attack" width="240">
+
 ## Features
 
 - **Three goals:** Max DPS (fastest kill), Balanced (least damage taken per kill) or Max defence (least damage taken per second, keeping a DPS floor you choose).
@@ -28,6 +30,10 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
   *Wear it on every style* keeps fixed ammo on for a weapon switch. With prayers on, a free ammo slot gets your best
   prayer blessing.
 - **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator.
+- **Weapon switch:** for fights that need a second style (e.g. shooting the Abyssal Sire's tentacles), the best weapon
+  of that style to swap to in the same armour.
+- **Show in bank / Inventory Setups:** open a bank tab with just the setup's items, or copy the setup into the
+  Inventory Setups plugin.
 
 ## How to use
 

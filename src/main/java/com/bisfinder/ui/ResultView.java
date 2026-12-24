@@ -14,9 +14,11 @@ import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import net.runelite.client.game.ItemManager;
@@ -31,9 +33,14 @@ class ResultView extends JPanel
 	private static final Color MUTED = new Color(0xa5, 0xa5, 0xa5);
 	private static final Color WARNING = new Color(0xff, 0xd0, 0x40);
 
-	/** @param locks the items the player fixed, by slot ({@link Slots#DARTS} for blowpipe darts) */
+	/**
+	 * @param locks      the items the player fixed, by slot ({@link Slots#DARTS} for blowpipe darts)
+	 * @param showInBank opens a bank tab with this setup's items
+	 * @param export     copies this setup for the Inventory Setups plugin
+	 */
 	ResultView(Optimizer.Result r, String assumptions, Map<Integer, Gear> locks, int specUsed, String specUsedBy,
-		ItemManager itemManager, SpriteManager spriteManager)
+		ItemManager itemManager, SpriteManager spriteManager, Consumer<Optimizer.Result> showInBank,
+		Consumer<Optimizer.Result> export)
 	{
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -138,6 +145,44 @@ class ResultView extends JPanel
 		// keep the grid's row at its own height, or the layout hands it any spare space as a blank gap
 		gridRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, gridRow.getPreferredSize().height));
 		add(gridRow);
+
+		if (r.weaponSwitch != null)
+		{
+			Optimizer.WeaponSwitch sw = r.weaponSwitch;
+			String what = sw.weapon.displayName + (sw.ammo != null ? " + " + sw.ammo.displayName : "")
+				+ (sw.spell != null ? " (" + sw.spell.displayName + ")" : "");
+			JLabel row = new JLabel(String.format("<html>%s switch: %s<br><font color='#a5a5a5'>%s (%s) · %.2f DPS in this armour"
+				+ "</font></html>", sw.group.label, what, sw.style.name, sw.style.type.name().toLowerCase(), sw.eval.dps));
+			row.setFont(FontManager.getRunescapeSmallFont());
+			row.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+			row.setToolTipText("The best " + sw.group.label.toLowerCase() + " weapon to swap to while wearing the setup above");
+			itemManager.getImage(sw.weapon.displayId).addTo(row);
+			row.setIconTextGap(6);
+			add(gap(4));
+			add(left(row));
+		}
+
+		// take the setup to the bank or to the Inventory Setups plugin
+		JPanel actions = new JPanel(new GridLayout(1, 2, 4, 0));
+		actions.setOpaque(false);
+		JButton bank = new JButton("Show in bank");
+		bank.setToolTipText("<html>Opens a bank tab with just this setup's items (worn, darts, spec weapons and switch).<br>"
+			+ "If your bank is closed, it opens the next time you open it.</html>");
+		bank.addActionListener(e -> showInBank.accept(r));
+		JButton setups = new JButton("Inventory Setups");
+		setups.setToolTipText("<html>Copies this setup for the Inventory Setups plugin:<br>"
+			+ "in Inventory Setups, click Import and paste (Ctrl+V)</html>");
+		setups.addActionListener(e -> export.accept(r));
+		for (JButton b : new JButton[]{bank, setups})
+		{
+			b.setFont(FontManager.getRunescapeSmallFont());
+			b.setFocusPainted(false);
+			actions.add(b);
+		}
+		actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+		actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, actions.getPreferredSize().height));
+		add(gap(6));
+		add(actions);
 
 		SpecPlanner.Recommendation plan = r.specPlan;
 		if (specUsed > 0 || plan != null)

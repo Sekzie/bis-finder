@@ -30,6 +30,18 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.34
+- Weapon switch (Goal section: None / Melee / Ranged / Magic): each other style's tab shows the best weapon of that
+  style to swap to in the same armour, with its ammo and DPS (e.g. a crossbow for the Abyssal Sire's tentacles). If it
+  fires ammo, that ammo takes the ammo slot and the numbers are redone with it.
+- Show in bank: opens a bank tab ("bis finder", registered through RuneLite's Bank Tags API, nothing saved) with the
+  setup's worn items, blowpipe darts, spec weapons and switch; if the bank is closed it opens on the next bank visit.
+- Inventory Setups: copies the setup in that plugin's import format (worn gear as equipment, spec weapons and switch
+  as inventory); in Inventory Setups choose Import and paste.
+- The three styles are searched side by side (one optimizer each): the 1000-item worst case went from about 6.2 s to
+  4.0 s (Araxxor) and 3.7 s to 2.2 s (Nex).
+- README screenshot (docs/screenshot.png) and the new features listed; About text updated.
+
 ## Done in v0.3.33 (pre-submission sweep)
 - Checked against the wiki DPS calculator again: its formula files are unchanged since our review, and its data is
   identical to ours (5100 items, 2921 monsters). Every item / monster name its damage code uses is handled here, apart

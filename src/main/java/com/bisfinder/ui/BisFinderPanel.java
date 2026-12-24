@@ -110,6 +110,8 @@ public class BisFinderPanel extends PluginPanel
 		public boolean freeAmmo;
 		/** Wear the fixed ammo on every style, for a weapon switch. */
 		public boolean ammoEverywhere;
+		/** Style of weapon to swap to mid-fight (shown on the other styles' tabs), or null for none. */
+		public Optimizer.Group weaponSwitch;
 		/** The most special attacks per kill, counting the defence reduction specs entered. */
 		public int maxSpecs = SpecPlanner.MAX_SPECS;
 		/** Fight phase for bosses that have them (null = the boss's default). */
@@ -149,6 +151,8 @@ public class BisFinderPanel extends PluginPanel
 	private String pendingPhase;
 	private final JComboBox<Optimizer.Goal> goal = new JComboBox<>(Optimizer.Goal.values());
 	private final JComboBox<DefenceCalc.Protect> protect = new JComboBox<>(DefenceCalc.Protect.values());
+	/** Weapon switch to find for each setup: "None", or a combat style. */
+	private final JComboBox<String> weaponSwitch = new JComboBox<>(new String[]{"None", "Melee", "Ranged", "Magic"});
 	private final JSpinner minDps = new JSpinner(new SpinnerNumberModel(75, 0, 100, 5));
 	private JPanel minDpsRow;
 	private final JCheckBox superCombat = new JCheckBox("Super combat", true);
@@ -221,6 +225,10 @@ public class BisFinderPanel extends PluginPanel
 	private Consumer<String> stateSave = s -> { };
 	/** True while the panel is being filled in by code, so those changes aren't saved back. */
 	private boolean restoring;
+	/** Opens a bank tab with a result's items (set by the plugin). */
+	private Consumer<Optimizer.Result> bankAction = r -> { };
+	/** Copies a result for the Inventory Setups plugin (set by the plugin). */
+	private BiConsumer<Monster, Optimizer.Result> exportAction = (m, r) -> { };
 
 	/**
 	 * Builds the panel. {@code taskCheck} and {@code wildernessCheck} pre-tick Slayer task and Wilderness for a picked
@@ -424,6 +432,7 @@ public class BisFinderPanel extends PluginPanel
 			r.phase = phaseRow.isVisible() ? (String) phase.getSelectedItem() : null;
 			r.goal = (Optimizer.Goal) goal.getSelectedItem();
 			r.protect = (DefenceCalc.Protect) protect.getSelectedItem();
+			r.weaponSwitch = switchGroup();
 			r.minDpsPct = (int) minDps.getValue();
 			r.superCombat = superCombat.isSelected();
 			r.overload = overload.isSelected();
@@ -503,6 +512,9 @@ public class BisFinderPanel extends PluginPanel
 		});
 		minDpsRow.setVisible(false);
 		goalPanel.add(row("Protecting", protect));
+		weaponSwitch.setToolTipText("<html>Also find the best weapon of this style to swap to in each setup's armour,<br>"
+			+ "e.g. Ranged for shooting the Abyssal Sire's tentacles before meleeing it</html>");
+		goalPanel.add(row("Weapon switch", weaponSwitch));
 		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec bar (defence specs,<br>"
 			+ "damage specs or both), counting the chance each spec misses. With Max DPS it also picks one setup for<br>"
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
@@ -656,6 +668,27 @@ public class BisFinderPanel extends PluginPanel
 		return out;
 	}
 
+	/** What the result tabs' "Show in bank" and "Inventory Setups" buttons do. */
+	public void setResultActions(Consumer<Optimizer.Result> showInBank, BiConsumer<Monster, Optimizer.Result> export)
+	{
+		this.bankAction = showInBank;
+		this.exportAction = export;
+	}
+
+	/** The weapon switch style picked, or null for "None". */
+	private Optimizer.Group switchGroup()
+	{
+		Object s = weaponSwitch.getSelectedItem();
+		for (Optimizer.Group g : Optimizer.Group.values())
+		{
+			if (g.label.equals(s))
+			{
+				return g;
+			}
+		}
+		return null;
+	}
+
 	/** The spell picked in the dropdown, or null for the automatic choice. */
 	private Spell selectedSpell()
 	{
@@ -705,6 +738,9 @@ public class BisFinderPanel extends PluginPanel
 		+ "it, or Free/Charged ammo for weapons like the Bowfa that use none) or Darts (blowpipe) in Overrides. Tick "
 		+ "\"Wear it on every style\" to keep that ammo on for a weapon switch.<br>"
 		+ "&bull; With prayers on, a free ammo slot gets your best prayer blessing (a Rada's blessing first).<br>"
+		+ "&bull; Weapon switch (Goal section) adds the best weapon of another style to swap to in the same armour.<br>"
+		+ "&bull; Show in bank opens a bank tab with just the setup's items. Inventory Setups copies the setup for that "
+		+ "plugin: choose Import there and paste.<br>"
 		+ "&bull; Monster variants with identical stats are listed once (e.g. a wyrm idle or attacking).<br>"
 		+ "&bull; Uncharged items are treated as charged unless you turn that off in the settings.<br>"
 		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions aren't included.<br>"
@@ -1091,6 +1127,7 @@ public class BisFinderPanel extends PluginPanel
 				&& Boolean.parseBoolean(pr.getProperty("wilderness", String.valueOf(wilderness.isSelected()))));
 			goal.setSelectedItem(enumOr(Optimizer.Goal.class, pr.getProperty("goal"), Optimizer.Goal.MAX_DPS));
 			protect.setSelectedItem(enumOr(DefenceCalc.Protect.class, pr.getProperty("protect"), DefenceCalc.Protect.AUTO));
+			weaponSwitch.setSelectedItem(pr.getProperty("weaponSwitch", "None"));
 			minDps.setValue(intOr(pr.getProperty("minDps"), 75));
 			partySize.setValue(intOr(pr.getProperty("partySize"), 1));
 			invocation.setValue(intOr(pr.getProperty("invocation"), 300));
@@ -1145,6 +1182,7 @@ public class BisFinderPanel extends PluginPanel
 		spell.addActionListener(act);
 		phase.addActionListener(act);
 		protect.addActionListener(act);
+		weaponSwitch.addActionListener(act);
 		for (JSpinner sp : new JSpinner[]{minDps, maxSpecs, partySize, invocation, pathLevel, dwh, elderMaul, bgs, arclight})
 		{
 			sp.addChangeListener(e -> saveState());
@@ -1189,6 +1227,7 @@ public class BisFinderPanel extends PluginPanel
 		pr.setProperty("wilderness", String.valueOf(wilderness.isSelected()));
 		pr.setProperty("goal", ((Optimizer.Goal) goal.getSelectedItem()).name());
 		pr.setProperty("protect", ((DefenceCalc.Protect) protect.getSelectedItem()).name());
+		pr.setProperty("weaponSwitch", String.valueOf(weaponSwitch.getSelectedItem()));
 		pr.setProperty("minDps", String.valueOf(minDps.getValue()));
 		pr.setProperty("partySize", String.valueOf(partySize.getValue()));
 		pr.setProperty("invocation", String.valueOf(invocation.getValue()));
@@ -1275,6 +1314,7 @@ public class BisFinderPanel extends PluginPanel
 			wilderness.setSelected(false);
 			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
 			protect.setSelectedItem(DefenceCalc.Protect.AUTO);
+			weaponSwitch.setSelectedItem("None");
 			minDps.setValue(75);
 			superCombat.setSelected(false);
 			smellingSalts.setSelected(false);
@@ -1369,7 +1409,8 @@ public class BisFinderPanel extends PluginPanel
 				continue;
 			}
 			b.setToolTipText(String.format("%.3f DPS", r.eval.dps));
-			results.add(new ResultView(r, assumptions.get(g), locks, specPlan.used, specPlan.label, itemManager, spriteManager), g.name());
+			results.add(new ResultView(r, assumptions.get(g), locks, specPlan.used, specPlan.label, itemManager, spriteManager,
+				bankAction, r2 -> exportAction.accept(m, r2)), g.name());
 			b.addActionListener(e ->
 			{
 				cards.show(results, g.name());

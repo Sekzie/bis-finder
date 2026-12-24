@@ -361,7 +361,7 @@ public class CalcTest
 	}
 
 	@Test
-	public void bigBankWithSpecWeaponsIsFast()
+	public void bigBankWithSpecWeaponsIsFast() throws Exception
 	{
 		// worst case for the spec planner: a big bank plus every defence and damage spec weapon, on long kills
 		List<Gear> all = new ArrayList<>();
@@ -380,17 +380,32 @@ public class CalcTest
 		{
 			owned.add(gear(n));
 		}
-		for (String monster : new String[]{"Araxxor", "Nex"})
+		// the three styles run side by side, one optimizer each, as the plugin does
+		java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+		try
 		{
-			long start = System.currentTimeMillis();
-			Optimizer opt = new Optimizer(owned, maxed(true), new Target(monster(monster, null), null));
-			for (Optimizer.Group g : Optimizer.Group.values())
+			for (String monster : new String[]{"Araxxor", "Nex"})
 			{
-				opt.best(g);
+				Target t = new Target(monster(monster, null), null);
+				long start = System.currentTimeMillis();
+				List<java.util.concurrent.Future<Optimizer.Result>> running = new ArrayList<>();
+				for (Optimizer.Group g : Optimizer.Group.values())
+				{
+					Optimizer opt = new Optimizer(owned, maxed(true), t);
+					running.add(pool.submit(() -> opt.best(g)));
+				}
+				for (java.util.concurrent.Future<Optimizer.Result> f : running)
+				{
+					f.get();
+				}
+				long ms = System.currentTimeMillis() - start;
+				System.out.println("1000 ITEMS + SPEC WEAPONS vs " + monster + " took " + ms + " ms (3 threads)");
+				assertTrue("too slow: " + ms + " ms", ms < 20000);
 			}
-			long ms = System.currentTimeMillis() - start;
-			System.out.println("1000 ITEMS + SPEC WEAPONS vs " + monster + " took " + ms + " ms");
-			assertTrue("too slow: " + ms + " ms", ms < 20000);
+		}
+		finally
+		{
+			pool.shutdownNow();
 		}
 	}
 
@@ -1007,6 +1022,47 @@ public class CalcTest
 		Loadout recoil = l.copy();
 		recoil.set(Slots.RING, gear("Ring of recoil"));
 		assertTrue(DpsCalc.evaluate(recoil, p, troll, false, true).notes.contains("Recoil damage isn't counted"));
+	}
+
+	@Test
+	public void weaponSwitchAndExport() throws Exception
+	{
+		Target t = new Target(monster("General Graardor", null), null);
+		List<Gear> kit = new ArrayList<>();
+		for (String n : new String[]{"Abyssal whip", "Rune crossbow", "Runite bolts", "Rada's blessing 4", "Dragon claws"})
+		{
+			kit.add(gear(n));
+		}
+		Optimizer opt = new Optimizer(kit, maxed(true), t);
+		opt.setWeaponSwitch(Optimizer.Group.RANGED);
+		Optimizer.Result r = opt.best(Optimizer.Group.MELEE);
+		// the melee setup gets a ranged switch, and its bolts take the ammo slot (no blessing)
+		assertEquals("Abyssal whip", r.loadout.weapon().name());
+		assertNotNull(r.weaponSwitch);
+		assertEquals("Rune crossbow", r.weaponSwitch.weapon.name());
+		assertEquals("Runite bolts", r.weaponSwitch.ammo.name());
+		assertEquals("Runite bolts", r.loadout.get(Slots.AMMO).name());
+		assertTrue(r.weaponSwitch.eval.dps > 0);
+		// carried: the spec weapon and the switch weapon; all items: worn + carried
+		List<String> carried = new ArrayList<>();
+		r.carried().forEach(g -> carried.add(g.name()));
+		assertTrue(carried.contains("Rune crossbow"));
+		assertTrue(r.allItems().size() >= carried.size() + 2);
+		// no switch for the same style, none when switched off
+		assertEquals(null, opt.best(Optimizer.Group.RANGED).weaponSwitch);
+		assertEquals(null, new Optimizer(kit, maxed(true), t).best(Optimizer.Group.MELEE).weaponSwitch);
+
+		// Inventory Setups import text: {"setup": {name, inv[28], eq[14], hc}, "layout": []}
+		com.google.gson.JsonObject json = new Gson().fromJson(
+			com.bisfinder.SetupExport.inventorySetups(new Gson(), "BIS: test", "notes", r), com.google.gson.JsonObject.class);
+		com.google.gson.JsonObject setup = json.getAsJsonObject("setup");
+		assertEquals("BIS: test", setup.get("name").getAsString());
+		assertEquals(14, setup.getAsJsonArray("eq").size());
+		assertEquals(28, setup.getAsJsonArray("inv").size());
+		assertEquals(r.loadout.weapon().displayId, setup.getAsJsonArray("eq").get(Slots.WEAPON).getAsJsonObject().get("id").getAsInt());
+		assertTrue(setup.getAsJsonArray("eq").get(Slots.HEAD).isJsonNull());
+		assertEquals(r.carried().get(0).displayId, setup.getAsJsonArray("inv").get(0).getAsJsonObject().get("id").getAsInt());
+		assertTrue(setup.has("hc") && json.getAsJsonArray("layout").size() == 0);
 	}
 
 	@Test

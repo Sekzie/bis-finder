@@ -12,9 +12,13 @@ import com.bisfinder.ui.BisFinderPanel;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import java.awt.Color;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -34,6 +39,9 @@ import net.runelite.api.ItemContainer;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.WidgetClosed;
+import net.runelite.api.events.WidgetLoaded;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
@@ -45,7 +53,11 @@ import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.ItemStats;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.banktags.BankTagsPlugin;
+import net.runelite.client.plugins.banktags.BankTagsService;
+import net.runelite.client.plugins.banktags.TagManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 
@@ -55,6 +67,7 @@ import net.runelite.client.ui.NavigationButton;
  * {@code data}, and the side panel in {@code ui}.
  */
 @Slf4j
+@PluginDependency(BankTagsPlugin.class)
 @PluginDescriptor(
 	name = "BIS Finder",
 	description = "Finds your best-in-slot gear against any monster from the items you own: max DPS, balanced or tanky, with a spec planner",
@@ -63,6 +76,8 @@ import net.runelite.client.ui.NavigationButton;
 public class BisFinderPlugin extends Plugin
 {
 	private static final String BANK_KEY = "bankItems";
+	/** The bank tag that shows the setup sent with "Show in bank" (not saved: registered while the plugin runs). */
+	private static final String BANK_TAG = "bis finder";
 	/** Item params holding wear requirements: (skill, level) pairs. */
 	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
 	/** Wiki slot names by RuneLite equipment slot index. */
@@ -93,9 +108,17 @@ public class BisFinderPlugin extends Plugin
 	@Inject
 	private Gson gson;
 
+	@Inject
+	private BankTagsService bankTagsService;
+
+	@Inject
+	private TagManager tagManager;
+
 	private GameData data;
 	/** Own thread so a long search never blocks the client or other plugins. */
 	private ExecutorService executor;
+	/** Runs the three combat styles' searches at the same time. */
+	private ExecutorService searchPool;
 	private BisFinderPanel panel;
 	private NavigationButton navButton;
 
@@ -105,7 +128,14 @@ public class BisFinderPlugin extends Plugin
 	private int lastSkipped;
 	/** Items in the last calculation whose stats came from RuneLite (not in the bundled data yet). */
 	private int lastFromRuneLite;
+	/** Item ids the BIS Finder bank tag shows. */
+	private volatile Set<Integer> bankTagItems = Collections.emptySet();
+	/** "Show in bank" was pressed while the bank was closed: open the tag when the bank opens (client thread only). */
+	private boolean openTagWhenBankOpens;
+	/** Whether the bank interface is open (client thread only). */
+	private boolean bankOpen;
 
+	/** The plugin's settings, for injection. */
 	@Provides
 	BisFinderConfig provideConfig(ConfigManager configManager)
 	{
@@ -122,10 +152,18 @@ public class BisFinderPlugin extends Plugin
 			t.setDaemon(true);
 			return t;
 		});
+		searchPool = Executors.newFixedThreadPool(Optimizer.Group.values().length, r ->
+		{
+			Thread t = new Thread(r, "bis-finder-search");
+			t.setDaemon(true);
+			return t;
+		});
 		panel = new BisFinderPanel(data.getMonsters(), itemManager, spriteManager,
 			this::isOnTask, Monster::wildernessOnly, this::calculate);
 		panel.initPrayers(config, (key, value) -> configManager.setConfiguration(BisFinderConfig.GROUP, key, value));
 		panel.initState(config.panelState(), state -> configManager.setConfiguration(BisFinderConfig.GROUP, "panelState", state));
+		panel.setResultActions(this::showInBank, this::exportSetup);
+		tagManager.registerTag(BANK_TAG, id -> bankTagItems.contains(id));
 		navButton = NavigationButton.builder()
 			.tooltip("BIS Finder")
 			.icon(makeIcon())
@@ -139,7 +177,16 @@ public class BisFinderPlugin extends Plugin
 	protected void shutDown()
 	{
 		clientToolbar.removeNavigation(navButton);
+		tagManager.unregisterTag(BANK_TAG);
+		clientThread.invokeLater(() ->
+		{
+			if (BANK_TAG.equals(bankTagsService.getActiveTag()))
+			{
+				bankTagsService.closeBankTag();
+			}
+		});
 		executor.shutdownNow();
+		searchPool.shutdownNow();
 		bankIds.clear();
 		data = null;
 	}
@@ -181,6 +228,7 @@ public class BisFinderPlugin extends Plugin
 		});
 	}
 
+	/** Remembers the bank's contents each time it changes (and saves them for next time). */
 	@Subscribe
 	public void onItemContainerChanged(ItemContainerChanged event)
 	{
@@ -199,6 +247,93 @@ public class BisFinderPlugin extends Plugin
 			panel.setStatus("Bank loaded: " + count + " items.");
 			panel.setOwnedItems(owned);
 		});
+	}
+
+	// ------------------------------------------------------------------ bank tab and Inventory Setups
+
+	/** Shows a result's items in a bank tab now, or as soon as the bank is opened. */
+	private void showInBank(Optimizer.Result r)
+	{
+		List<Gear> items = r.allItems();
+		clientThread.invokeLater(() ->
+		{
+			// the item's own id and its base id (client thread only), so placeholders and variants match too
+			Set<Integer> ids = new HashSet<>();
+			for (Gear g : items)
+			{
+				ids.add(g.displayId);
+				ids.add(itemManager.canonicalize(g.displayId));
+			}
+			bankTagItems = ids;
+			if (bankOpen)
+			{
+				String status = openBankTag() ? "Showing the setup's " + items.size() + " items in your bank."
+					: "Turn on RuneLite's Bank Tags plugin to use Show in bank.";
+				SwingUtilities.invokeLater(() -> panel.setStatus(status));
+			}
+			else
+			{
+				openTagWhenBankOpens = true;
+				SwingUtilities.invokeLater(() -> panel.setStatus("Open your bank: the setup's items will be shown there."));
+			}
+		});
+	}
+
+	/** Notes the bank opening, and opens the tab asked for by "Show in bank" while it was closed. */
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		if (event.getGroupId() != InterfaceID.BANKMAIN)
+		{
+			return;
+		}
+		bankOpen = true;
+		if (openTagWhenBankOpens)
+		{
+			openTagWhenBankOpens = false;
+			clientThread.invokeLater(() ->
+			{
+				if (!openBankTag())
+				{
+					SwingUtilities.invokeLater(() -> panel.setStatus("Turn on RuneLite's Bank Tags plugin to use Show in bank."));
+				}
+			});
+		}
+	}
+
+	/** Notes the bank closing. */
+	@Subscribe
+	public void onWidgetClosed(WidgetClosed event)
+	{
+		if (event.getGroupId() == InterfaceID.BANKMAIN)
+		{
+			bankOpen = false;
+		}
+	}
+
+	/** Opens the BIS Finder bank tab (client thread); false if RuneLite's Bank Tags plugin isn't running. */
+	private boolean openBankTag()
+	{
+		try
+		{
+			bankTagsService.openBankTag(BANK_TAG, BankTagsService.OPTION_NO_LAYOUT);
+			return true;
+		}
+		catch (RuntimeException e)
+		{
+			log.debug("Couldn't open the BIS Finder bank tag", e);
+			return false;
+		}
+	}
+
+	/** Copies a result to the clipboard in Inventory Setups' import format. */
+	private void exportSetup(Monster m, Optimizer.Result r)
+	{
+		String name = "BIS: " + m.displayName() + " (" + r.group.label + ")";
+		String notes = "Made by BIS Finder against " + m.levelName() + ".";
+		Toolkit.getDefaultToolkit().getSystemClipboard()
+			.setContents(new StringSelection(SetupExport.inventorySetups(gson, name, notes, r)), null);
+		panel.setStatus("Copied for Inventory Setups: in that plugin, choose Import and paste (Ctrl+V).");
 	}
 
 	// ------------------------------------------------------------------ slayer task
@@ -265,18 +400,19 @@ public class BisFinderPlugin extends Plugin
 				try
 				{
 					long start = System.currentTimeMillis();
-					Optimizer opt = new Optimizer(owned, p, target);
-					req.locks.forEach(opt::lock);
-					opt.setGoal(req.goal, req.protect);
-					opt.setMinDpsFraction(req.minDpsPct / 100.0);
-					opt.setSpecPlanner(req.specPlanner);
-					opt.setMaxSpecs(req.maxSpecs);
-					opt.setFreeAmmoOnly(req.freeAmmo);
-					opt.setAmmoEverywhere(req.ammoEverywhere);
-					Map<Optimizer.Group, Optimizer.Result> results = new EnumMap<>(Optimizer.Group.class);
+					// one search per combat style, run side by side (each has its own optimizer: nothing is shared)
+					Map<Optimizer.Group, Future<Optimizer.Result>> running = new EnumMap<>(Optimizer.Group.class);
+					Optimizer opt = null;
 					for (Optimizer.Group g : Optimizer.Group.values())
 					{
-						results.put(g, opt.best(g));
+						Optimizer o = optimizer(owned, p, target, req);
+						opt = o;
+						running.put(g, searchPool.submit(() -> o.best(g)));
+					}
+					Map<Optimizer.Group, Optimizer.Result> results = new EnumMap<>(Optimizer.Group.class);
+					for (Map.Entry<Optimizer.Group, Future<Optimizer.Result>> e : running.entrySet())
+					{
+						results.put(e.getKey(), e.getValue().get());
 					}
 					log.debug("BIS Finder: {} took {} ms over {} items", req.monster.displayName(),
 						System.currentTimeMillis() - start, owned.size());
@@ -315,6 +451,21 @@ public class BisFinderPlugin extends Plugin
 				}
 			});
 		});
+	}
+
+	/** A search over the owned gear, set up with every choice in the request. */
+	private static Optimizer optimizer(List<Gear> owned, PlayerSetup p, Target target, BisFinderPanel.Request req)
+	{
+		Optimizer o = new Optimizer(owned, p, target);
+		req.locks.forEach(o::lock);
+		o.setGoal(req.goal, req.protect);
+		o.setMinDpsFraction(req.minDpsPct / 100.0);
+		o.setSpecPlanner(req.specPlanner);
+		o.setMaxSpecs(req.maxSpecs);
+		o.setFreeAmmoOnly(req.freeAmmo);
+		o.setAmmoEverywhere(req.ammoEverywhere);
+		o.setWeaponSwitch(req.weaponSwitch);
+		return o;
 	}
 
 	/** Human-readable list of the boosts and situational settings each style was calculated with. */
