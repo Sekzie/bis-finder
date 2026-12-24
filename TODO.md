@@ -30,6 +30,17 @@
 ## Queued for next update
 (empty)
 
+## Done in v0.3.33 (pre-submission sweep)
+- Checked against the wiki DPS calculator again: its formula files are unchanged since our review, and its data is
+  identical to ours (5100 items, 2921 monsters). Every item / monster name its damage code uses is handled here, apart
+  from what it leaves out too (now noted, see below).
+- New: monsters that always hit you (troll throwers, Jal-Nib, Wighted Leech) and the Neitiznot shield capping troll
+  throwers at 2, as in the wiki calculator.
+- Active effects now say when something isn't modelled: Blue Moon / Eclipse Moon set effects, recoil damage.
+- Fixed: with a setup picked around the spec plan, its "Ammo slot: blessing" line was missing.
+- Hub and plugin descriptions match and mention the spec planner; About and README cover the latest features.
+- Health: no compiler warnings (-Xlint:all), no unused code, Plugin Hub API checks clean, no personal data in the repo.
+
 ## Done in v0.3.32
 - Hovering a merged monster (in the list or the selected box) shows the variants it covers, e.g. "Same stats as:
   Phase 1, Phase 2, Phase 3 (stage 1)".
@@ -208,6 +219,10 @@ Compared every rule in the wiki calculator's source (PlayerVsNPCCalc, BaseCalc, 
 - Magic secateurs vs tanglefoots (Farming level); Dharok's set (needs current HP).
 - Spec planner: drained Defence recovering during long kills; spec energy regenerating during the kill; spec weapons
   from another combat style (e.g. a DWH before switching to a bow).
+- Also unmodelled in the wiki calculator (noted in Active effects): Blue Moon / Eclipse Moon set effects, recoil damage,
+  and the specs it lists as unimplemented (Dragon hasta, Granite maul, Rune claws, Excalibur, ...).
+- Damage taken: Dinh's bulwark's Block-style 20% reduction (Block deals no damage); slayer protective gear is assumed
+  worn (the data's max hits already are the protected ones, e.g. aberrant spectres 8).
 
 ## Earlier ideas still open
 - Recoil damage (Ring of recoil / suffering, Echo boots) based on damage taken.

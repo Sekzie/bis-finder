@@ -57,8 +57,8 @@ import net.runelite.client.ui.NavigationButton;
 @Slf4j
 @PluginDescriptor(
 	name = "BIS Finder",
-	description = "Finds your best-in-slot gear against any monster using items you own: max DPS, tank, or balanced",
-	tags = {"dps", "gear", "setup", "boss", "bank", "pvm", "loadout"}
+	description = "Finds your best-in-slot gear against any monster from the items you own: max DPS, balanced or tanky, with a spec planner",
+	tags = {"bis", "dps", "gear", "setup", "boss", "bank", "pvm", "loadout", "tank", "spec"}
 )
 public class BisFinderPlugin extends Plugin
 {

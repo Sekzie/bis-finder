@@ -988,6 +988,28 @@ public class CalcTest
 	}
 
 	@Test
+	public void wikiCalculatorExtrasForDamageTakenAndNotes()
+	{
+		PlayerSetup p = maxed(true);
+		Loadout l = new Loadout();
+		Gear whip = gear("Abyssal whip");
+		l.set(Slots.WEAPON, whip);
+		l.style = style(whip, "Lash");
+		// a Neitiznot shield caps troll throwers' rocks at 2
+		Target troll = new Target(monster("Thrower Troll", null), null);
+		double without = DefenceCalc.evaluate(l, p, troll, DefenceCalc.Protect.NONE, false).dps;
+		Loadout shield = l.copy();
+		shield.set(Slots.SHIELD, gear("Neitiznot shield"));
+		DefenceCalc.Incoming with = DefenceCalc.evaluate(shield, p, troll, DefenceCalc.Protect.NONE, true);
+		assertTrue(with.dps < without);
+		assertTrue(with.notes.contains("Neitiznot shield: troll rocks hit at most 2"));
+		// effects the wiki calculator doesn't model are noted rather than silently left out
+		Loadout recoil = l.copy();
+		recoil.set(Slots.RING, gear("Ring of recoil"));
+		assertTrue(DpsCalc.evaluate(recoil, p, troll, false, true).notes.contains("Recoil damage isn't counted"));
+	}
+
+	@Test
 	public void chargeAddsTenToGodSpellWithCape()
 	{
 		Loadout l = new Loadout();

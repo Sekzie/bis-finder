@@ -882,6 +882,7 @@ public final class Optimizer
 				continue;
 			}
 			Result candidate = result(group, after.loadout);
+			candidate.prayerAmmo = after.prayerAmmo;
 			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy, specsLeft);
 			if (candidate.specPlan != null && candidate.specPlan.ttk() < best.specPlan.ttk() - 1e-9)
 			{

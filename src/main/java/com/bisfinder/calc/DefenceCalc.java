@@ -254,6 +254,12 @@ public final class DefenceCalc
 		"Yama", "Zulrah", "TzTok-Jad", "JalTok-Jad", "Corrupted Hunllef", "Crystalline Hunllef", "The Leviathan",
 		"Phantom Muspah"));
 
+	/** Monsters whose attacks always hit, whatever your defence (wiki DPS calculator list). */
+	private static final Set<Integer> ALWAYS_ACCURATE_IDS = new HashSet<>(Arrays.asList(931, 4135, 7691, 12335));
+	/** Troll throwers, whose rocks a Neitiznot shield caps at 2 damage. */
+	private static final Set<String> TROLL_THROWERS = new HashSet<>(Arrays.asList("Ice troll female", "Thrower Troll",
+		"Thrower troll (Trollheim)"));
+
 	/** Bosses that only melee you while you're in melee range (ranged / magic only from a distance). */
 	private static final Set<String> MELEE_WHEN_CLOSE = new HashSet<>(Arrays.asList("Araxxor"));
 	/** Bosses that pick the one style that hits you hardest instead of mixing their attacks. */
@@ -443,9 +449,15 @@ public final class DefenceCalc
 				break;
 		}
 		long atkRoll = (long) (9 + skill) * (offBonus + 64);
-		double acc = DpsCalc.normalAccuracy(atkRoll, defRoll);
+		double acc = ALWAYS_ACCURATE_IDS.contains(m.id) ? 1 : DpsCalc.normalAccuracy(atkRoll, defRoll);
+		int max = a.m;
+		if (TROLL_THROWERS.contains(m.n) && names.contains("Neitiznot shield"))
+		{
+			max = Math.min(max, 2);
+			note(notes, "Neitiznot shield: troll rocks hit at most 2");
+		}
 
-		HitDist dist = HitDist.linear(acc, 0, a.m);
+		HitDist dist = HitDist.linear(acc, 0, max);
 		if (names.contains("Elysian spirit shield"))
 		{
 			dist = HitDist.mix(new double[]{0.3, 0.7}, dist, dist.map(d -> d - Math.max(1, d / 4), false));

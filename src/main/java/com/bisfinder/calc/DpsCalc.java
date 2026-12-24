@@ -1991,6 +1991,19 @@ public final class DpsCalc
 				note(g.displayName + ": new item, stats only (effects not included until the data is updated)");
 			}
 		}
+		// effects the wiki calculator doesn't model either: say so rather than stay silent
+		if (wearingAll("Blue Moon helm", "Blue Moon chestplate", "Blue Moon tassets", "Blue Moon spear"))
+		{
+			note("Blue Moon set effect isn't included (the wiki calculator doesn't model it either)");
+		}
+		if (wearingAll("Eclipse Moon helm", "Eclipse Moon chestplate", "Eclipse Moon tassets", "Eclipse atlatl"))
+		{
+			note("Eclipse Moon set effect isn't included (the wiki calculator doesn't model it either)");
+		}
+		if (wearing("Ring of recoil", "Ring of suffering", "Ring of suffering (i)", "Echo boots"))
+		{
+			note("Recoil damage isn't counted");
+		}
 		if (type == Type.MAGIC && !spellAllowed(l.spell))
 		{
 			return new Eval(0, 0, 0, 0, attackSpeed(), notes == null ? Collections.emptyList() : notes);

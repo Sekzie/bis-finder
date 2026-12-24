@@ -11,6 +11,7 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
 
 - **Three goals:** Max DPS (fastest kill), Balanced (least damage taken per kill) or Max defence (least damage taken per second, keeping a DPS floor you choose).
 - **Every monster and boss**, with phases, raid scaling (CoX, ToB, ToA), weaknesses, immunities and special mechanics.
+  Variants with identical stats are listed once (hover to see which), with each monster's combat level.
 - **Set effects, passives and slayer/salve bonuses** worked out for you, plus the elemental fragments, Mark of Darkness,
   Charge and Sunfire runes.
 - **Potions and prayers:** pick them, or let *Auto (best)* use the best prayers your account has unlocked.
@@ -23,7 +24,9 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
   doesn't block the monster's attacks.
 - **Overrides (prayer, ammo, darts):** lock chosen slots (e.g. Proselyte, or best prayer gear in one click) and
   optimise everything else around them, or fix the ammo and blowpipe darts so rare ammo isn't assumed. Picking
-  *Free/Charged ammo* limits ranged to weapons that use nothing up, like the Bowfa, crystal bow or Craw's bow.
+  *Free/Charged ammo* limits ranged to weapons that use nothing up, like the Bowfa, crystal bow or Craw's bow, and
+  *Wear it on every style* keeps fixed ammo on for a weapon switch. With prayers on, a free ammo slot gets your best
+  prayer blessing.
 - **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator.
 
 ## How to use
