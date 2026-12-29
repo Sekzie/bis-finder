@@ -31,6 +31,10 @@
 - Effects list: with a Twinflame staff (or Mystic smoke staff) the +10% standard-spell note says "Smoke battlestaff".
   It should name the staff actually worn (DpsCalc.java, the smokeStaff() note). Parked by the user for now.
 
+## Done in v0.3.37
+- Plugin Hub tile description: "The most comprehensive best-in-slot finder, built from your own bank." (fits the
+  tile's two lines; was "Finds your best-in-slot gear against any monster from the items you own: ...").
+
 ## Done in v0.3.36
 - Nylocas Vasilias (Normal 8354, Hard 10807, Entry 10786) and Nylocas Prinkipas (Melee 10803) now scale their health
   with party size. The DPS calculator's ToB id lists leave these ids out (they list the bosses' other forms), so they
