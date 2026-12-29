@@ -169,6 +169,25 @@ public class CalcTest
 	}
 
 	@Test
+	public void nylocasBossesScaleWithPartySize()
+	{
+		// the calculator's ToB lists leave these ids out; the data script adds them (EXTRA_RAID_TAGS)
+		Target.Raid trio = new Target.Raid();
+		trio.partySize = 3;
+		Target.Raid five = new Target.Raid();
+		five.partySize = 5;
+		Target.Raid solo = new Target.Raid();
+		Monster vasilias = monster("Nylocas Vasilias", "Normal");
+		assertEquals(1875, new Target(vasilias, null, trio).hp);
+		assertEquals(2500, new Target(vasilias, null, five).hp);
+		// Entry mode: its own scaling (10/40 of full health solo)
+		assertEquals(360, new Target(monster("Nylocas Vasilias", "Entry"), null, solo).hp);
+		// Hard mode's Prinkipas, melee form, like its magic and ranged forms
+		assertEquals(300, new Target(monster("Nylocas Prinkipas", "Melee"), null, trio).hp);
+		assertEquals(300, new Target(monster("Nylocas Prinkipas", "Magic"), null, trio).hp);
+	}
+
+	@Test
 	public void lockedProselyteKeepsRestOptimized()
 	{
 		List<Gear> owned = new ArrayList<>();

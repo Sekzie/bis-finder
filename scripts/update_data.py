@@ -75,6 +75,15 @@ RAID_LISTS = {
     "GUARDIAN_IDS": "guardian", "GLOWING_CRYSTAL_IDS": "glowingCrystal", "TEKTON_IDS": "tekton",
 }
 
+# Raid monsters missing from the calculator's lists: their data uses an id the list leaves out (the lists name the
+# other forms only), so they'd get no party-size health scaling. Checked against constants.ts on 2026-12-29.
+EXTRA_RAID_TAGS = {
+    8354: "tob",     # Nylocas Vasilias (Normal); the list has 8355-8357
+    10807: "tob",    # Nylocas Vasilias (Hard); the list has 10808-10810
+    10803: "tob",    # Nylocas Prinkipas (Melee); the list has 10804-10806
+    10786: "tobEm",  # Nylocas Vasilias (Entry); the list has 10787-10789
+}
+
 
 def parse_id_lists(ts):
     """Resolve `export const NAME = [ids, ...OTHER]` lists from the calculator's constants.ts."""
@@ -93,6 +102,9 @@ def parse_id_lists(ts):
     for name, tag in RAID_LISTS.items():
         for i in resolve(name):
             tags.setdefault(i, []).append(tag)
+    for i, tag in EXTRA_RAID_TAGS.items():
+        if tag not in tags.setdefault(i, []):
+            tags[i].append(tag)
     return tags
 
 

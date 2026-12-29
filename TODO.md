@@ -28,7 +28,13 @@
 - Never copy code from osrs-dps-calc (ours is an independent Java reimplementation). Record the date of each data snapshot.
 
 ## Queued for next update
-(empty)
+- Effects list: with a Twinflame staff (or Mystic smoke staff) the +10% standard-spell note says "Smoke battlestaff".
+  It should name the staff actually worn (DpsCalc.java, the smokeStaff() note). Parked by the user for now.
+
+## Done in v0.3.36
+- Nylocas Vasilias (Normal 8354, Hard 10807, Entry 10786) and Nylocas Prinkipas (Melee 10803) now scale their health
+  with party size. The DPS calculator's ToB id lists leave these ids out (they list the bosses' other forms), so they
+  had no raid tag; scripts/update_data.py now adds them (EXTRA_RAID_TAGS) and the bundled data has the tags.
 
 ## Done in v0.3.35
 - Results: the "Inventory Setups" button's label was cut off. The two buttons now have slim inner margins, and the
