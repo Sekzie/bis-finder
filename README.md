@@ -35,6 +35,8 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
 - **Show in bank / Inventory Setups:** open a bank tab with just the setup's items, or copy the setup into the
   Inventory Setups plugin.
 
+See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
+
 ## How to use
 
 1. Open the **BIS Finder** panel and open your bank once so your items are known (they're remembered afterwards).
