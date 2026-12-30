@@ -31,6 +31,25 @@
 - Effects list: with a Twinflame staff (or Mystic smoke staff) the +10% standard-spell note says "Smoke battlestaff".
   It should name the staff actually worn (DpsCalc.java, the smokeStaff() note). Parked by the user for now.
 
+## Done in v0.3.38 (full check before the first Hub update)
+Read the wiki calculator's formula code side by side with ours (PlayerVsNPCCalc, BaseCalc, Equipment, bolts, claws,
+scaling, NPCVsPlayerCalc). Its formulas and data are unchanged since our review, but these were ported wrongly or missed:
+- Negative flat armour (34 monster names) adds damage per hit; it was ignored. Now noted as "Weak armour: +N".
+- Fang in ToA: 1 - (1 - p)^2 instead of the one-defence-roll formula.
+- Defence floors: Vardorvis can't be drained (his data has 0 Defence, so he had no floor); added the ToA obelisk, Ocellus,
+  Xarth, Moia, Ezekiel, Bork and Archive Guardian; the Wardens' 120 is phase 3 only; a floor never raises Defence.
+- Spec weapons: Volatile / Eldritch / Accursed (a) were never offered (autocast staves were skipped); blowpipes without
+  darts and the macuahuitl without its set were; ammo is picked by spec damage, not ranged strength; Eye of Ayak takes 5
+  ticks; added MLB, magic comp bow, Seercull, Arkan blade, Saradomin's blessed sword; burn immunity (new `bi` data field).
+- Ruby bolts apply after Corp's halving, cap at 60 / 66 on the Gemstone Crab; a missed ZCB spec keeps the normal proc chance.
+- TD unshielded bonus comes before bolt effects; Maggot King's lowered defence only helps the first hit; Mad Angel uses the
+  real first-hit distribution; Hueycoatl's pillar bonus comes after the tail's cap; Tbow accuracy counts twice at P2 Wardens.
+- Freeze thresholds, Sanguinesti at always-max monsters, Brimstone ring with Confliction gauntlets, Dawnbringer, Dinh's
+  strength, all blowpipes' darts, Obligator's Thrust styles, salamander Blaze, Iban Blast, Keris note for Amascut.
+- Setups list the ammo / darts their spec and switch weapons need; a switch respects "Wear it on every style".
+- Plugin: Bank Tags being off is detected (the old check never fired); the saved bank loads when turned on while logged in
+  and only once per login, not after every loading screen.
+
 ## Done in v0.3.37
 - Plugin Hub tile description: "The most comprehensive best-in-slot finder, built from your own bank." (fits the
   tile's two lines; was "Finds your best-in-slot gear against any monster from the items you own: ...").
@@ -241,7 +260,9 @@ Compared every rule in the wiki calculator's source (PlayerVsNPCCalc, BaseCalc, 
   Maggot King (melee punish), Mad Angel, Bork, Ocellus.
 
 ### Still not modelled (niche)
-- Special attacks the wiki also lacks or only partly models; Soulreaper axe spec; Sunspear finisher; Lightbearer spec regen.
+- Special attacks the wiki also lacks or only partly models. Ones it has and we don't: Soulreaper axe, Sunspear, Scorching
+  bow (burn only), Purging staff, Tonalztics of Ralos, Crimson kisten, Zorya's tome, Dawnbringer. Lightbearer spec regen.
+- BGS damage beyond the monster's Defence draining its other stats (Strength, Attack, Magic, Ranged).
 - Magic secateurs vs tanglefoots (Farming level); Dharok's set (needs current HP).
 - Spec planner: drained Defence recovering during long kills; spec energy regenerating during the kill; spec weapons
   from another combat style (e.g. a DWH before switching to a bow).

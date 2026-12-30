@@ -437,7 +437,7 @@ public final class SpecPlanner
 				DpsCalc.Eval e = specEval(o, s.r);
 				double hit = landChance(e);
 				double seconds = s.seconds + e.speed * SECONDS_PER_TICK;
-				double dmg = e.expected + burn(o, e);
+				double dmg = e.expected + DpsCalc.specBurn(o.weapon.name(), e, t);
 				alive += s.prob;
 				land[i] += s.prob * hit;
 				if (!kind.lowersDefence() || hit <= 0)
@@ -516,26 +516,6 @@ public final class SpecPlanner
 	private static double landChance(DpsCalc.Eval e)
 	{
 		return e.damagePmf != null && e.damagePmf.length > 0 ? 1 - e.damagePmf[0] : e.accuracy;
-	}
-
-	/**
-	 * Burning claws' burn: each of the three hitsplats can burn (15%, 30% or 45% depending on which accuracy roll
-	 * landed) for 10 damage over 24 seconds (OSRS Wiki). Not part of the wiki calculator's spec damage.
-	 */
-	private static double burn(Optimizer.SpecOption o, DpsCalc.Eval e)
-	{
-		if (!o.weapon.name().equals("Burning claws"))
-		{
-			return 0;
-		}
-		double acc = e.accuracy;
-		double total = 0;
-		double[] chance = {0.15, 0.30, 0.45};
-		for (int roll = 0; roll < 3; roll++)
-		{
-			total += Math.pow(1 - acc, roll) * acc * 3 * chance[roll] * 10;
-		}
-		return total;
 	}
 
 	/** BGS hits split into up to four equally likely damage ranges: {probability, average damage}. */

@@ -54,8 +54,10 @@ public final class Monster
 	public String[] rt;
 	/** Defence bonuses: stab, slash, crush, magic, light ranged, standard ranged, heavy ranged. */
 	public int[] d;
-	/** Flat armour. */
+	/** Flat armour: damage taken off every melee or ranged hit (negative adds damage instead). */
 	public int fa;
+	/** Immune to burning (Burning claws' and the Arkan blade's burn). */
+	public boolean bi;
 	/** Attributes: demon, dragon, undead, kalphite, flying, ... */
 	public String[] at;
 	/** Slayer monster. */

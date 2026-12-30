@@ -30,8 +30,8 @@ public final class DpsCalc
 		String[][] costs = {
 			{"25", "Abyssal dagger", "Dragon dagger", "Dragon longsword", "Dragon mace", "Osmumten's fang",
 				"Osmumten's fang (or)", "Dual macuahuitl", "Dragon knife", "Rosewood blowpipe"},
-			{"30", "Dragon halberd", "Crystal halberd"},
-			{"35", "Burning claws"},
+			{"30", "Dragon halberd", "Crystal halberd", "Arkan blade"},
+			{"35", "Burning claws", "Magic longbow", "Magic comp bow"},
 			{"40", "Dragon sword", "Armadyl crossbow"},
 			{"50", "Elder maul", "Dragon warhammer", "Bandos godsword", "Saradomin godsword", "Accursed sceptre",
 				"Accursed sceptre (a)", "Arclight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
@@ -39,9 +39,9 @@ public final class DpsCalc
 				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak"},
 			{"55", "Magic shortbow", "Dark bow", "Eldritch Nightmare staff", "Volatile Nightmare staff", "Dragon scimitar"},
 			{"60", "Granite hammer"},
-			{"65", "Heavy ballista", "Light ballista"},
+			{"65", "Heavy ballista", "Light ballista", "Saradomin's blessed sword"},
 			{"75", "Zaryte crossbow"},
-			{"100", "Saradomin sword"},
+			{"100", "Saradomin sword", "Seercull"},
 		};
 		for (String[] row : costs)
 		{
@@ -84,9 +84,18 @@ public final class DpsCalc
 	private static final Set<Integer> ALWAYS_MAX_MAGIC = ids(11709, 11712, 12816, 14151, 14150, 14179, 14180);
 	private static final Set<Integer> TITAN_ELEMENTAL_IDS = ids(14150, 14151);
 	private static final Set<Integer> TANGLEFOOT_IDS = ids(5848, 5853, 5854, 6291, 6353);
+	/** Monsters where freezing spells land by the player's own magic attack roll: 140+ magic bonus always hits. */
+	private static final Set<Integer> FREEZE_THRESHOLD_IDS = ids(10820, 8366, 10828, 12814, 12815, 12816);
+	/** Xarth's corpse: the same rule with a threshold of 75, and water spells count too. */
+	private static final int XARTH_CORPSE_ID = 16687;
+	/** The Gemstone Crab's huge health lowers what ruby bolts can do to it. */
+	private static final int GEMSTONE_CRAB_ID = 14779;
+	/** Autocast staves whose special attack is a built-in spell, cast like a powered staff's. */
+	static final Set<String> SPELL_SPEC_STAVES = set("Accursed sceptre (a)", "Eldritch Nightmare staff",
+		"Volatile Nightmare staff");
 	/** Monster ids checked one by one in the rules below (keep in step when adding an id check). */
 	private static final Set<Integer> SINGLE_RULE_IDS = ids(7223, 12596, 14147, 14707, 15742, 16305, 16309, 16314, 16315,
-		16640, 16677, 14009, 14010, 14013, 14014);
+		16640, 16677, 14009, 14010, 14013, 14014, XARTH_CORPSE_ID, GEMSTONE_CRAB_ID);
 
 	/** Result of evaluating one loadout. */
 	public static final class Eval
@@ -175,7 +184,8 @@ public final class DpsCalc
 	private static final List<Set<Integer>> ID_RULES = Arrays.asList(MELEE_IMMUNE_IDS, DUSK_IDS, CYCLOPES_IDS, TEKTON_IDS,
 		GLOWING_CRYSTAL_IDS, GUARDIAN_IDS, OLM_HEAD_IDS, OLM_MELEE_HAND_IDS, OLM_MAGE_HAND_IDS, ICE_DEMON_IDS, AVIANSIE_IDS,
 		VERZIK_P1_IDS, MAGIC_USES_DEFENCE_IDS, NIGHTMARE_TOTEM_IDS, P2_WARDEN_IDS, GUARANTEED_ACCURACY_IDS, ONE_HIT_IDS,
-		ALWAYS_MAX_MELEE, ALWAYS_MAX_RANGED, ALWAYS_MAX_MAGIC, TITAN_ELEMENTAL_IDS, TANGLEFOOT_IDS, SINGLE_RULE_IDS);
+		ALWAYS_MAX_MELEE, ALWAYS_MAX_RANGED, ALWAYS_MAX_MAGIC, TITAN_ELEMENTAL_IDS, TANGLEFOOT_IDS, FREEZE_THRESHOLD_IDS,
+		SINGLE_RULE_IDS);
 
 	/**
 	 * Which damage rules here refer to this monster id: equal keys mean the same rules. Ids checked one by one get a key
@@ -339,6 +349,13 @@ public final class DpsCalc
 	private boolean bloodMoonSet()
 	{
 		return wearingAll("Dual macuahuitl", "Blood Moon helm", "Blood Moon chestplate", "Blood Moon tassets");
+	}
+
+	/** Whether this loadout has the full Blood Moon set, macuahuitl included. */
+	static boolean bloodMoonSet(Loadout l)
+	{
+		return l.names().containsAll(Arrays.asList("Dual macuahuitl", "Blood Moon helm", "Blood Moon chestplate",
+			"Blood Moon tassets"));
 	}
 
 	private boolean blowpipe()
@@ -621,7 +638,8 @@ public final class DpsCalc
 	private void sumEquipment()
 	{
 		int ammo = ammoState();
-		ammoInvalid = ammo == 0 && type == Type.RANGED;
+		// salamanders burn tar whichever style they use
+		ammoInvalid = ammo == 0 && (type == Type.RANGED || category.equals("Salamander"));
 		for (int slot = 0; slot < Slots.COUNT; slot++)
 		{
 			Gear g = l.get(slot);
@@ -644,9 +662,9 @@ public final class DpsCalc
 			mdmg += e.magicDmg();
 			prayerBonus += e.prayer();
 		}
-		if (blowpipe() && l.dart != null)
+		if (l.loadedDart() != null)
 		{
-			rstr += l.dart.stats.rangedStr();
+			rstr += l.loadedDart().stats.rangedStr();
 		}
 		if (wn.equals("Tumeken's shadow"))
 		{
@@ -662,6 +680,24 @@ public final class DpsCalc
 		{
 			str -= 22;
 			aStab -= 50;
+		}
+		if (wn.equals("Dinh's bulwark") || wn.equals("Dinh's blazing bulwark"))
+		{
+			int defences = 0;
+			for (int slot = 0; slot < Slots.COUNT; slot++)
+			{
+				Gear g = l.get(slot);
+				if (g != null)
+				{
+					defences += g.stats.defence(0) + g.stats.defence(1) + g.stats.defence(2) + g.stats.defence(4);
+				}
+			}
+			int bonus = Math.max(0, (defences - 800) / 12 - 38);
+			str += bonus;
+			if (bonus > 0)
+			{
+				note(wn + ": +" + bonus + " strength from your defence bonuses");
+			}
 		}
 		if (l.spell != null && l.spell.book == Spell.Book.ANCIENT)
 		{
@@ -1056,8 +1092,9 @@ public final class DpsCalc
 		}
 		if (keris() && t.has("kalphite"))
 		{
-			max = wearing("Keris partisan of amascut") ? max * 115 / 100 : max * 133 / 100;
-			note("Keris: +33% vs kalphites");
+			int pct = wearing("Keris partisan of amascut") ? 15 : 33;
+			max = max * (100 + pct) / 100;
+			note("Keris: +" + pct + "% vs kalphites");
 		}
 		if (wearing("Barronite mace") && t.has("golem"))
 		{
@@ -1227,6 +1264,11 @@ public final class DpsCalc
 		if (wn.equals("Twisted bow"))
 		{
 			roll = tbowScale((int) Math.min(Integer.MAX_VALUE, roll), tbowMagic(), true);
+			if (P2_WARDEN_IDS.contains(t.id))
+			{
+				// the game applies the accuracy bonus twice here (since 2023-06-21)
+				roll = tbowScale((int) Math.min(Integer.MAX_VALUE, roll), tbowMagic(), true);
+			}
 			note("Twisted bow: scales with the monster's magic (" + tbowMagic() + ")");
 		}
 		if (revWeaponBuff())
@@ -1418,6 +1460,10 @@ public final class DpsCalc
 		}
 		if (s == Spell.MAGIC_DART && !wearing("Slayer's staff", "Slayer's staff (e)", "Staff of the Dead",
 			"Toxic Staff of the Dead", "Staff of Light", "Staff of Balance"))
+		{
+			return false;
+		}
+		if (s == Spell.IBAN_BLAST && !(wn.startsWith("Iban's staff") && !"Broken".equals(weapon.stats.version())))
 		{
 			return false;
 		}
@@ -1719,6 +1765,10 @@ public final class DpsCalc
 		{
 			max = max * 23 / 20;
 		}
+		if (wn.equals("Dawnbringer"))
+		{
+			max = Math.max(2, max / 2);
+		}
 		if (t.has("dragon"))
 		{
 			if (wearing("Dragon hunter lance"))
@@ -1880,10 +1930,22 @@ public final class DpsCalc
 		{
 			return 1.0;
 		}
+		double h = rolledAccuracy(atk, def);
+		if (type == Type.MAGIC && wearing("Brimstone ring"))
+		{
+			h = 0.75 * h + 0.25 * rolledAccuracy(atk, def * 9 / 10);
+		}
+		return h;
+	}
+
+	/** Chance to hit from the two rolls, with the gear that re-rolls accuracy and the freeze thresholds. */
+	private double rolledAccuracy(long atk, long def)
+	{
 		double h = normalAccuracy(atk, def);
 		if (fang() && type == Type.STAB)
 		{
-			h = fangAccuracy(atk, def);
+			// inside Tombs of Amascut both rolls are made again; elsewhere only the attack roll is
+			h = t.isToa() ? 1 - (1 - h) * (1 - h) : fangAccuracy(atk, def);
 		}
 		if (type == Type.MAGIC && wearing("Confliction gauntlets") && weapon != null && !weapon.stats.twoHanded())
 		{
@@ -1891,11 +1953,28 @@ public final class DpsCalc
 			h = dbl / (1 + dbl - h);
 			note("Confliction gauntlets: re-roll missed accuracy");
 		}
-		if (type == Type.MAGIC && wearing("Brimstone ring"))
+		int threshold = freezeThreshold();
+		if (threshold > 0)
 		{
-			h = 0.75 * h + 0.25 * normalAccuracy(atk, def * 9 / 10);
+			double level = p.baseMagic + 9;
+			h = Math.max(0, Math.min(1, (atk - level * 64 + 1) / (level * threshold)));
+			note("Freezing spells land by your own magic bonus here (always at +" + threshold + ")");
 		}
 		return h;
+	}
+
+	/** The magic attack bonus at which this freezing spell always lands on this monster, or 0 when that rule doesn't apply. */
+	private int freezeThreshold()
+	{
+		if (type != Type.MAGIC || l.spell == null)
+		{
+			return 0;
+		}
+		if (t.id == XARTH_CORPSE_ID && (l.spell.freezes() || "water".equals(l.spell.element)))
+		{
+			return 75;
+		}
+		return FREEZE_THRESHOLD_IDS.contains(t.id) && l.spell.freezes() ? 140 : 0;
 	}
 
 	// ---------------------------------------------------------------- immunity
@@ -2045,7 +2124,9 @@ public final class DpsCalc
 		}
 		else
 		{
-			splats = buildSplats(acc, min, max, atk);
+			// his lowered defence only helps the first hit of a weapon that hits more than once
+			double restAcc = maggotPunish ? hitChance(atk, def) : acc;
+			splats = buildSplats(acc, restAcc, min, max, atk);
 			splats = phaseSplats(splats, maggotPunish);
 			splats = applyTargetEffects(splats);
 			if (alwaysMax() || araxyteMaxHit())
@@ -2055,7 +2136,13 @@ public final class DpsCalc
 				{
 					top += h.max();
 				}
-				splats = new ArrayList<>(Collections.singletonList(HitDist.single(1.0, top)));
+				HitDist always = HitDist.single(1.0, top);
+				if (!araxyteMaxHit() && wearing("Sanguinesti staff", "Holy sanguinesti staff"))
+				{
+					// the staff's +8 still only comes up one time in five
+					always = HitDist.mix(new double[]{0.8, 0.2}, HitDist.single(1.0, top - 8), always);
+				}
+				splats = new ArrayList<>(Collections.singletonList(always));
 				note("This monster always takes your max hit");
 			}
 		}
@@ -2071,6 +2158,10 @@ public final class DpsCalc
 		if (tdUnshieldedBonus())
 		{
 			speed -= 1;
+		}
+		if (spec && wn.equals("Eye of Ayak"))
+		{
+			speed = 5; // the special attack is slower than the staff's normal casts
 		}
 		if (t.id == 16677 && t.phase("Phase 4 Explosions - With Speed-Up"))
 		{
@@ -2092,8 +2183,12 @@ public final class DpsCalc
 		return result;
 	}
 
-	/** The hitsplats one attack makes (most weapons one, claws and multi-hit specs several), before target effects. */
-	private List<HitDist> buildSplats(double acc, int min, int max, long atk)
+	/**
+	 * The hitsplats one attack makes (most weapons one, claws and multi-hit specs several), before target effects.
+	 * @param acc     chance the (first) hit lands
+	 * @param restAcc chance the later hits of a multi-hit weapon land (the same, except in the Maggot King's punish phase)
+	 */
+	private List<HitDist> buildSplats(double acc, double restAcc, int min, int max, long atk)
 	{
 		HitDist std = HitDist.linear(acc, min, max);
 		List<HitDist> splats = new ArrayList<>();
@@ -2175,7 +2270,7 @@ public final class DpsCalc
 			int hits = Math.min(Math.max(t.size, 1), 3);
 			for (int i = 0; i < hits; i++)
 			{
-				splats.add(HitDist.linear(acc, min, Math.max(min, max >> i)));
+				splats.add(HitDist.linear(i == 0 ? acc : restAcc, min, Math.max(min, max >> i)));
 			}
 			note("Scythe: " + hits + " hit" + (hits > 1 ? "s" : "") + " on a size-" + t.size + " monster");
 		}
@@ -2185,15 +2280,16 @@ public final class DpsCalc
 			int first = max / 2;
 			int second = max - first;
 			splats.add(HitDist.linear(acc, min, Math.max(min, first)));
-			HitDist two = HitDist.linear(acc, min, Math.max(min, second));
-			splats.add(spec && bloodMoonSet() ? two : two.scale(acc));
+			HitDist two = HitDist.linear(restAcc, min, Math.max(min, second));
+			// the second hit needs the first to land (which it always does in the Mad Angel's phases)
+			splats.add((spec && bloodMoonSet()) || firstHitAlwaysLands() ? two : two.scale(acc));
 		}
 		if (melee() && TWO_HIT_WEAPONS.contains(wn))
 		{
 			splats.clear();
 			int first = max / 2;
 			splats.add(HitDist.linear(acc, min, Math.max(min, first)));
-			splats.add(HitDist.linear(acc, min, Math.max(min, max - first)));
+			splats.add(HitDist.linear(restAcc, min, Math.max(min, max - first)));
 		}
 		if (melee() && keris() && t.has("kalphite"))
 		{
@@ -2264,6 +2360,16 @@ public final class DpsCalc
 		{
 			splats.replaceAll(h -> HitDist.mix(new double[]{0.75, 0.25}, h, h.map(d -> d * 13 / 10, false)));
 		}
+		if (tdUnshieldedBonus())
+		{
+			int speed = attackSpeed();
+			int bonus = Math.max(0, speed * speed - 16);
+			if (bonus > 0)
+			{
+				splats.replaceAll(h -> h.map(d -> d + bonus, true));
+				note("Tormented Demon (unshielded): +" + bonus + " damage per hit, next attack 1 tick sooner");
+			}
+		}
 		if (melee() && wearing("Berserker necklace", "Berserker necklace (or)") && tzhaarWeapon())
 		{
 			splats.replaceAll(h -> h.map(d -> d * 6 / 5, false));
@@ -2282,7 +2388,7 @@ public final class DpsCalc
 
 		if (type == Type.RANGED && category.equals("Crossbow"))
 		{
-			splats.replaceAll(this::applyBolts);
+			splats.replaceAll(h -> applyBolts(h, max));
 		}
 		Gear ammo = l.get(Slots.AMMO);
 		if (type == Type.RANGED && ammo != null && ammo.name().contains("Seeking") && ammoState() == 2)
@@ -2299,6 +2405,16 @@ public final class DpsCalc
 		{
 			splats.replaceAll(h -> h.map(d -> d + d * 4 / 10, false));
 			note("Twinflame staff: second hitsplat of 40% (bolt, blast and wave spells)");
+		}
+		// Corp halves hits first: ruby bolts' effect still does its full damage to it
+		if (t.name.equals("Corporeal Beast") && !corpbane())
+		{
+			splats.replaceAll(h -> h.map(d -> d / 2, false));
+			note("Corporeal Beast: damage halved (use a stab spear/halberd or magic)");
+		}
+		if (type == Type.RANGED && category.equals("Crossbow") && wearing("Ruby bolts (e)", "Ruby dragon bolts (e)"))
+		{
+			splats.replaceAll(this::applyRubyBolts);
 		}
 		return splats;
 	}
@@ -2333,72 +2449,64 @@ public final class DpsCalc
 		return null;
 	}
 
-	/** Enchanted bolt effects (proc chance and extra damage), including the Zaryte crossbow's boost. */
-	private HitDist applyBolts(HitDist h)
+	/**
+	 * Enchanted bolt effects (proc chance and extra damage), including the Zaryte crossbow's boost. Its special attack
+	 * makes them certain on a hit; a miss keeps the normal chance. Ruby bolts come later ({@link #applyRubyBolts}).
+	 */
+	private HitDist applyBolts(HitDist h, int max)
 	{
 		boolean zcb = wearing("Zaryte crossbow");
-		boolean zcbSpec = zcb && spec;
+		boolean certain = zcb && spec;
 		double kand = p.kandarinDiary ? 1.1 : 1.0;
 		double ascension = wearing("Ascension crossbows") ? 0.5 : 1.0;
 		int lvl = p.ranged;
-		int max = h.max();
 		if (wearing("Opal bolts (e)", "Opal dragon bolts (e)"))
 		{
-			int bonus = lvl / (zcb ? 9 : 10);
+			double chance = 0.05 * kand;
 			note("Opal bolts (e): Lucky Lightning");
-			return zcbSpec ? h.map(d -> d + bonus, true) : h.withBonusProc(0.05 * kand, bonus, false);
+			return h.withBonusProc(certain ? 1 : chance, chance, lvl / (zcb ? 9 : 10));
 		}
 		if (wearing("Pearl bolts (e)", "Pearl dragon bolts (e)"))
 		{
+			double chance = 0.06 * kand;
 			int div = t.has("fiery") ? 15 : 20;
-			int bonus = lvl / (zcb ? div - 2 : div);
-			return zcbSpec ? h.map(d -> d + bonus, true) : h.withBonusProc(0.06 * kand, bonus, false);
+			return h.withBonusProc(certain ? 1 : chance, chance, lvl / (zcb ? div - 2 : div));
 		}
 		if (wearing("Diamond bolts (e)", "Diamond dragon bolts (e)", "Diamond ascension bolts (e)"))
 		{
-			HitDist effect = HitDist.linear(1.0, 0, max * (zcb ? 126 : 115) / 100);
+			double chance = 0.1 * kand * ascension;
 			note("Diamond bolts (e): Armour Piercing");
-			return zcbSpec ? HitDist.mix(new double[]{h.accuracy(), 1 - h.accuracy()}, effect, HitDist.zero())
-				: h.withProc(0.1 * kand * ascension, effect, false);
+			return h.withProc(certain ? 1 : chance, chance, HitDist.linear(1.0, 0, max * (zcb ? 126 : 115) / 100));
 		}
 		if (wearing("Dragonstone bolts (e)", "Dragonstone dragon bolts (e)") && !t.has("fiery") && !t.has("dragon"))
 		{
-			int bonus = lvl * 2 / (zcb ? 9 : 10);
-			return zcbSpec ? h.map(d -> d + bonus, true) : h.withBonusProc(0.06 * kand, bonus, true);
+			return h.withBonusProc(certain ? 1 : 0.06 * kand, 0, lvl * 2 / (zcb ? 9 : 10));
 		}
 		if (wearing("Onyx bolts (e)", "Onyx dragon bolts (e)", "Onyx ascension bolts (e)") && !t.has("undead"))
 		{
-			HitDist effect = HitDist.linear(1.0, 0, max * (zcb ? 132 : 120) / 100);
-			return zcbSpec ? HitDist.mix(new double[]{h.accuracy(), 1 - h.accuracy()}, effect, HitDist.zero())
-				: h.withProc(0.11 * kand * ascension, effect, true);
-		}
-		if (wearing("Ruby bolts (e)", "Ruby dragon bolts (e)"))
-		{
-			int dmg = Math.min(zcb ? 110 : 100, t.currentHp * (zcb ? 22 : 20) / 100);
-			note("Ruby bolts (e): Blood Forfeit (" + dmg + " damage at full HP)");
-			HitDist effect = HitDist.single(1.0, dmg);
-			return zcbSpec ? HitDist.mix(new double[]{h.accuracy(), 1 - h.accuracy()}, effect, HitDist.zero())
-				: h.withProc(0.06 * kand, effect, false);
+			return h.withProc(certain ? 1 : 0.11 * kand * ascension, 0, HitDist.linear(1.0, 0, max * (zcb ? 132 : 120) / 100));
 		}
 		return h;
+	}
+
+	/** Ruby bolts (e): a share of the monster's current health, capped (lower for the Gemstone Crab). */
+	private HitDist applyRubyBolts(HitDist h)
+	{
+		boolean zcb = wearing("Zaryte crossbow");
+		double chance = 0.06 * (p.kandarinDiary ? 1.1 : 1.0);
+		int cap = t.id == GEMSTONE_CRAB_ID ? (zcb ? 66 : 60) : (zcb ? 110 : 100);
+		int dmg = Math.min(cap, t.currentHp * (zcb ? 22 : 20) / 100);
+		note("Ruby bolts (e): Blood Forfeit (" + dmg + " damage at full HP)");
+		return h.withProc(zcb && spec ? 1 : chance, chance, HitDist.single(1.0, dmg));
 	}
 
 	/** Monster rules applied to each hitsplat: damage caps, flat armour, Corporeal Beast halving, and so on. */
 	private List<HitDist> applyTargetEffects(List<HitDist> splats)
 	{
 		List<HitDist> out = new ArrayList<>(splats.size());
-		boolean corpHalf = t.name.equals("Corporeal Beast") && !corpbane();
-		if (corpHalf)
-		{
-			note("Corporeal Beast: damage halved (use a stab spear/halberd or magic)");
-		}
 		for (HitDist h : splats)
 		{
 			HitDist d = h;
-			if (corpHalf)
-			{
-				d = d.map(x -> x / 2, false);
-			}
 			if (t.name.equals("Zulrah"))
 			{
 				d = zulrahCap(d);
@@ -2413,10 +2521,13 @@ public final class DpsCalc
 				final int mr = t.magicResistance;
 				d = d.map(x -> x - mr, true);
 			}
-			if (t.flatArmour > 0 && type != Type.MAGIC)
+			if (t.flatArmour != 0 && type != Type.MAGIC)
 			{
+				// negative flat armour (gargoyles, naguas, Moons of Peril, ...) adds damage to every hit that lands
 				final int fa = t.flatArmour;
 				d = d.map(x -> x - fa, true);
+				note(fa > 0 ? "Flat armour: -" + fa + " damage per hit (magic isn't affected)"
+					: "Weak armour: +" + -fa + " damage per hit (melee and ranged)");
 			}
 			out.add(d);
 		}
@@ -2443,6 +2554,13 @@ public final class DpsCalc
 		}
 	}
 
+	/** The Mad Angel's punish phases, where your first hit can't miss. */
+	private boolean firstHitAlwaysLands()
+	{
+		return (t.id == 16305 || t.id == 16309 || t.id == 16314 || t.id == 16315)
+			&& (t.phase("Sword Cleave") || t.phase("Perfect Lightning"));
+	}
+
 	/** Phase effects on the player's own hits (before the monster's damage rules). */
 	private List<HitDist> phaseSplats(List<HitDist> splats, boolean maggotPunish)
 	{
@@ -2462,31 +2580,25 @@ public final class DpsCalc
 				splats.replaceAll(h -> h.map(d -> d * 150 / 100, false));
 			}
 		}
-		boolean madAngel = t.id == 16305 || t.id == 16309 || t.id == 16314 || t.id == 16315;
-		if (madAngel && (t.phase("Sword Cleave") || t.phase("Perfect Lightning")))
+		if (firstHitAlwaysLands())
 		{
-			int top = splats.get(0).max();
+			HitDist first = splats.get(0).accurateOnly();
 			if (t.phase("Perfect Lightning"))
 			{
-				splats.set(0, HitDist.single(1.0, top));
+				splats.set(0, HitDist.single(1.0, first.max()));
 				note("Mad Angel (Perfect Lightning): your first hit is a guaranteed max hit");
 			}
 			else
 			{
-				// first hit always lands, and anything below half the max is raised to half
-				int low = top / 2;
-				splats.set(0, HitDist.linear(1.0, 0, top).map(d -> Math.max(d, low), false));
+				// anything below half the attack's max is raised to half (half the first hit's max for a macuahuitl)
+				int top = 0;
+				for (HitDist h : splats)
+				{
+					top += h.max();
+				}
+				int low = (wn.equals("Dual macuahuitl") ? first.max() : top) / 2;
+				splats.set(0, first.map(d -> Math.max(d, low), true));
 				note("Mad Angel (Sword Cleave): your first hit always lands for at least half your max");
-			}
-		}
-		if (tdUnshieldedBonus())
-		{
-			int speed = attackSpeed();
-			int bonus = Math.max(0, speed * speed - 16);
-			if (bonus > 0)
-			{
-				splats.replaceAll(h -> h.map(d -> d + bonus, true));
-				note("Tormented Demon (unshielded): +" + bonus + " damage per hit, next attack 1 tick sooner");
 			}
 		}
 		return splats;
@@ -2550,11 +2662,6 @@ public final class DpsCalc
 				note("Zogres: a quarter of the damage unless you use a comp ogre bow with brutal arrows");
 			}
 		}
-		if ((t.id == 14009 || t.id == 14010 || t.id == 14013 || t.id == 14014) && t.phase("With Pillar"))
-		{
-			d = d.multiply(13, 10, 0);
-			note("Hueycoatl with pillar: +30% damage");
-		}
 		if (t.name.equals("Abyssal Sire") && t.phase("Transition"))
 		{
 			d = d.multiply(1, 2, 0);
@@ -2592,6 +2699,11 @@ public final class DpsCalc
 			{
 				d = d.map(x -> Math.max(1, x), false);
 			}
+		}
+		if ((t.id == 14009 || t.id == 14010 || t.id == 14013 || t.id == 14014) && t.phase("With Pillar"))
+		{
+			d = d.multiply(13, 10, 0);
+			note("Hueycoatl with pillar: +30% damage");
 		}
 		return d;
 	}
@@ -2746,6 +2858,36 @@ public final class DpsCalc
 			}
 		}
 		return d;
+	}
+
+	/**
+	 * Average burn damage a special attack adds on top of its hits (not part of {@link Eval#expected}, as it lands over the
+	 * next seconds): Burning claws (each of three hitsplats can burn for 10, at 15%, 30% or 45% depending on which accuracy
+	 * roll landed) and the Arkan blade (10 on a hit). 0 for monsters immune to burning.
+	 */
+	static double specBurn(String weapon, Eval e, Target t)
+	{
+		if (t.base.bi || TEKTON_IDS.contains(t.id) || DUSK_IDS.contains(t.id) || GLOWING_CRYSTAL_IDS.contains(t.id)
+			|| CYCLOPES_IDS.contains(t.id))
+		{
+			return 0;
+		}
+		if (weapon.equals("Arkan blade"))
+		{
+			return 10 * e.accuracy;
+		}
+		if (!weapon.equals("Burning claws"))
+		{
+			return 0;
+		}
+		double total = 0;
+		for (int roll = 0; roll < 3; roll++)
+		{
+			double chance = 0.15 * (roll + 1);
+			// two burns started by the first two hitsplats overlap and lose 1 damage
+			total += Math.pow(1 - e.accuracy, roll) * e.accuracy * (30 * chance - chance * chance);
+		}
+		return total;
 	}
 
 	/** Dragon claws special: expected total folded into one hitsplat-equivalent distribution. */

@@ -2,6 +2,7 @@ package com.bisfinder.ui;
 
 import com.bisfinder.calc.CombatStyle;
 import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Loadout;
 import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.SpecPlanner;
@@ -130,7 +131,7 @@ class ResultView extends JPanel
 		JLabel assumed = new JLabel("<html>Assumes: " + assumptions + "</html>");
 		assumed.setFont(FontManager.getRunescapeSmallFont());
 		assumed.setForeground(MUTED);
-		assumed.setToolTipText("Change potions/prayers in the plugin's settings (wrench icon)");
+		assumed.setToolTipText("Change these in the sections above the Find BIS Setup button");
 		add(left(assumed));
 		if (r.prayerAmmo != null)
 		{
@@ -156,7 +157,8 @@ class ResultView extends JPanel
 		if (r.weaponSwitch != null)
 		{
 			Optimizer.WeaponSwitch sw = r.weaponSwitch;
-			String what = sw.weapon.displayName + (sw.ammo != null ? " + " + sw.ammo.displayName : "")
+			Gear fired = sw.ammo != null ? sw.ammo : sw.dart;
+			String what = sw.weapon.displayName + (fired != null ? " + " + fired.displayName : "")
 				+ (sw.spell != null ? " (" + sw.spell.displayName + ")" : "");
 			JLabel row = new JLabel(String.format("<html>%s switch: %s<br><font color='#a5a5a5'>%s (%s) · %.2f DPS in this armour"
 				+ "</font></html>", sw.group.label, what, sw.style.name, sw.style.type.name().toLowerCase(), sw.eval.dps));
@@ -229,7 +231,7 @@ class ResultView extends JPanel
 			JLabel top;
 			if (plan.best != null)
 			{
-				StringBuilder details = new StringBuilder("Style: " + styles(plan.best) + "<br>" + lands(plan.best)
+				StringBuilder details = new StringBuilder("Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best)
 					+ " · avg kill " + clock(plan.best.ttk) + " (" + clock(plan.noSpecTtk) + " with no spec)");
 				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
 				List<SpecPlanner.Outcome> outcomes = plan.best.outcomes;
@@ -271,7 +273,7 @@ class ResultView extends JPanel
 			}
 			for (SpecPlanner.Plan other : plan.others)
 			{
-				JLabel row = planRow(other, "Also: ", styles(other) + " · avg kill " + clock(other.ttk), itemManager);
+				JLabel row = planRow(other, "Also: ", styles(other, r.loadout) + " · avg kill " + clock(other.ttk), itemManager);
 				row.setToolTipText(tip);
 				add(left(row));
 			}
@@ -349,8 +351,11 @@ class ResultView extends JPanel
 		return row;
 	}
 
-	/** The attack style for each weapon in the plan, in order: "Pound (crush), then Slash (slash)". */
-	private static String styles(SpecPlanner.Plan plan)
+	/**
+	 * The attack style for each weapon in the plan, in order: "Pound (crush), then Slash (slash)". Names the ammo too when
+	 * it isn't what the main setup already wears.
+	 */
+	private static String styles(SpecPlanner.Plan plan, Loadout main)
 	{
 		List<String> parts = new ArrayList<>();
 		Optimizer.SpecOption last = null;
@@ -359,7 +364,9 @@ class ResultView extends JPanel
 			if (o != last)
 			{
 				CombatStyle st = o.style();
-				parts.add(st.name + " (" + st.type.name().toLowerCase() + ")");
+				Gear fired = o.ammo() != null ? o.ammo() : o.dart();
+				boolean swapped = fired != null && fired != main.get(Slots.AMMO) && fired != main.loadedDart();
+				parts.add(st.name + " (" + st.type.name().toLowerCase() + ")" + (swapped ? " with " + fired.displayName : ""));
 				last = o;
 			}
 		}

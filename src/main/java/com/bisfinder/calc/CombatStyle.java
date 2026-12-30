@@ -152,6 +152,8 @@ public final class CombatStyle
 			case "salamander":
 				l.add(s("Scorch", sl, agg));
 				l.add(s("Flare", ra, rap));
+				// defensive, but it's the only style that uses magic
+				l.add(s("Blaze", ma, Stance.DEFENSIVE));
 				break;
 			case "spiked":
 				l.add(s("Pound", cr, acc));
@@ -177,6 +179,8 @@ public final class CombatStyle
 				l.add(s("Slash", sl, agg));
 				break;
 			case "extending chain mace":
+				l.add(s("Thrust", cr, acc));
+				l.add(s("Thrust", cr, agg));
 				l.add(s("Smash", cr, agg));
 				break;
 			case "gun":

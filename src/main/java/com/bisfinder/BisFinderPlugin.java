@@ -55,6 +55,7 @@ import net.runelite.client.game.SpriteManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.banktags.BankTagsPlugin;
 import net.runelite.client.plugins.banktags.BankTagsService;
 import net.runelite.client.plugins.banktags.TagManager;
@@ -114,6 +115,9 @@ public class BisFinderPlugin extends Plugin
 	@Inject
 	private TagManager tagManager;
 
+	@Inject
+	private PluginManager pluginManager;
+
 	private GameData data;
 	/** Own thread so a long search never blocks the client or other plugins. */
 	private ExecutorService executor;
@@ -134,6 +138,8 @@ public class BisFinderPlugin extends Plugin
 	private boolean openTagWhenBankOpens;
 	/** Whether the bank interface is open (client thread only). */
 	private boolean bankOpen;
+	/** Logged in (or hopped) since the saved bank was last read (client thread only). */
+	private boolean newLogin = true;
 
 	/** The plugin's settings, for injection. */
 	@Provides
@@ -171,6 +177,8 @@ public class BisFinderPlugin extends Plugin
 			.panel(panel)
 			.build();
 		clientToolbar.addNavigation(navButton);
+		// turned on while already logged in (e.g. just installed): there's no login event to wait for
+		clientThread.invokeLater(this::refreshFromSavedBank);
 	}
 
 	@Override
@@ -187,15 +195,29 @@ public class BisFinderPlugin extends Plugin
 		});
 		executor.shutdownNow();
 		searchPool.shutdownNow();
-		bankIds.clear();
-		data = null;
+		clientThread.invokeLater(() ->
+		{
+			bankIds.clear();
+			bankOpen = false;
+			openTagWhenBankOpens = false;
+			newLogin = true;
+		});
 	}
 
-	/** On login, use the bank list saved last time so the panel doesn't wait for the bank to be opened. */
+	/**
+	 * On login, use the bank list saved last time so the panel doesn't wait for the bank to be opened. LOGGED_IN also
+	 * comes up after every loading screen, which changes nothing here.
+	 */
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
-		if (event.getGameState() == GameState.LOGGED_IN)
+		GameState state = event.getGameState();
+		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
+		{
+			newLogin = true;
+			bankOpen = false; // no close event when the connection drops with the bank open
+		}
+		else if (state == GameState.LOGGED_IN && newLogin)
 		{
 			clientThread.invokeLater(this::refreshFromSavedBank);
 		}
@@ -215,6 +237,7 @@ public class BisFinderPlugin extends Plugin
 		{
 			return;
 		}
+		newLogin = false;
 		bankIds.clear();
 		loadSavedBank();
 		int count = bankIds.size();
@@ -311,19 +334,17 @@ public class BisFinderPlugin extends Plugin
 		}
 	}
 
-	/** Opens the BIS Finder bank tab (client thread); false if RuneLite's Bank Tags plugin isn't running. */
+	/** Opens the BIS Finder bank tab (client thread); false if RuneLite's Bank Tags plugin is turned off. */
 	private boolean openBankTag()
 	{
-		try
+		// opening a tag "works" even while Bank Tags is off, but then nothing filters the bank
+		boolean bankTagsOn = pluginManager.getPlugins().stream()
+			.anyMatch(pl -> pl instanceof BankTagsPlugin && pluginManager.isPluginActive(pl));
+		if (bankTagsOn)
 		{
 			bankTagsService.openBankTag(BANK_TAG, BankTagsService.OPTION_NO_LAYOUT);
-			return true;
 		}
-		catch (RuntimeException e)
-		{
-			log.debug("Couldn't open the BIS Finder bank tag", e);
-			return false;
-		}
+		return bankTagsOn;
 	}
 
 	/** Copies a result to the clipboard in Inventory Setups' import format. */

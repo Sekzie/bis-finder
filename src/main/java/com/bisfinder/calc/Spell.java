@@ -29,6 +29,8 @@ public enum Spell
 	FIRE_SURGE("Fire Surge", Book.STANDARD, "fire", 95, 24),
 	CRUMBLE_UNDEAD("Crumble Undead", Book.STANDARD, null, 39, 15),
 	MAGIC_DART("Magic Dart", Book.STANDARD, null, 50, 0),
+	/** Only cast from Iban's staff. */
+	IBAN_BLAST("Iban Blast", Book.STANDARD, null, 50, 25),
 	// God spells (Mage Arena): need the matching god staff; Charge + matching god cape adds 10.
 	SARADOMIN_STRIKE("Saradomin Strike", Book.STANDARD, null, 60, 20),
 	CLAWS_OF_GUTHIX("Claws of Guthix", Book.STANDARD, null, 60, 20),
@@ -84,6 +86,12 @@ public enum Spell
 	public boolean isGodSpell()
 	{
 		return this == SARADOMIN_STRIKE || this == CLAWS_OF_GUTHIX || this == FLAMES_OF_ZAMORAK;
+	}
+
+	/** Ice spells and the Arceuus grasps, which hold the target in place. */
+	public boolean freezes()
+	{
+		return displayName.startsWith("Ice ") || displayName.endsWith(" Grasp");
 	}
 
 	/** Arceuus Demonbane spells (boosted against demons, more so with Mark of Darkness). */
@@ -144,6 +152,8 @@ public enum Spell
 		if (magicLevel >= MAGIC_DART.level)
 		{
 			out.add(MAGIC_DART);
+			// same level; only works with Iban's staff, ruled out per weapon like the god spells below
+			out.add(IBAN_BLAST);
 		}
 		if (magicLevel >= SARADOMIN_STRIKE.level)
 		{

@@ -5,7 +5,10 @@ import com.bisfinder.data.GameData;
 import com.bisfinder.data.Monster;
 import com.google.gson.Gson;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -185,6 +188,210 @@ public class CalcTest
 		// Hard mode's Prinkipas, melee form, like its magic and ranged forms
 		assertEquals(300, new Target(monster("Nylocas Prinkipas", "Melee"), null, trio).hp);
 		assertEquals(300, new Target(monster("Nylocas Prinkipas", "Magic"), null, trio).hp);
+	}
+
+	/** A copy of a monster, to change one stat and compare. */
+	private static Monster copy(Monster m)
+	{
+		Gson gson = new Gson();
+		return gson.fromJson(gson.toJson(m), Monster.class);
+	}
+
+	/** A loadout of these items attacking in this style. */
+	private static Loadout wear(String style, String... items)
+	{
+		Loadout l = new Loadout();
+		for (String n : items)
+		{
+			Gear g = gear(n);
+			l.set(g.slot, g);
+		}
+		l.style = style(l.weapon(), style);
+		return l;
+	}
+
+	@Test
+	public void negativeFlatArmourAddsDamage()
+	{
+		PlayerSetup p = maxed(true);
+		Loadout whip = wear("Lash", "Abyssal whip");
+		for (String[] m : new String[][]{{"Sulphur Nagua", "4"}, {"Gargoyle", "2"}, {"Blue Moon", "5"}})
+		{
+			int bonus = Integer.parseInt(m[1]);
+			Monster real = monster(m[0], null);
+			Monster flat = copy(real);
+			flat.fa = 0;
+			DpsCalc.Eval with = DpsCalc.evaluate(whip, p, new Target(real, null), false, true);
+			DpsCalc.Eval without = DpsCalc.evaluate(whip, p, new Target(flat, null), false, true);
+			assertEquals(m[0], without.maxHit + bonus, with.maxHit);
+			// every hit that lands does that much more
+			assertEquals(m[0], without.expected + bonus * without.accuracy, with.expected, 1e-9);
+			assertTrue(with.notes.toString(), with.notes.stream().anyMatch(n -> n.startsWith("Weak armour: +" + bonus)));
+		}
+		// magic isn't affected
+		assertEquals(0, cast("Kodai wand", Spell.FIRE_SURGE, p, "Gargoyle", null).notes.stream()
+			.filter(n -> n.contains("armour")).count());
+	}
+
+	@Test
+	public void fangRollsBothWaysInToa()
+	{
+		PlayerSetup p = maxed(false);
+		Loadout l = wear("Stab", "Osmumten's fang");
+		Monster akkha = monster("Akkha", null);
+		long atk = (long) (p.attack + 8 + 3) * (l.weapon().stats.stab() + 64);
+		long def = (long) (akkha.def + 9) * (akkha.d[0] + 64);
+		double once = DpsCalc.normalAccuracy(atk, def);
+		assertEquals(1 - (1 - once) * (1 - once), DpsCalc.evaluate(l, p, new Target(akkha, null), false, true).accuracy, 1e-9);
+		Monster outside = copy(akkha);
+		outside.rt = null;
+		assertEquals(DpsCalc.fangAccuracy(atk, def), DpsCalc.evaluate(l, p, new Target(outside, null), false, true).accuracy, 1e-9);
+	}
+
+	@Test
+	public void defenceFloorsStopDrainsWithoutRaisingDefence()
+	{
+		Target.Reductions specs = new Target.Reductions();
+		specs.dwh = 2;
+		specs.bgsDamage = 60;
+		// Vardorvis can't be drained, but his Defence still falls with his health
+		Monster vardorvis = monster("Vardorvis", "Post-quest");
+		assertEquals(215, new Target(vardorvis, specs).defence);
+		assertEquals(155, new Target(vardorvis, specs).atHp(100).defence);
+		// Wardens: 100 Defence in phase 2 stays 100 (the floor of 120 is for the last phase)
+		assertEquals(100, new Target(monster("Tumeken's Warden", "Active"), new Target.Reductions()).defence);
+		assertTrue(new Target(monster("Tumeken's Warden", "Active"), specs).defence < 100);
+		assertEquals(120, new Target(monster("Tumeken's Warden", "Damaged"), specs).defence);
+		assertEquals(60, new Target(monster("Obelisk (Tombs of Amascut)", null), specs).defence);
+		assertEquals(102, new Target(monster("Xarth", null), specs).defence);
+		assertEquals(150, new Target(monster("Ocellus", "Phase 3"), specs).defence);
+	}
+
+	@Test
+	public void rubyBoltsIgnoreCorpsHalving()
+	{
+		PlayerSetup p = maxed(true);
+		Loadout l = wear("Rapid", "Rune crossbow", "Ruby bolts (e)");
+		Monster corp = monster("Corporeal Beast", null);
+		DpsCalc.Eval ruby = DpsCalc.evaluate(l, p, new Target(corp, null), false, true);
+		// the bolts' effect still does its full 100
+		assertEquals(100, ruby.maxHit);
+		// the Gemstone Crab's cap is 60
+		assertEquals(60, DpsCalc.evaluate(l, p, new Target(monster("Gemstone Crab", null), null), false, true).damagePmf.length - 1);
+	}
+
+	@Test
+	public void freezingSpellsUseThePlayersOwnRoll()
+	{
+		PlayerSetup p = maxed(false);
+		Monster maiden = monster("Nylocas Matomenos", "Normal Mode Maiden");
+		Loadout l = wear("Spell", "Kodai wand");
+		l.spell = Spell.ICE_BARRAGE;
+		double atk = (p.magic + 9) * (l.weapon().stats.magic() + 64);
+		double level = p.baseMagic + 9;
+		assertEquals((atk - level * 64 + 1) / (level * 140),
+			DpsCalc.evaluate(l, p, new Target(maiden, null), false, true).accuracy, 1e-9);
+	}
+
+	@Test
+	public void ibansStaffCastsIbanBlast()
+	{
+		PlayerSetup p = maxed(false);
+		p.baseMagic = p.magic = 60;
+		List<Gear> kit = new ArrayList<>();
+		kit.add(gear("Iban's staff (u)"));
+		kit.add(gear("Staff of fire"));
+		// (without his earth weakness, which would make Earth Blast the better spell)
+		Monster graardor = copy(monster("General Graardor", null));
+		graardor.we = null;
+		Optimizer.Result r = new Optimizer(kit, p, new Target(graardor, null)).best(Optimizer.Group.MAGIC);
+		assertEquals("Iban's staff (u)", r.loadout.weapon().name());
+		assertEquals(Spell.IBAN_BLAST, r.loadout.spell);
+		assertEquals(25, r.eval.maxHit);
+		assertEquals(0, cast("Staff of fire", Spell.IBAN_BLAST, p, "General Graardor", null).dps, 0);
+	}
+
+	@Test
+	public void specWeaponsThatCantOrCouldntBeUsed()
+	{
+		PlayerSetup p = maxed(true);
+		Target graardor = new Target(monster("General Graardor", null), new Target.Reductions());
+		// Nightmare staff specs are built-in spells: offered even though the staff only autocasts
+		Map<String, Optimizer.SpecOption> magic = specsOf(p, graardor, Optimizer.Group.MAGIC, "Kodai wand",
+			"Volatile Nightmare staff", "Eldritch Nightmare staff", "Accursed sceptre (a)", "Eye of Ayak");
+		assertTrue(magic.keySet().toString(), magic.keySet().containsAll(Arrays.asList("Volatile Nightmare staff",
+			"Eldritch Nightmare staff", "Accursed sceptre (a)", "Eye of Ayak")));
+		assertEquals(58 + 58 * (gear("Volatile Nightmare staff").stats.magicDmg() + p.magicDamagePrayer) / 1000, magic.get("Volatile Nightmare staff").eval.maxHit);
+		assertEquals(5, magic.get("Eye of Ayak").eval.speed, 1e-9);
+		// a blowpipe with no darts can't spec
+		assertTrue(!specsOf(p, graardor, Optimizer.Group.RANGED, "Toxic blowpipe", "Rune crossbow", "Runite bolts").containsKey("Toxic blowpipe"));
+		assertTrue(specsOf(p, graardor, Optimizer.Group.RANGED, "Toxic blowpipe", "Dragon dart", "Rune crossbow", "Runite bolts").containsKey("Toxic blowpipe"));
+		// the macuahuitl's special attack belongs to the full Blood Moon set
+		assertTrue(!specsOf(p, graardor, Optimizer.Group.MELEE, "Dual macuahuitl", "Abyssal whip").containsKey("Dual macuahuitl"));
+	}
+
+	/** The spec weapons a kit offers for one style, by name. */
+	private static Map<String, Optimizer.SpecOption> specsOf(PlayerSetup p, Target t, Optimizer.Group group, String... items)
+	{
+		List<Gear> kit = new ArrayList<>();
+		for (String n : items)
+		{
+			kit.add(gear(n));
+		}
+		Map<String, Optimizer.SpecOption> out = new HashMap<>();
+		new Optimizer(kit, p, t).best(group).specs.forEach(o -> out.put(o.weapon.name(), o));
+		return out;
+	}
+
+	@Test
+	public void setupListsAmmoAndDartsToBring()
+	{
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("Kree'arra", null), new Target.Reductions());
+		List<Gear> kit = new ArrayList<>();
+		for (String n : new String[]{"Twisted bow", "Dragon arrow", "Zaryte crossbow", "Ruby dragon bolts (e)", "Runite bolts",
+			"Toxic blowpipe", "Dragon dart", "Abyssal whip", "Rune arrow", "Scorching bow"})
+		{
+			kit.add(gear(n));
+		}
+		Optimizer opt = new Optimizer(kit, p, t);
+		opt.lock(Slots.WEAPON, kit.get(0));
+		Optimizer.Result r = opt.best(Optimizer.Group.RANGED);
+		assertTrue(uses(r.specPlan.best, "Zaryte crossbow"));
+		List<String> items = new ArrayList<>();
+		r.carried().forEach(g -> items.add(g.name()));
+		// the spec's bolts come along, and they're the enchanted ones its special attack needs
+		assertTrue(items.toString(), items.contains("Zaryte crossbow") && items.contains("Ruby dragon bolts (e)"));
+		assertTrue(items.toString(), !items.contains("Dragon arrow") && !items.contains("Runite bolts"));
+
+		// a blowpipe switch brings its darts
+		Target graardor = new Target(monster("General Graardor", null), new Target.Reductions());
+		Optimizer blowpipe = new Optimizer(Arrays.asList(gear("Abyssal whip"), gear("Toxic blowpipe"), gear("Dragon dart")), p, graardor);
+		blowpipe.setWeaponSwitch(Optimizer.Group.RANGED);
+		Optimizer.Result m = blowpipe.best(Optimizer.Group.MELEE);
+		assertEquals("Toxic blowpipe", m.weaponSwitch.weapon.name());
+		assertEquals("Dragon dart", m.weaponSwitch.dart.name());
+		assertTrue(m.carried().stream().anyMatch(g -> g.name().equals("Dragon dart")));
+
+		// "Wear it on every style" ammo stays on: the switch is a bow that fires it, not the stronger crossbow
+		Optimizer fixed = new Optimizer(kit, p, graardor);
+		Gear runeArrow = kit.get(8);
+		fixed.lock(Slots.AMMO, runeArrow);
+		fixed.setAmmoEverywhere(true);
+		fixed.setWeaponSwitch(Optimizer.Group.RANGED);
+		Optimizer.Result f = fixed.best(Optimizer.Group.MELEE);
+		assertEquals(runeArrow, f.loadout.get(Slots.AMMO));
+		assertTrue(f.weaponSwitch.ammo == null || f.weaponSwitch.ammo == runeArrow);
+	}
+
+	@Test
+	public void burnsSkipImmuneMonsters()
+	{
+		DpsCalc.Eval e = DpsCalc.evaluate(wear("Slash", "Burning claws"), maxed(true),
+			new Target(monster("General Graardor", null), null), true, true);
+		assertTrue(DpsCalc.specBurn("Burning claws", e, new Target(monster("General Graardor", null), null)) > 0);
+		assertEquals(0, DpsCalc.specBurn("Burning claws", e, new Target(monster("Cerberus", null), null)), 0);
+		assertEquals(0, DpsCalc.specBurn("Burning claws", e, new Target(monster("Tekton", null), null)), 0);
 	}
 
 	@Test

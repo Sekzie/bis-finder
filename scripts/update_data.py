@@ -223,6 +223,8 @@ def main():
             row["um"] = unmodelled
         if m["id"] in raid_tags:
             row["rt"] = raid_tags[m["id"]]
+        if (m.get("immunities") or {}).get("burn") in ("Normal", "Strong"):
+            row["bi"] = True  # "Weak" immunity only stops weaker burns than the special attacks we model
         if weak and weak.get("element"):
             row["we"], row["ws"] = weak["element"], weak.get("severity", 0)
         key = json.dumps({k: v for k, v in row.items() if k != "id"}, sort_keys=True)

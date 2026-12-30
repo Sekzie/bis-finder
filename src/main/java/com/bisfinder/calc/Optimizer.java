@@ -87,6 +87,18 @@ public final class Optimizer
 			return loadout.style;
 		}
 
+		/** The ammo the spec fires (from the ammo slot), or null when it fires none. */
+		public Gear ammo()
+		{
+			return firesAmmo(weapon) ? loadout.get(Slots.AMMO) : null;
+		}
+
+		/** The darts loaded in it when it's a blowpipe, or null. */
+		public Gear dart()
+		{
+			return loadout.loadedDart();
+		}
+
 		SpecOption(Gear weapon, int cost, DpsCalc.Eval eval, Loadout loadout)
 		{
 			this.weapon = weapon;
@@ -135,7 +147,10 @@ public final class Optimizer
 			return out;
 		}
 
-		/** What to carry besides the worn gear: the recommended spec weapons and the switch weapon (and its ammo). */
+		/**
+		 * What to carry besides the worn gear: the recommended spec weapons and the switch weapon, each with the ammo it
+		 * fires or the darts loaded in it. Anything already worn is left out.
+		 */
 		public List<Gear> carried()
 		{
 			List<Gear> out = new ArrayList<>();
@@ -143,18 +158,35 @@ public final class Optimizer
 			{
 				for (SpecOption o : specPlan.best.specs)
 				{
-					addOnce(out, o.weapon);
+					carry(out, o.weapon);
+					carry(out, o.ammo());
+					carry(out, o.dart());
 				}
 			}
 			if (weaponSwitch != null)
 			{
-				addOnce(out, weaponSwitch.weapon);
-				if (weaponSwitch.ammo != null && loadout.get(Slots.AMMO) != weaponSwitch.ammo)
-				{
-					addOnce(out, weaponSwitch.ammo);
-				}
+				carry(out, weaponSwitch.weapon);
+				carry(out, weaponSwitch.ammo);
+				carry(out, weaponSwitch.dart);
 			}
 			return out;
+		}
+
+		/** Adds an item to carry unless there is none, it's already worn (or loaded in the main weapon), or it's listed. */
+		private void carry(List<Gear> list, Gear g)
+		{
+			if (g == null || (loadout.loadedDart() != null && loadout.loadedDart().displayId == g.displayId))
+			{
+				return;
+			}
+			for (Gear w : worn())
+			{
+				if (w != null && w.displayId == g.displayId)
+				{
+					return;
+				}
+			}
+			addOnce(list, g);
 		}
 
 		/** Every item this setup uses: worn, loaded in a blowpipe, and carried. */
@@ -209,17 +241,20 @@ public final class Optimizer
 		public final Gear weapon;
 		/** Ammo it fires (worn in the ammo slot), or null. */
 		public final Gear ammo;
+		/** Darts loaded in it when it's a blowpipe, or null. */
+		public final Gear dart;
 		public final CombatStyle style;
 		/** Spell it casts (autocast), or null. */
 		public final Spell spell;
 		/** Its DPS in the main setup's armour. */
 		public final DpsCalc.Eval eval;
 
-		WeaponSwitch(Group group, Gear weapon, Gear ammo, CombatStyle style, Spell spell, DpsCalc.Eval eval)
+		WeaponSwitch(Group group, Gear weapon, Gear ammo, Gear dart, CombatStyle style, Spell spell, DpsCalc.Eval eval)
 		{
 			this.group = group;
 			this.weapon = weapon;
 			this.ammo = ammo;
+			this.dart = dart;
 			this.style = style;
 			this.spell = spell;
 			this.eval = eval;
@@ -972,9 +1007,7 @@ public final class Optimizer
 		{
 			return result;
 		}
-		Gear main = result.loadout.weapon();
-		boolean mainFiresAmmo = main != null && main.stats.am != null && main.stats.am.length > 0;
-		if (sw.ammo != null && !mainFiresAmmo && result.loadout.get(Slots.AMMO) != sw.ammo)
+		if (sw.ammo != null && !firesAmmo(result.loadout.weapon()) && result.loadout.get(Slots.AMMO) != sw.ammo)
 		{
 			// the switch's ammo has to be worn: it takes the ammo slot, so redo the numbers with it there
 			Loadout l = result.loadout.copy();
@@ -989,6 +1022,18 @@ public final class Optimizer
 		}
 		result.weaponSwitch = sw;
 		return result;
+	}
+
+	/** Whether a weapon fires something from the ammo slot. */
+	private static boolean firesAmmo(Gear weapon)
+	{
+		return weapon != null && weapon.stats.am != null && weapon.stats.am.length > 0;
+	}
+
+	/** A blowpipe with no darts to load can't be used. */
+	private boolean missingDarts(Gear weapon)
+	{
+		return weapon.name().contains("blowpipe") && bestDart == null;
 	}
 
 	/** Special energy (%) left for the planner after the defence reductions entered in the panel. */
@@ -1013,8 +1058,7 @@ public final class Optimizer
 		for (Gear w : bySlot.getOrDefault(Slots.WEAPON, new ArrayList<>()))
 		{
 			List<CombatStyle> styles = styles(w, group);
-			if (styles.isEmpty() || w.stats.category().isEmpty() || !ammoChoiceAllows(w, group)
-				|| (w.name().contains("blowpipe") && bestDart == null))
+			if (styles.isEmpty() || w.stats.category().isEmpty() || !ammoChoiceAllows(w, group) || missingDarts(w))
 			{
 				continue;
 			}
@@ -1025,10 +1069,15 @@ public final class Optimizer
 				l.set(Slots.SHIELD, null);
 			}
 			List<Gear> ammoOptions = new ArrayList<>();
-			boolean firesAmmo = w.stats.am != null && w.stats.am.length > 0;
+			boolean firesAmmo = firesAmmo(w);
 			if (firesAmmo)
 			{
 				ammoOptions.addAll(ammoFor(w, new ArrayList<>()));
+				if (ammoEverywhere && ammoLock != null)
+				{
+					// "Wear it on every style" keeps that ammo on, so the switch has to be able to fire it
+					ammoOptions.removeIf(a -> a.displayId != ammoLock.displayId);
+				}
 				if (ammoOptions.isEmpty())
 				{
 					continue;
@@ -1050,7 +1099,7 @@ public final class Optimizer
 						DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, false);
 						if (e.dps > 0 && (best == null || e.dps > best.eval.dps + 1e-9))
 						{
-							best = new WeaponSwitch(group, w, firesAmmo ? ammo : null, s, sp, e);
+							best = new WeaponSwitch(group, w, firesAmmo ? ammo : null, l.loadedDart(), s, sp, e);
 						}
 					}
 				}
@@ -1180,15 +1229,16 @@ public final class Optimizer
 			{
 				continue;
 			}
-			if ((w.name().equals("Toxic blowpipe") || w.name().equals("Blazing blowpipe")) && bestDart == null)
+			if (missingDarts(w))
 			{
 				continue;
 			}
 			Map<Integer, List<Gear>> cands = new HashMap<>(common);
-			if (group == Group.RANGED)
+			// (salamanders burn tar whichever style they use)
+			if (group == Group.RANGED || firesAmmo(w))
 			{
 				List<Gear> ammo = ammoFor(w, common.get(Slots.AMMO));
-				if (ammo.isEmpty() && w.stats.am != null && w.stats.am.length > 0)
+				if (ammo.isEmpty() && firesAmmo(w))
 				{
 					continue;
 				}
@@ -1351,8 +1401,10 @@ public final class Optimizer
 			{
 				continue;
 			}
-			List<CombatStyle> styles = styles(w, group);
-			if (styles.isEmpty() || !ammoChoiceAllows(w, group))
+			// these autocast staves have a spec of their own, cast like a powered staff's
+			List<CombatStyle> styles = group == Group.MAGIC && DpsCalc.SPELL_SPEC_STAVES.contains(w.name())
+				? CombatStyle.forCategory("Powered Staff") : styles(w, group);
+			if (styles.isEmpty() || !ammoChoiceAllows(w, group) || missingDarts(w))
 			{
 				continue;
 			}
@@ -1363,41 +1415,45 @@ public final class Optimizer
 			{
 				l.set(Slots.SHIELD, null);
 			}
-			if (w.stats.am != null && w.stats.am.length > 0)
+			if (w.name().equals("Dual macuahuitl") && !DpsCalc.bloodMoonSet(l))
 			{
-				Gear bestAmmo = null;
-				for (Gear a : ammoFor(w, new ArrayList<>()))
-				{
-					if (bestAmmo == null || a.stats.rangedStr() > bestAmmo.stats.rangedStr())
-					{
-						bestAmmo = a;
-					}
-				}
-				if (bestAmmo == null)
-				{
-					continue;
-				}
-				l.set(Slots.AMMO, bestAmmo);
+				continue; // its special attack comes from the full Blood Moon set
+			}
+			List<Gear> ammoOptions = new ArrayList<>();
+			if (firesAmmo(w))
+			{
+				ammoOptions.addAll(ammoFor(w, new ArrayList<>()));
+			}
+			else
+			{
+				ammoOptions.add(base.get(Slots.AMMO));
 			}
 			DpsCalc.Eval best = null;
 			CombatStyle bestStyle = null;
-			for (CombatStyle s : styles)
+			Gear bestAmmo = null;
+			for (Gear ammo : ammoOptions)
 			{
-				if (s.isAutocast())
+				l.set(Slots.AMMO, ammo);
+				for (CombatStyle s : styles)
 				{
-					continue;
-				}
-				l.style = s;
-				DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, true, false);
-				if (best == null || e.expected > best.expected)
-				{
-					best = e;
-					bestStyle = s;
+					if (s.isAutocast())
+					{
+						continue;
+					}
+					l.style = s;
+					DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, true, false);
+					if (best == null || e.expected > best.expected)
+					{
+						best = e;
+						bestStyle = s;
+						bestAmmo = ammo;
+					}
 				}
 			}
 			if (best != null && best.expected > 0)
 			{
 				l.style = bestStyle;
+				l.set(Slots.AMMO, bestAmmo);
 				out.add(new SpecOption(w, cost, best, l));
 			}
 		}

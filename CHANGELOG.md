@@ -5,9 +5,30 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 ## Unreleased
 
 ### Fixed
+- 34 monsters that take extra damage from every melee and ranged hit now do: gargoyles, naguas, the Moons of Peril,
+  Amoxliatl, Pest Control portals, shades and more. Their kill times were too long, by up to about 18%.
+- Osmumten's fang is more accurate inside Tombs of Amascut, where it rolls twice.
+- Vardorvis's Defence can't be lowered, so the spec planner no longer suggests a warhammer or maul against him. Several
+  other bosses now have their proper Defence limits, and the phase 2 Wardens no longer start with too much Defence.
+- Volatile, Eldritch and Accursed (a) staff special attacks are now suggested on the Magic tab.
+- Special attacks: blowpipes without darts and a Dual macuahuitl without the Blood Moon set are no longer suggested,
+  crossbow specs pick the best bolts for the spec, and Eye of Ayak's is timed correctly.
+- Burning claws' burn is left out for monsters that can't burn.
+- Ruby bolts do full effect damage to the Corporeal Beast, and less to the Gemstone Crab.
+- Twisted bow against the phase 2 Wardens, freezing spells against Maiden's Matomenos, the Tormented Demon, Maggot King,
+  Mad Angel and Hueycoatl phases, and a few rare item combinations match the wiki calculator more closely.
+- Show in bank and Inventory Setups include the bolts or darts your special attack and switch weapons need.
+- Weapon switch keeps your fixed ammo when "Wear it on every style" is ticked.
+- Show in bank tells you when RuneLite's Bank Tags plugin is off.
+- Your saved bank loads straight away when the plugin is turned on while you're logged in.
 - Nylocas Vasilias (Normal, Hard and Entry mode) now scales his health with your team size, as does the melee form of
   Nylocas Prinkipas in Hard mode. Before, they always had their full five-player health, so kill times were too long
   in smaller teams.
+
+### Added
+- Iban Blast, for Iban's staff.
+- Special attacks for the Magic longbow, Magic comp bow, Seercull, Arkan blade and Saradomin's blessed sword.
+- Dinh's bulwark's strength from defence, every blowpipe's darts, and the salamanders' magic style.
 
 ### Changed
 - Shorter, punchier description on the Plugin Hub.

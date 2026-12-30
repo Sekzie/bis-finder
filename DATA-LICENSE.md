@@ -25,6 +25,7 @@ wiki's free-text descriptions (for example each monster's attack styles and maxi
 
 | Snapshot date | Source |
 |---|---|
+| 2026-12-29 | same data (no upstream changes), with burn immunity added for monsters |
 | 2026-12-20 | osrs-dps-calc `cdn/json` (equipment, monsters, aliases) |
 
 RuneScape and Old School RuneScape are trademarks of Jagex Limited. This plugin is a fan-made tool and is not

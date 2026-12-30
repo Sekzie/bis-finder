@@ -98,27 +98,16 @@ final class HitDist
 		return d;
 	}
 
-	/** Applies {@code chance} of replacing each hit (accurate, or all hits) with {@code effect}. */
-	HitDist withProc(double chance, HitDist effect, boolean accurateOnly)
+	/** Replaces a hit with {@code effect}: with chance {@code onHit} when it lands and {@code onMiss} when it doesn't. */
+	HitDist withProc(double onHit, double onMiss, HitDist effect)
 	{
 		double procMass = 0;
-		for (double v : acc)
-		{
-			procMass += v * chance;
-		}
-		if (!accurateOnly)
-		{
-			for (double v : miss)
-			{
-				procMass += v * chance;
-			}
-		}
-		int size = Math.max(acc.length, effect.acc.length);
-		HitDist d = new HitDist(size);
+		HitDist d = new HitDist(Math.max(acc.length, effect.acc.length));
 		for (int i = 0; i < acc.length; i++)
 		{
-			d.acc[i] += acc[i] * (1 - chance);
-			d.miss[i] += miss[i] * (accurateOnly ? 1 : (1 - chance));
+			procMass += acc[i] * onHit + miss[i] * onMiss;
+			d.acc[i] += acc[i] * (1 - onHit);
+			d.miss[i] += miss[i] * (1 - onMiss);
 		}
 		for (int i = 0; i < effect.acc.length; i++)
 		{
@@ -127,23 +116,32 @@ final class HitDist
 		return d;
 	}
 
-	/** Per-hit proc that adds a flat amount of damage. */
-	HitDist withBonusProc(double chance, int bonus, boolean accurateOnly)
+	/** Adds {@code bonus} damage: with chance {@code onHit} when the hit lands and {@code onMiss} when it doesn't. */
+	HitDist withBonusProc(double onHit, double onMiss, int bonus)
 	{
 		HitDist d = new HitDist(acc.length + bonus);
 		for (int i = 0; i < acc.length; i++)
 		{
-			d.acc[i] += acc[i] * (1 - chance);
-			d.acc[i + bonus] += acc[i] * chance;
-			if (accurateOnly)
-			{
-				d.miss[i] += miss[i];
-			}
-			else
-			{
-				d.miss[i] += miss[i] * (1 - chance);
-				d.acc[i + bonus] += miss[i] * chance;
-			}
+			d.acc[i] += acc[i] * (1 - onHit);
+			d.acc[i + bonus] += acc[i] * onHit;
+			d.miss[i] += miss[i] * (1 - onMiss);
+			d.miss[i + bonus] += miss[i] * onMiss;
+		}
+		return d;
+	}
+
+	/** The same hits given that the hit lands (no misses); unchanged if it never can. */
+	HitDist accurateOnly()
+	{
+		double p = accuracy();
+		if (p <= 0)
+		{
+			return this;
+		}
+		HitDist d = new HitDist(acc.length);
+		for (int i = 0; i < acc.length; i++)
+		{
+			d.acc[i] = acc[i] / p;
 		}
 		return d;
 	}

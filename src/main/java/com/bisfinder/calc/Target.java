@@ -306,9 +306,10 @@ public final class Target
 			skills[4] = lerp(cur, max, 0, v[2][0], v[2][1]);
 		}
 
-		int floor = defenceFloor(m);
 		int def = skills[4];
 		int mag = skills[3];
+		// a floor only stops drains: it never raises a Defence that's already below it
+		int floor = Math.min(def, defenceFloor(m, def));
 		int baseDef = def;
 		if (r != null)
 		{
@@ -552,20 +553,33 @@ public final class Target
 		return newHp;
 	}
 
-	/** Some bosses can't have their defence drained below a floor. */
-	private static int defenceFloor(Monster m)
+	/** Some bosses can't have their defence drained below a floor. {@code def} is the Defence before any drains. */
+	private static int defenceFloor(Monster m, int def)
 	{
+		if (m.id >= 11761 && m.id <= 11764)
+		{
+			return 120; // Wardens in their last phase (they can be drained freely before it)
+		}
+		if (m.id == 16677)
+		{
+			return 150; // Ocellus from phase 3 on
+		}
 		switch (m.n)
 		{
 			case "Verzik Vitur":
 			case "Vardorvis":
-				return m.def;
+				return def; // can't be drained at all
+			case "Archive Guardian":
+			case "Bork":
+			case "Ezekiel":
+			case "Moia":
+			case "Xarth":
+			case "Ocellus":
+				return def * 6 / 10;
 			case "Sotetseg":
 				return 100;
 			case "The Nightmare":
 			case "Phosani's Nightmare":
-			case "Tumeken's Warden":
-			case "Elidinis' Warden":
 			case "Hueycoatl":
 			case "The Hueycoatl":
 				return 120;
@@ -573,6 +587,7 @@ public final class Target
 				return 70;
 			case "Ba-Ba":
 			case "Kephri":
+			case "Obelisk (Tombs of Amascut)":
 				return 60;
 			case "Zebak":
 				return 50;
