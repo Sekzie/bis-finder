@@ -145,6 +145,35 @@ public class CalcTest
 	}
 
 	@Test
+	public void pvpOnlyGearIsLeftOut()
+	{
+		for (String n : new String[]{"Dark bow (bh)", "Barrelchest anchor (bh)", "Vesta's longsword (bh)", "Corrupted zuriel's hood (bh)",
+			"Vesta's blighted longsword", "Statius's warhammer (Deadman Mode)", "Starter sword"})
+		{
+			assertTrue(n, gear(n).stats.pvpOnly());
+		}
+		for (String n : new String[]{"Dark bow", "Barrelchest anchor", "Voidwaker (Deadman)", "Dark bow (Deadman)", "Void knight top (or)",
+			"Craw's bow", "Corrupted halberd (basic)"})
+		{
+			assertTrue(n, !gear(n).stats.pvpOnly());
+		}
+		// a new (bh) item isn't taken for its normal version
+		assertEquals(null, data.byName("Abyssal whip (bh)"));
+	}
+
+	@Test
+	public void ornamentedItemsCountAsTheirBase()
+	{
+		assertEquals(gear("Dark bow").name(), gear("Dark bow (Deadman)").name());
+		assertEquals(gear("Toxic Staff of the Dead").name(), gear("Toxic staff (Deadman)").name());
+		for (String n : new String[]{"Void melee helm", "Void ranger helm", "Void mage helm", "Void knight top", "Void knight robe",
+			"Elite void top", "Elite void robe", "Void knight gloves"})
+		{
+			assertEquals(n, gear(n + " (or)").name());
+		}
+	}
+
+	@Test
 	public void raidScaling()
 	{
 		Monster akkha = monster("Akkha", null);

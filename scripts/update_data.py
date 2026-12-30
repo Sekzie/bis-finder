@@ -160,10 +160,16 @@ def parse_attacks(m):
     return attacks, unmodelled
 
 
+# Ornamented items the calculator's alias list leaves out: Deadman dark bow and toxic staff of the dead.
+EXTRA_ALIASES = {29611: 11235, 33036: 12904, 33035: 12902}
+
+
 def main():
     equipment = json.loads(fetch(RAW + "/cdn/json/equipment.json"))
     monsters = json.loads(fetch(RAW + "/cdn/json/monsters.json"))
     aliases = {int(k): v for k, v in json.loads(fetch(RAW + "/cdn/json/equipment_aliases.json")).items()}
+    for item, base in EXTRA_ALIASES.items():
+        aliases.setdefault(item, base)
     ammo = parse_ammo_table(fetch(RAW + "/src/lib/Equipment.ts"))
     bosses = wiki_boss_names()
     raid_tags = parse_id_lists(fetch(RAW + "/src/lib/constants.ts"))

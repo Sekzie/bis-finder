@@ -31,6 +31,11 @@
 - Effects list: with a Twinflame staff (or Mystic smoke staff) the +10% standard-spell note says "Smoke battlestaff".
   It should name the staff actually worn (DpsCalc.java, the smokeStaff() note). Parked by the user for now.
 
+## Done in v0.3.40
+- PvP-only gear is never used (Equip.pvpOnly): all "(bh)" gear, Vesta's blighted longsword, "(Deadman Mode)" gear and the
+  Deadman starter kit. The wiki says these only work in PvP areas or modes. "(Deadman)" recolours stay: they work everywhere.
+- Dark bow (Deadman) and Toxic staff (Deadman) are linked to their normal versions (EXTRA_ALIASES in update_data.py).
+
 ## Done in v0.3.39
 - Plugin Hub tile description: "Best-in-slot gear for any monster, from your bank." The v0.3.37 one didn't fit after all:
   drawn with the Hub's tile layout (235 px list, two lines), it stopped at "finder, built".

@@ -5,6 +5,13 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 ## Unreleased
 
 ### Fixed
+- Gear that only works in PvP is never suggested: Bounty Hunter (bh) weapons and armour, Vesta's blighted longsword and
+  Deadman Mode gear.
+- The Deadman dark bow and Deadman toxic staff count as their normal versions, special attacks included.
+
+## 0.3.38 (waiting for Plugin Hub approval)
+
+### Fixed
 - 34 monsters that take extra damage from every melee and ranged hit now do: gargoyles, naguas, the Moons of Peril,
   Amoxliatl, Pest Control portals, shades and more. Their kill times were too long, by up to about 18%.
 - Osmumten's fang is more accurate inside Tombs of Amascut, where it rolls twice.

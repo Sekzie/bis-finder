@@ -25,7 +25,7 @@ public final class GameData
 	private final Map<Integer, Integer> aliases;
 	private final Map<String, Equip> byName = new HashMap<>();
 	/** Variant suffixes whose items share their base item's stats (ornament kits, locked, Deadman, ...). */
-	private static final String[] VARIANT_SUFFIXES = {" (or)", " (l)", " (deadman)", " (cr)", " (bh)", " (g)", " (t)", " (h1)",
+	private static final String[] VARIANT_SUFFIXES = {" (or)", " (l)", " (deadman)", " (cr)", " (g)", " (t)", " (h1)",
 		" (h2)", " (h3)", " (h4)", " (h5)", " (Last Man Standing)"};
 
 	/** Loads the bundled monster, item and alias data. */

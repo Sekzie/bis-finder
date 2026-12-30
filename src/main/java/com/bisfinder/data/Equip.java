@@ -46,6 +46,21 @@ public final class Equip
 		return cn != null ? cn : n;
 	}
 
+	/**
+	 * Whether the item only works in PvP areas or modes, so it's no use against monsters: Bounty Hunter "(bh)" gear, Vesta's
+	 * blighted longsword, and Deadman Mode's own gear. "(Deadman)" items are ornamented normal items and work everywhere.
+	 */
+	public boolean pvpOnly()
+	{
+		if (n == null)
+		{
+			return false;
+		}
+		String lower = n.toLowerCase();
+		return lower.contains("(bh)") || lower.contains("(deadman mode)") || lower.startsWith("vesta's blighted longsword")
+			|| lower.matches("starter (sword|bow|staff|cape)");
+	}
+
 	/** Version ("Charged", "Inactive", ...), or "" if none. */
 	public String version()
 	{

@@ -907,6 +907,10 @@ public class BisFinderPlugin extends Plugin
 					fromRuneLite++;
 				}
 			}
+			if (e.pvpOnly())
+			{
+				continue;
+			}
 			Equip stats = charge ? data.charged(e) : e;
 			String name = itemManager.getItemComposition(id).getName();
 			Gear g = new Gear(id, name, stats);
