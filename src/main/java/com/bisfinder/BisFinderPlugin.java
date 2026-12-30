@@ -71,7 +71,7 @@ import net.runelite.client.ui.NavigationButton;
 @PluginDependency(BankTagsPlugin.class)
 @PluginDescriptor(
 	name = "BIS Finder",
-	description = "The most comprehensive best-in-slot finder, built from your own bank",
+	description = "Best-in-slot gear for any monster, from your bank",
 	tags = {"bis", "dps", "gear", "setup", "boss", "bank", "pvm", "loadout", "tank", "spec"}
 )
 public class BisFinderPlugin extends Plugin

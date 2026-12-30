@@ -31,6 +31,10 @@
 - Effects list: with a Twinflame staff (or Mystic smoke staff) the +10% standard-spell note says "Smoke battlestaff".
   It should name the staff actually worn (DpsCalc.java, the smokeStaff() note). Parked by the user for now.
 
+## Done in v0.3.39
+- Plugin Hub tile description: "Best-in-slot gear for any monster, from your bank." The v0.3.37 one didn't fit after all:
+  drawn with the Hub's tile layout (235 px list, two lines), it stopped at "finder, built".
+
 ## Done in v0.3.38 (full check before the first Hub update)
 Read the wiki calculator's formula code side by side with ours (PlayerVsNPCCalc, BaseCalc, Equipment, bolts, claws,
 scaling, NPCVsPlayerCalc). Its formulas and data are unchanged since our review, but these were ported wrongly or missed:
