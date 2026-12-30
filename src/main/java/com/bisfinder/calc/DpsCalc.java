@@ -1528,7 +1528,7 @@ public final class DpsCalc
 		if (smokeStaff() && l.spell != null && l.spell.book == Spell.Book.STANDARD)
 		{
 			additive += 10;
-			note("Smoke battlestaff: +10% accuracy and damage (standard spells)");
+			note(wn + ": +10% accuracy and damage (standard spells)");
 		}
 		if (additive != 0)
 		{

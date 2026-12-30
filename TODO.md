@@ -28,8 +28,10 @@
 - Never copy code from osrs-dps-calc (ours is an independent Java reimplementation). Record the date of each data snapshot.
 
 ## Queued for next update
-- Effects list: with a Twinflame staff (or Mystic smoke staff) the +10% standard-spell note says "Smoke battlestaff".
-  It should name the staff actually worn (DpsCalc.java, the smokeStaff() note). Parked by the user for now.
+(nothing)
+
+## Done in v0.3.41
+- The +10% standard-spell note names the staff worn (Twinflame, Mystic smoke or Smoke battlestaff). Label only, same maths.
 
 ## Done in v0.3.40
 - PvP-only gear is never used (Equip.pvpOnly): all "(bh)" gear, Vesta's blighted longsword, "(Deadman Mode)" gear and the

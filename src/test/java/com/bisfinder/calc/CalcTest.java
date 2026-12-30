@@ -323,6 +323,16 @@ public class CalcTest
 	}
 
 	@Test
+	public void standardSpellBonusNamesTheStaffWorn()
+	{
+		for (String staff : new String[]{"Twinflame staff", "Mystic smoke staff", "Smoke battlestaff"})
+		{
+			List<String> notes = cast(staff, Spell.FIRE_WAVE, maxed(false), "General Graardor", null).notes;
+			assertTrue(notes.toString(), notes.contains(staff + ": +10% accuracy and damage (standard spells)"));
+		}
+	}
+
+	@Test
 	public void ibansStaffCastsIbanBlast()
 	{
 		PlayerSetup p = maxed(false);
