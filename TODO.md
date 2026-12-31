@@ -29,7 +29,46 @@
 - Never copy code from osrs-dps-calc (ours is an independent Java reimplementation). Record the date of each data snapshot.
 
 ## Queued for next update
-(nothing)
+Plan from the first outside tester's feedback (2026-12-30). Batches in order; each is its own version.
+
+### Batch 1: wrong or missing today
+- [ ] Boosts on by default. A fresh install has every potion and prayer off, so results are far too low (Sarachnis, max melee:
+      8.6 DPS / 48s, against 14.1 / 30s boosted). Defaults: super combat, ranging potion, best owned magic boost, prayers on
+      Auto (best). Reset All goes back to these, not to "none". Existing users: switch once, only if every boost is still off.
+- [ ] Sarachnis overhead: we say Protect from Missiles, but in melee range she only uses melee (wiki). Add her to
+      MELEE_WHEN_CLOSE, then check the other bosses that have both melee and ranged / magic attacks for the same mistake.
+- [ ] Crimson kisten spec (Brutal Swing, 50%): four accuracy rolls; 1/2/3/4 passes = 70-110 / 90-130 / 110-150 / 130-170% of
+      max hit; guaranteed hits count as four. Hand calculation at Sarachnis: about 64 average, the same as Dragon claws.
+- [ ] Special attack section shows time saved, not average kill time: "Elder maul: saves 8.2s", "2nd, if the 1st lands: saves
+      N s more", "Dragon claws x2: saves 6.2s". Misses stay included. Also for the runners-up and skipped weapons.
+- [ ] README for players: move "Keeping the data current" and "Building" to docs/MAINTAINING.md; fold Licence into one line under
+      Data and credits (keep the CC BY-NC-SA credit, the licence links and the Jagex line).
+
+### Batch 2: spec energy
+- [ ] "Spec energy at the start" setting (100% default). The planner always assumes a full bar, which is wrong for the
+      Colosseum and for back-to-back slayer kills.
+- [ ] Energy regenerating during the kill (10% per 30s, Lightbearer twice as fast), so a spec that comes late is used at the HP
+      left by then. A late defence spec should lose to claws by itself.
+
+### Batch 3: boss knowledge
+- [ ] Minions in damage taken. Sarachnis: one magic (8715) and one melee (8714) spawn at 66% and again at 33%. Balanced picks
+      Torva there, the worst of the three sets against the magic spawn: 1.30 damage/s, Inquisitor's 0.95, Masori (f) 0.38.
+- [ ] Aranea boots: being stuck in the web is lost attack time (Sarachnis: 6 ticks after every 4 attacks). The boots cost
+      about 2% DPS. Also Araxxor (ranged attack, enrage cleave), Venenatis / Spindel, Verzik P3: check each on the wiki.
+- [ ] Colosseum: no blessing in the ammo slot when you own arrows for your ranged switch (wiki: arrows, a blessing only with a
+      blowpipe). Same whenever Weapon switch is set to a ranged weapon that fires from the slot.
+- [ ] Trade-off line under the result: what the Balanced setup would cost and save ("+2s per kill, 15 less damage taken").
+
+### Batch 4: compare with the wiki's strategy pages
+- [ ] Script (not shipped): read the Recommended equipment tables on the wiki's 105 strategy pages that have one, run our search
+      with every item available, and list where our pick isn't in the wiki's top rows. Sort into: our bug, a mechanic we don't
+      model, or a real difference (cost, inventory space). Fix by how many bosses each cause affects.
+
+### Batch 5: showing it off
+- [ ] README how-to: one boss from start to finish with screenshots or a GIF, and what sets the plugin apart near the top.
+
+Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
+judge whether a switch is worth its slot.
 
 ## Done in v0.3.42
 - The Plugin Hub list shows the version number, not the commit hash: `version` is set in runelite-plugin.properties too.
