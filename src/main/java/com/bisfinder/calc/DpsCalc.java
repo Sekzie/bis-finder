@@ -37,7 +37,7 @@ public final class DpsCalc
 				"Accursed sceptre (a)", "Arclight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
 				"Blazing blowpipe", "Webweaver bow", "Magic shortbow (i)", "Ancient godsword", "Armadyl godsword",
 				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak",
-				"Crimson kisten"},
+				"Crimson kisten", "Zorya's tome", "Ursine chainmace", "Tonalztics of Ralos"},
 			{"55", "Magic shortbow", "Dark bow", "Eldritch Nightmare staff", "Volatile Nightmare staff", "Dragon scimitar"},
 			{"60", "Granite hammer"},
 			{"65", "Heavy ballista", "Light ballista", "Saradomin's blessed sword"},
@@ -553,7 +553,25 @@ public final class DpsCalc
 	/** Yama's Glyphic Attenuation phase. */
 	private boolean glyphic()
 	{
+		return prayerScaled(t);
+	}
+
+	/** Whether damage goes up with your prayer bonus: Yama's Glyphic Attenuation phase. */
+	static boolean prayerScaled(Target t)
+	{
 		return t.base.v != null && t.base.v.contains("Glyphic Attenuation");
+	}
+
+	/** Ranged weapons that hit harder with melee strength, not ranged strength. */
+	static boolean strengthScaled(Gear weapon)
+	{
+		return weapon != null && (weapon.name().equals("Eclipse atlatl") || weapon.name().equals("Hunter's spear"));
+	}
+
+	/** Weapons that get strength from your defence bonuses. */
+	static boolean defenceScaled(Gear weapon)
+	{
+		return weapon != null && (weapon.name().equals("Dinh's bulwark") || weapon.name().equals("Dinh's blazing bulwark"));
 	}
 
 	/** Yama's Glyphic Attenuation: damage scales with the player's prayer bonus. */
@@ -682,7 +700,7 @@ public final class DpsCalc
 			str -= 22;
 			aStab -= 50;
 		}
-		if (wn.equals("Dinh's bulwark") || wn.equals("Dinh's blazing bulwark"))
+		if (defenceScaled(weapon))
 		{
 			int defences = 0;
 			for (int slot = 0; slot < Slots.COUNT; slot++)
@@ -795,7 +813,7 @@ public final class DpsCalc
 		if (spec)
 		{
 			if (wearing("Dragon claws", "Dragon dagger", "Dragon halberd", "Dragon longsword", "Dragon scimitar",
-				"Crystal halberd", "Abyssal dagger", "Saradomin sword", "Arkan blade") || godsword())
+				"Crystal halberd", "Abyssal dagger", "Saradomin sword", "Arkan blade", "Ursine chainmace") || godsword())
 			{
 				return Type.SLASH;
 			}
@@ -994,7 +1012,7 @@ public final class DpsCalc
 		}
 		if (spec)
 		{
-			if (godsword())
+			if (godsword() || wearing("Ursine chainmace"))
 			{
 				roll *= 2;
 			}
@@ -1300,6 +1318,10 @@ public final class DpsCalc
 			{
 				roll = roll * 5 / 4;
 			}
+			else if (wearing("Tonalztics of Ralos"))
+			{
+				roll = roll * 3 / 2;
+			}
 		}
 		return roll;
 	}
@@ -1307,7 +1329,7 @@ public final class DpsCalc
 	/** Ranged {min, max} hit, with all strength and damage boosts (and special weapons like holy water). */
 	private int[] rangedMaxHit()
 	{
-		boolean strScaling = wearing("Eclipse atlatl", "Hunter's spear");
+		boolean strScaling = strengthScaled(weapon);
 		int lvl = strScaling ? p.strength : p.ranged;
 
 		if (wearing("Holy water"))
@@ -1585,6 +1607,10 @@ public final class DpsCalc
 			else if (wearing("Eye of Ayak"))
 			{
 				roll *= 2;
+			}
+			else if (wearing("Zorya's tome"))
+			{
+				roll = roll * 5 / 2;
 			}
 		}
 		String element = l.spell == null ? null : l.spell.element;
@@ -2002,7 +2028,7 @@ public final class DpsCalc
 		{
 			return true;
 		}
-		if (melee() && AVIANSIE_IDS.contains(t.id) && !category.equals("Salamander"))
+		if (melee() && AVIANSIE_IDS.contains(t.id) && !category.equals("Salamander") && !category.equals("Polearm"))
 		{
 			return true;
 		}
@@ -2198,7 +2224,7 @@ public final class DpsCalc
 
 		if (type == Type.RANGED && wearing("Tonalztics of Ralos") && weapon != null && "Charged".equals(weapon.stats.version()))
 		{
-			splats.add(std);
+			splats.add(spec ? HitDist.linear(secondRalosHit(acc), min, max) : std);
 		}
 		if (type == Type.RANGED && wearing("Dark bow"))
 		{
@@ -2882,13 +2908,36 @@ public final class DpsCalc
 		return d;
 	}
 
+	/** The Tonalztics special's second hit: the first one lowers Defence if it lands, so the second is likelier to land then. */
+	private double secondRalosHit(double first)
+	{
+		Target.Reductions r = t.reductions();
+		r.ralos++;
+		DpsCalc after = new DpsCalc(l, p, t.withReductions(r), true, false);
+		return first * after.hitChance(after.attackRoll(), after.defenceRoll()) + (1 - first) * first;
+	}
+
+	/** Boosted casts a landed Zorya's tome special adds, and the ticks each takes. They roll like the special itself. */
+	static final int ZORYA_CASTS = 3;
+	static final int ZORYA_CAST_TICKS = 2;
+
+	/** How many boosted casts one use of this special leads to on average (Zorya's tome only). */
+	static double extraCasts(Gear weapon, Eval spec)
+	{
+		return weapon.name().equals("Zorya's tome") ? ZORYA_CASTS * spec.accuracy : 0;
+	}
+
 	/**
 	 * Average burn damage a special attack adds on top of its hits (not part of {@link Eval#expected}, as it lands over the
-	 * next seconds): Burning claws (each of three hitsplats can burn for 10, at 15%, 30% or 45% depending on which accuracy
+	 * next seconds): the Ursine chainmace (20 on a hit), Burning claws (each of three hitsplats can burn for 10, at 15%, 30% or 45% depending on which accuracy
 	 * roll landed) and the Arkan blade (10 on a hit). 0 for monsters immune to burning.
 	 */
 	static double specBurn(String weapon, Eval e, Target t)
 	{
+		if (weapon.equals("Ursine chainmace"))
+		{
+			return 20 * e.accuracy; // over 6 seconds, and not a burn: nothing is immune
+		}
 		if (t.base.bi || TEKTON_IDS.contains(t.id) || DUSK_IDS.contains(t.id) || GLOWING_CRYSTAL_IDS.contains(t.id)
 			|| CYCLOPES_IDS.contains(t.id))
 		{

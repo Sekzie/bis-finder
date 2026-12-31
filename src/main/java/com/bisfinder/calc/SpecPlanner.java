@@ -61,7 +61,7 @@ public final class SpecPlanner
 	/** What a special attack does to the monster's Defence. */
 	enum Kind
 	{
-		DAMAGE, DWH, ELDER_MAUL, BGS, ARCLIGHT, EMBERLIGHT, ACCURSED;
+		DAMAGE, DWH, ELDER_MAUL, BGS, ARCLIGHT, EMBERLIGHT, ACCURSED, RALOS;
 
 		/** True for every spec except plain damage specs. */
 		boolean lowersDefence()
@@ -333,6 +333,10 @@ public final class SpecPlanner
 		if (n.equals("Emberlight"))
 		{
 			return Kind.EMBERLIGHT;
+		}
+		if (n.equals("Tonalztics of Ralos"))
+		{
+			return Kind.RALOS;
 		}
 		if (n.startsWith("Accursed sceptre") && !t.reductions().accursed)
 		{
@@ -612,7 +616,7 @@ public final class SpecPlanner
 			double[] landed = new double[1];
 			states = advance(states, seq.get(i), landed);
 			land[i] = landed[0];
-			energy.use(seq.get(i).cost, seq.get(i).eval.speed);
+			energy.use(seq.get(i).cost, ticks(seq.get(i), seq.get(i).eval));
 		}
 		double ttk = 0;
 		for (State s : states)
@@ -639,11 +643,17 @@ public final class SpecPlanner
 			landed[0] += s.prob * landChance(e);
 			for (Branch b : branches(o, s.r, s.hpLeft))
 			{
-				add(next, new State(b.r, s.hpLeft - b.damage, s.seconds + e.speed * SECONDS_PER_TICK, s.prob * b.prob, b.missed));
+				add(next, new State(b.r, s.hpLeft - b.damage, s.seconds + ticks(o, e) * SECONDS_PER_TICK, s.prob * b.prob, b.missed));
 			}
 		}
 		landed[0] = alive > 0 ? landed[0] / alive : 0;
 		return next;
+	}
+
+	/** Ticks a spec takes on average, with the boosted casts it can lead to. */
+	private static double ticks(Optimizer.SpecOption o, DpsCalc.Eval e)
+	{
+		return e.speed + DpsCalc.extraCasts(o.weapon, e) * DpsCalc.ZORYA_CAST_TICKS;
 	}
 
 	/** One way a spec can go: its chance, the Defence it leaves and the damage it deals. */
@@ -686,6 +696,37 @@ public final class SpecPlanner
 		DpsCalc.Eval e = specEval(o, from, hp);
 		double hit = landChance(e);
 		double burn = DpsCalc.specBurn(o.weapon.name(), e, t);
+		if (DpsCalc.extraCasts(o.weapon, e) > 0 && e.damagePmf != null)
+		{
+			// a special that lands is followed by boosted casts with the same rolls: all of it as one amount of damage
+			double[] landed = e.damagePmf.clone();
+			landed[0] = Math.max(0, landed[0] - (1 - e.accuracy));
+			double[] total = landed;
+			for (int i = 0; i < DpsCalc.ZORYA_CASTS; i++)
+			{
+				total = add(total, e.damagePmf);
+			}
+			total[0] += 1 - e.accuracy;
+			out.add(new Branch(1, from, e.expected * (1 + DpsCalc.extraCasts(o.weapon, e)), total, 0, false));
+			return out;
+		}
+		if (kind == Kind.RALOS && e.accuracy > 0)
+		{
+			// two hits, each lowering Defence when it lands: the second is likelier to land after the first
+			Target.Reductions one = from.copy();
+			one.ralos++;
+			Target.Reductions two = one.copy();
+			two.ralos++;
+			double first = e.accuracy;
+			double second = specEval(o, one, hp).accuracy;
+			double both = first * second;
+			double single = first * (1 - second) + (1 - first) * first;
+			double each = e.expected / (2 * both + single);
+			out.add(new Branch(1 - both - single, from, 0, null, 0, true));
+			out.add(new Branch(single, one, each, null, 0, false));
+			out.add(new Branch(both, two, 2 * each, null, 0, false));
+			return out;
+		}
 		if (!kind.lowersDefence() || hit <= 0)
 		{
 			out.add(new Branch(1, from, e.expected + burn, e.damagePmf, burn, kind.lowersDefence()));
@@ -745,6 +786,20 @@ public final class SpecPlanner
 			}
 		}
 		out.add(new Branch(hit, r, (e.expected + burn) / hit, landed, burn / hit, false));
+		return out;
+	}
+
+	/** The chance of each total of two amounts of damage. */
+	private static double[] add(double[] a, double[] b)
+	{
+		double[] out = new double[a.length + b.length - 1];
+		for (int i = 0; i < a.length; i++)
+		{
+			for (int k = 0; a[i] > 0 && k < b.length; k++)
+			{
+				out[i + k] += a[i] * b[k];
+			}
+		}
 		return out;
 	}
 
@@ -896,7 +951,7 @@ public final class SpecPlanner
 			fights = after.get(pickAttacks);
 			energy.pass(pickAttacks * setup.speed);
 			later.add(new Step(pick, pickSaves, false, energy.now * SECONDS_PER_TICK, fights.alive(), fights.lands(pick)));
-			energy.use(pick.cost, pick.eval.speed);
+			energy.use(pick.cost, ticks(pick, pick.eval));
 			fights = fights.after(pick);
 		}
 		return later.isEmpty() ? opening : new Plan(opening, later);
@@ -911,7 +966,7 @@ public final class SpecPlanner
 		{
 			out = new double[points + 1];
 			MainSetup now = main(r);
-			double seconds = specEval(o, r, t.hp).speed * SECONDS_PER_TICK;
+			double seconds = ticks(o, specEval(o, r, t.hp)) * SECONDS_PER_TICK;
 			for (int i = 1; i <= points; i++)
 			{
 				double hp = i * pointHp;
@@ -1175,6 +1230,7 @@ public final class SpecPlanner
 			planned[kind(o.weapon, t).ordinal()]++;
 		}
 		planned[Kind.DAMAGE.ordinal()] = 0;
+		planned[Kind.RALOS.ordinal()] *= 2; // two hits each
 		planned[Kind.BGS.ordinal()] = Math.min(1, planned[Kind.BGS.ordinal()]); // outcomes only say whether a BGS hit
 		if (Arrays.stream(planned).sum() == 0)
 		{
@@ -1189,6 +1245,7 @@ public final class SpecPlanner
 			landed[Kind.DWH.ordinal()] = s.r.dwh - start.dwh;
 			landed[Kind.ARCLIGHT.ordinal()] = s.r.arclight - start.arclight;
 			landed[Kind.EMBERLIGHT.ordinal()] = s.r.emberlight - start.emberlight;
+			landed[Kind.RALOS.ordinal()] = s.r.ralos - start.ralos;
 			landed[Kind.ACCURSED.ordinal()] = s.r.accursed && !start.accursed ? 1 : 0;
 			// a missed BGS on Tekton still drains 10, but that's not a landed spec
 			landed[Kind.BGS.ordinal()] = s.r.bgsDamage - start.bgsDamage > (t.name.startsWith("Tekton") ? 10 : 0) ? 1 : 0;
@@ -1217,6 +1274,7 @@ public final class SpecPlanner
 				+ landedPart(parts, "Arclight", landed[Kind.ARCLIGHT.ordinal()])
 				+ landedPart(parts, "Emberlight", landed[Kind.EMBERLIGHT.ordinal()])
 				+ landedPart(parts, "Accursed sceptre", landed[Kind.ACCURSED.ordinal()])
+				+ landedPart(parts, "Tonalztics hit", landed[Kind.RALOS.ordinal()])
 				+ landedPart(parts, "BGS", landed[Kind.BGS.ordinal()]);
 			boolean bgs = landed[Kind.BGS.ordinal()] > 0;
 			list.add(new Outcome(String.join(" + ", parts), count > 1, bgs, g[0], g[2], g[3], g[1] / g[0]));

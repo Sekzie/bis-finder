@@ -5,6 +5,12 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 ## Unreleased
 
 ### Added
+- Protective gear is worn where a monster calls for it, with a warning when you don't own any: mirror or V's shield for
+  basilisks and cockatrices, breath-blocking shields for wyverns, earmuffs, nose pegs and facemasks (or a Slayer helmet),
+  Karuulm boots until you've done the elite Kourend diary, insulated boots for killerwatts, slayer gloves for fever
+  spiders, reinforced goggles for sourhogs and the tortugan shield for gryphons.
+- Special attacks: Zorya's tome (with the boosted casts that follow it), Ursine chainmace and Tonalztics of Ralos.
+- A reminder to bring an antifire potion or shield when a monster breathes dragonfire.
 - Sarachnis's spawns count in damage taken. Her magic spawns get past Protect from Melee, so Balanced and Max defence
   now value magic defence there.
 - Aranea boots: worn for melee at Sarachnis, where her web would cost you about a quarter of your attacks. They also stop
@@ -14,6 +20,15 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 - In the Fortis Colosseum, arrows for your ranged switch go in the ammo slot instead of a blessing.
 
 ### Fixed
+- The search now finds the true best setup. It changed one or two slots at a time, which could miss a max hit that takes
+  three: up to about 3% more damage with end-game melee gear at bosses like Sol Heredit, K'ril and Tormented Demons.
+  Balanced and Max defence are fixed too.
+- Eclipse atlatl setups use melee strength gear such as the Infernal cape, as its damage comes from melee strength.
+- Slots aren't left empty when you own something that costs no damage, like plain platelegs with a whip.
+- Kurasks: crossbows and bows fall back to broad ammo when you also own stronger ammo that can't hurt them.
+- Halberds can hit Aviansies.
+- Defence can't be lowered below 60 on the Doom of Mokhaiotl or 125 on the Phantom Muspah, and the Maggot King gets his
+  back after every screech, so damage specs are suggested there.
 - Damage taken from about 30 bosses whose max hits were wrong, such as Vardorvis, Callisto, the Abyssal Sire, TzTok-Jad,
   Nex, General Graardor, Sarachnis, the Corporeal Beast and the Kalphite Queen.
 - Vardorvis, the Abyssal Sire, the Mad Angel and the Corporeal Beast still hurt you through prayer.

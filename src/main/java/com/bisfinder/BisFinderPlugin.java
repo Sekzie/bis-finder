@@ -843,6 +843,7 @@ public class BisFinderPlugin extends Plugin
 		p.onSlayerTask = req.onTask;
 		p.inWilderness = req.inWilderness;
 		p.kandarinDiary = config.kandarinDiary();
+		p.karuulmSafe = client.getVarbitValue(VarbitID.KOUREND_DIARY_ELITE_COMPLETE) == 1;
 		p.ancients = config.ancients();
 		p.arceuus = config.arceuus();
 		p.spell = req.spell;

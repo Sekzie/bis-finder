@@ -52,6 +52,8 @@ public final class Target
 		public int emberlight;
 		/** Missed DWH / Elder maul specs on Tekton, which still lower his Defence by 5%. */
 		public int tektonMisses;
+		/** Hits landed by Tonalztics of Ralos specs (two each): Defence -1/8 of the Magic level per hit. */
+		public int ralos;
 		/** Accursed sceptre spec landed: Defence and Magic -15% (doesn't stack). */
 		public boolean accursed;
 
@@ -66,6 +68,7 @@ public final class Target
 			r.emberlight = emberlight;
 			r.tektonMisses = tektonMisses;
 			r.accursed = accursed;
+			r.ralos = ralos;
 			return r;
 		}
 
@@ -84,7 +87,7 @@ public final class Target
 		/** Equal for equal reductions: used as a cache key. */
 		String key()
 		{
-			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed;
+			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed + "/" + ralos;
 		}
 	}
 
@@ -340,6 +343,10 @@ public final class Target
 			{
 				def = Math.max(floor, def - (emberPct * baseDef / 20 + 1));
 			}
+			for (int i = 0; i < r.ralos; i++)
+			{
+				def = Math.max(floor, def - mag / 8);
+			}
 			def = Math.max(floor, def - r.bgsDamage);
 		}
 		defence = def;
@@ -569,6 +576,12 @@ public final class Target
 			case "Verzik Vitur":
 			case "Vardorvis":
 				return def; // can't be drained at all
+			case "Maggot King":
+				return def; // he gets it back after every screech, so a drain doesn't last
+			case "Doom of Mokhaiotl":
+				return 60;
+			case "Phantom Muspah":
+				return m.v != null && m.v.contains("Quest") ? 0 : 125;
 			case "Archive Guardian":
 			case "Bork":
 			case "Ezekiel":

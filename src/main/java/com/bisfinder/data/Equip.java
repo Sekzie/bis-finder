@@ -40,6 +40,24 @@ public final class Equip
 	/** True when some weapon fires this item (set when the data is loaded). */
 	public transient boolean fired;
 
+	/** A copy with the same stats but no name, so none of its effects: shows what the effects are worth. */
+	public Equip plain()
+	{
+		Equip e = new Equip();
+		e.id = -1;
+		e.n = "";
+		e.v = v;
+		e.s = s;
+		e.c = c;
+		e.sp = sp;
+		e.h = h;
+		e.o = o;
+		e.b = b;
+		e.d = d;
+		e.am = am;
+		return e;
+	}
+
 	/** Canonical name (base item for recolours and variants), used for effect checks. */
 	public String name()
 	{

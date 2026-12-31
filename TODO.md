@@ -31,21 +31,36 @@
 ## Queued for next update
 Plan from the first outside tester's feedback (2026-12-30). Batches in order; each is its own version.
 
-### Found during batch 3, not started
+### Found during batches 3 and 4, not started
+- [ ] Maggot King from a distance: each fire spell hit burns him (5 damage) and lowers his magic defence by 20, stacking. The
+      harmonised staff is already our pick there, as on the wiki, but its lead is bigger than we show.
+- [ ] The Nightmare and Phosani's Nightmare win back drained Defence during the fight (about 20 a minute); Bloat at each stomp.
+- [ ] Nylocas Vasilias heals from the wrong style: the tabs for the other two styles should say so.
+- [ ] Dragon battleaxe (a boost, not a hit) isn't a special attack we plan.
 - [ ] God Wars bodyguards in damage taken (most solo players fight the boss with them alive). Needs a decision on what to assume.
 - [ ] Bosses the wiki lists with one max hit for several styles, still on the calculator's formula: Akkha, Ba-Ba's ranged, Doom of
       Mokhaiotl, Glough, Skotizo, The Hueycoatl, The Mimic, Vet'ion and Calvar'ion's magic, Phosani's Nightmare.
-
-### Batch 4: compare with the wiki's strategy pages
-- [ ] Script (not shipped): read the Recommended equipment tables on the wiki's 105 strategy pages that have one, run our search
-      with every item available, and list where our pick isn't in the wiki's top rows. Sort into: our bug, a mechanic we don't
-      model, or a real difference (cost, inventory space). Fix by how many bosses each cause affects.
 
 ### Batch 5: showing it off
 - [ ] README how-to: one boss from start to finish with screenshots or a GIF, and what sets the plugin apart near the top.
 
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.
+
+## Done in v0.3.46
+Compared with the wiki's gear tables: 365 comparisons from 350 of its 508 tables. Left out: skilling, free-to-play and pure guides, and setups for several targets at once.
+- [x] Best weapon within 1% of the wiki's first choice in 316 of 363; the rest have a reason (several targets at once, special
+      phases, healing, cost, or the page predates a newer weapon). Special attacks: 154 of 227 within half a second.
+- [x] Checks that came out right on their own: the Noxious halberd passes Osmumten's fang at Corp around 67 Defence (wiki: below
+      70), Emberlight for Yama solo, the harmonised staff over the shadow at the Maggot King, Balanced picks the wiki's
+      survival body armour in 14 of 18.
+- [x] `Optimizer.combine`: every slot together, not one or two at a time. Checked against trying every possible setup in random
+      small banks (max 0.1% off, only at Verzik phase 1, where damage is capped). `searchFindsTheBestOfEverySetup` keeps it so.
+- [x] `Protection`: required protective gear, from each monster's wiki page. Cave horrors (Protect from Melee works too) and rune
+      dragons' insulated boots (optional) left out. Skeletal Wyverns only for melee.
+- [x] Empty slots filled, atlatl strength gear, Kurask ammo, halberds on Aviansies, three special attacks, three Defence limits.
+- Zorya's tome: two specials back to back get a bigger boost in game than we count.
+- The comparison scripts are kept outside the repo (BIS/tools/wiki-compare).
 
 ## Done in v0.3.45
 - [x] Max hits checked by hand on the wiki: `scripts/boss_hits.json`, applied by `update_data.py` (43 entries changed). It stops

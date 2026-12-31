@@ -752,6 +752,8 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"
 		+ "&bull; Only gear you have the levels to wear is used (see the plugin settings).<br>"
+		+ "&bull; Where a monster calls for protective gear (a mirror shield for basilisks, boots for Karuulm's floor), it's "
+		+ "worn even though something else does more damage. To go without, fix that slot in Overrides.<br>"
 		+ "&bull; Ammo and darts: the best you own is used. To save rare ammo, fix Ammo (used by weapons that can fire "
 		+ "it, or Free/Charged ammo for weapons like the Bowfa that use none) or Darts (blowpipe) in Overrides. Tick "
 		+ "\"Wear it on every style\" to keep that ammo on for a weapon switch.<br>"

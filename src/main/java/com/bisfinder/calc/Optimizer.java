@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,7 +111,7 @@ public final class Optimizer
 		/** Expected damage from the specs that fit in a full (100%) special attack bar. */
 		public double perFullBar()
 		{
-			return eval.expected * (100 / cost);
+			return eval.expected * (1 + DpsCalc.extraCasts(weapon, eval)) * (100 / cost);
 		}
 	}
 
@@ -153,6 +154,8 @@ public final class Optimizer
 		/** In the Fortis Colosseum: the ammo worn for a ranged switch, and the weapon that fires it (null if none). */
 		public Gear switchAmmo;
 		public Gear switchAmmoFor;
+		/** Set when this monster needs protective gear that isn't worn: what's needed and why. */
+		public String protectionMissing;
 		/** The same weapon with gear for the other goal (tankier for Max DPS, else faster), or null if it's no trade. */
 		public Trade trade;
 		/** A prayer item (blessing) put in the free ammo slot because prayers are on, or null. */
@@ -298,6 +301,9 @@ public final class Optimizer
 		{{"Crystal helm"}, {"Crystal body"}, {"Crystal legs"}},
 		{{"Inquisitor's great helm"}, {"Inquisitor's hauberk"}, {"Inquisitor's plateskirt"}},
 		{{"Verac's helm"}, {"Verac's brassard"}, {"Verac's plateskirt"}},
+		{{"Eclipse Moon helm"}, {"Eclipse Moon chestplate"}, {"Eclipse Moon tassets"}},
+		{{"Blue Moon helm"}, {"Blue Moon chestplate"}, {"Blue Moon tassets"}},
+		{{"Justiciar faceguard"}, {"Justiciar chestguard"}, {"Justiciar legguards"}},
 		{{"Karil's coif"}, {"Karil's leathertop"}, {"Karil's leatherskirt"}, {"Amulet of the Damned"}},
 		{{"Ahrim's hood"}, {"Ahrim's robetop"}, {"Ahrim's robeskirt"}, {"Amulet of the Damned"}},
 	};
@@ -305,7 +311,7 @@ public final class Optimizer
 	/** Name fragments of items with effects that raw stats don't show; never pruned. */
 	private static final String[] SPECIAL = {
 		"Slayer helmet", "Black mask", "V's helm", "Salve amulet", "Void", "Crystal ", "Obsidian", "Inquisitor's",
-		"Blood Moon", "Verac's", "Karil's", "Ahrim's", "Amulet of the Damned", "Berserker necklace", "Amulet of ",
+		"Blood Moon", "Eclipse Moon", "Blue Moon", "Verac's", "Karil's", "Ahrim's", "Amulet of the Damned", "Berserker necklace", "Amulet of ",
 		"Elemental amulet", "Tome of", "Chaos gauntlets", "Confliction gauntlets", "Brimstone ring", "Dizana's",
 		"Efaritay's aid", "Virtus", "Justiciar", "Elysian", "Rondache", "Saradomin cape", "Guthix cape", "Zamorak cape",
 		"Saradomin max cape", "Guthix max cape", "Zamorak max cape",
@@ -353,10 +359,19 @@ public final class Optimizer
 	private Group switchGroup;
 	/** Darts loaded in a blowpipe: the best owned, or the ones the player fixed. */
 	private Gear bestDart;
+	/** Protective gear this monster calls for in the style being searched, or null. */
+	private Protection protection;
+	/** The slot that has to hold protective gear the player owns, or -1. Only that gear is tried there. */
+	private int protectedSlot = -1;
+	/** Everything owned for {@link #protectedSlot}. */
+	private List<Gear> ownedThere;
 	private Goal goal = Goal.MAX_DPS;
 	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
 	/** Max defence must keep at least this fraction of the best possible DPS. */
 	private double minDpsFraction = 0.75;
+	/** The defence bonuses the monster's attacks roll against, for a player in and out of melee range. */
+	private final int[] hitClose;
+	private final int[] hitFar;
 	/** Ammo choice "Free/Charged ammo": only weapons like the Bowfa that use no ammo are used for ranged. */
 	public void setFreeAmmoOnly(boolean on)
 	{
@@ -466,6 +481,8 @@ public final class Optimizer
 	{
 		this.p = p;
 		this.t = t;
+		hitClose = DefenceCalc.defencesHit(t, true);
+		hitFar = DefenceCalc.defencesHit(t, false);
 		for (Gear g : owned)
 		{
 			if (g.slot >= 0)
@@ -480,11 +497,64 @@ public final class Optimizer
 		}
 	}
 
+	/** Keeps the slot that needs protective gear in this style to the owned items that protect. */
+	private void protect(Group group)
+	{
+		if (protectedSlot >= 0)
+		{
+			bySlot.put(protectedSlot, ownedThere);
+		}
+		unprotected = false;
+		protection = Protection.against(t, p, group);
+		List<Gear> protective = new ArrayList<>();
+		if (protection != null)
+		{
+			for (Gear g : bySlot.getOrDefault(protection.slot, new ArrayList<>()))
+			{
+				if (protection.protects(g))
+				{
+					protective.add(g);
+				}
+			}
+		}
+		protectedSlot = protective.isEmpty() ? -1 : protection.slot;
+		if (protectedSlot >= 0)
+		{
+			ownedThere = bySlot.put(protectedSlot, protective);
+		}
+	}
+
+	/** What may go in a slot: the candidates, and nothing at all unless it has to protect. */
+	private List<Gear> orEmpty(int slot, List<Gear> candidates)
+	{
+		List<Gear> out = new ArrayList<>(candidates);
+		if (slot != protectedSlot)
+		{
+			out.add(null);
+		}
+		return out;
+	}
+
+	/** Whether a two-hander can't be used, as the shield slot has to protect. */
+	private boolean needsShield(Gear weapon)
+	{
+		return protectedSlot == Slots.SHIELD && !unprotected && !locked(Slots.SHIELD) && !locked(Slots.WEAPON) && weapon.stats.twoHanded();
+	}
+
+	/** Set when you only own two-handers for a style that needs a shield: they're used, with a warning. */
+	private boolean unprotected;
+
 	/** The same search (owned gear, locks, goal) against another target: used for the Defence a spec leaves. */
 	private Optimizer(Optimizer src, Target t)
 	{
 		this.p = src.p;
 		this.t = t;
+		protection = src.protection;
+		protectedSlot = src.protectedSlot;
+		ownedThere = src.ownedThere;
+		unprotected = src.unprotected;
+		hitClose = src.hitClose;
+		hitFar = src.hitFar;
 		bySlot.putAll(src.bySlot);
 		locks.putAll(src.locks);
 		ammoLock = src.ammoLock;
@@ -537,21 +607,42 @@ public final class Optimizer
 		return false;
 	}
 
-	/** The bonuses that matter for this goal: offensive ones, plus the five defences unless the goal is Max DPS. */
-	private int[] relevant(Gear g, Group group)
+	/**
+	 * The stats of an item that matter with this weapon: the style's attack and strength bonuses, whatever else the weapon
+	 * or the monster turns into damage, and the defence bonuses unless the goal is Max DPS.
+	 */
+	private int[] relevant(Gear g, Group group, Gear weapon)
 	{
+		int[] out = offensive(g, group);
+		if (group == Group.RANGED && DpsCalc.strengthScaled(weapon))
+		{
+			out = with(out, g.stats.str());
+		}
+		if (DpsCalc.prayerScaled(t))
+		{
+			out = with(out, g.stats.prayer());
+		}
+		if (DpsCalc.defenceScaled(weapon))
+		{
+			out = with(out, g.stats.defence(0) + g.stats.defence(1) + g.stats.defence(2) + g.stats.defence(4));
+		}
 		if (goal != Goal.MAX_DPS)
 		{
-			int[] off = offensive(g, group);
-			int[] out = Arrays.copyOf(off, off.length + 5);
 			for (int i = 0; i < 5; i++)
 			{
-				out[off.length + i] = g.stats.defence(i);
+				out = with(out, g.stats.defence(i));
 			}
-			return out;
 		}
-		return offensive(g, group);
+		return out;
 	}
+
+	private static int[] with(int[] stats, int more)
+	{
+		int[] out = Arrays.copyOf(stats, stats.length + 1);
+		out[stats.length] = more;
+		return out;
+	}
+
 
 	/** The attack and strength bonuses this combat style uses. */
 	private static int[] offensive(Gear g, Group group)
@@ -568,7 +659,7 @@ public final class Optimizer
 	}
 
 	/** Items worth trying in a slot: anything with useful stats or effects, minus items strictly worse than another. */
-	private List<Gear> candidates(int slot, Group group)
+	private List<Gear> candidates(int slot, Group group, Gear weapon)
 	{
 		if (locked(slot))
 		{
@@ -581,11 +672,11 @@ public final class Optimizer
 		for (Gear g : all)
 		{
 			int sum = 0;
-			for (int v : relevant(g, group))
+			for (int v : relevant(g, group, weapon))
 			{
 				sum += Math.max(0, v);
 			}
-			if (sum > 0 || isSpecial(g))
+			if (sum > 0 || isSpecial(g) || slot == protectedSlot)
 			{
 				useful.add(g);
 			}
@@ -596,14 +687,14 @@ public final class Optimizer
 		{
 			if (!isSpecial(a) && slot != Slots.AMMO)
 			{
-				int[] ra = relevant(a, group);
+				int[] ra = relevant(a, group, weapon);
 				for (Gear b : useful)
 				{
 					if (a == b)
 					{
 						continue;
 					}
-					int[] rb = relevant(b, group);
+					int[] rb = relevant(b, group, weapon);
 					boolean geq = true;
 					boolean gt = false;
 					for (int i = 0; i < ra.length; i++)
@@ -873,7 +964,8 @@ public final class Optimizer
 			for (Gear g : cands.get(slot))
 			{
 				int s = score(g, group);
-				if (s > bestScore || (best == null && slot == Slots.AMMO && weapon.stats.am != null && weapon.stats.am.length > 0))
+				if (s > bestScore || (best == null && (slot == protectedSlot
+					|| (slot == Slots.AMMO && weapon.stats.am != null && weapon.stats.am.length > 0))))
 				{
 					bestScore = s;
 					best = g;
@@ -960,8 +1052,7 @@ public final class Optimizer
 						}
 						Gear keepA = l.get(a);
 						Gear keepB = l.get(b);
-						List<Gear> options = new ArrayList<>(cands.get(b));
-						options.add(null);
+						List<Gear> options = orEmpty(b, cands.get(b));
 						Gear bestB = null;
 						boolean found = false;
 						l.set(a, special);
@@ -1012,8 +1103,7 @@ public final class Optimizer
 				Gear keep = l.get(slot);
 				// tie-break values of the item kept, worked out only when a tie comes up
 				double[] keepTie = null;
-				List<Gear> options = new ArrayList<>(cands.get(slot));
-				options.add(null);
+				List<Gear> options = orEmpty(slot, cands.get(slot));
 				for (Gear g : options)
 				{
 					if (g == keep)
@@ -1062,6 +1152,7 @@ public final class Optimizer
 	 */
 	public Result best(Group group)
 	{
+		protect(group);
 		Result result = planned(group);
 		if (result == null)
 		{
@@ -1172,7 +1263,7 @@ public final class Optimizer
 		for (Gear w : bySlot.getOrDefault(Slots.WEAPON, new ArrayList<>()))
 		{
 			List<CombatStyle> styles = styles(w, group);
-			if (styles.isEmpty() || w.stats.category().isEmpty() || !ammoChoiceAllows(w, group) || missingDarts(w))
+			if (styles.isEmpty() || w.stats.category().isEmpty() || !ammoChoiceAllows(w, group) || missingDarts(w) || needsShield(w))
 			{
 				continue;
 			}
@@ -1344,6 +1435,11 @@ public final class Optimizer
 			// you still have to kill the boss: find the best DPS first, then the tankiest setup above the floor
 			goal = Goal.MAX_DPS;
 			Result fastest = bestFor(group);
+			if (fastest == null && protectedSlot == Slots.SHIELD && !unprotected)
+			{
+				unprotected = true;
+				fastest = bestFor(group);
+			}
 			goal = Goal.MAX_DEFENCE;
 			if (fastest == null)
 			{
@@ -1351,7 +1447,13 @@ public final class Optimizer
 			}
 			dpsFloor = fastest.eval.dps * minDpsFraction;
 		}
-		return bestFor(group);
+		Result best = bestFor(group);
+		if (best == null && protectedSlot == Slots.SHIELD && !unprotected)
+		{
+			unprotected = true;
+			best = search(group);
+		}
+		return best;
 	}
 
 	/** One full search: greedy setups for every weapon, then the slot-by-slot refinement for the best few. */
@@ -1360,7 +1462,7 @@ public final class Optimizer
 		Map<Integer, List<Gear>> common = new HashMap<>();
 		for (int slot : Slots.NON_WEAPON)
 		{
-			common.put(slot, candidates(slot, group));
+			common.put(slot, candidates(slot, group, null));
 		}
 
 		// Quick first pass: every weapon with greedy gear, keep the most promising ones.
@@ -1373,7 +1475,7 @@ public final class Optimizer
 		}
 		for (Gear w : weapons)
 		{
-			if (w.stats.twoHanded() && locked(Slots.SHIELD))
+			if ((w.stats.twoHanded() && locked(Slots.SHIELD)) || needsShield(w))
 			{
 				continue;
 			}
@@ -1387,6 +1489,13 @@ public final class Optimizer
 				continue;
 			}
 			Map<Integer, List<Gear>> cands = new HashMap<>(common);
+			if (DpsCalc.strengthScaled(w) || DpsCalc.defenceScaled(w))
+			{
+				for (int slot : Slots.NON_WEAPON)
+				{
+					cands.put(slot, candidates(slot, group, w));
+				}
+			}
 			// (salamanders burn tar whichever style they use)
 			if (group == Group.RANGED || firesAmmo(w))
 			{
@@ -1399,6 +1508,25 @@ public final class Optimizer
 			}
 			Loadout l = greedy(w, group, cands);
 			double d = chooseStyle(l, styles);
+			if (d == Double.NEGATIVE_INFINITY && firesAmmo(w))
+			{
+				// the strongest ammo can't hurt it: keep to ammo that can (broad bolts on a Kurask)
+				List<Gear> works = new ArrayList<>();
+				for (Gear ammo : cands.get(Slots.AMMO))
+				{
+					l.set(Slots.AMMO, ammo);
+					if (chooseStyle(l, styles) > Double.NEGATIVE_INFINITY)
+					{
+						works.add(ammo);
+					}
+				}
+				if (!works.isEmpty())
+				{
+					cands.put(Slots.AMMO, works);
+					l = greedy(w, group, cands);
+					d = chooseStyle(l, styles);
+				}
+			}
 			if (d > Double.NEGATIVE_INFINITY)
 			{
 				ranked.add(new Object[]{w, d, cands, styles});
@@ -1408,6 +1536,7 @@ public final class Optimizer
 
 		Loadout best = null;
 		double bestDps = Double.NEGATIVE_INFINITY;
+		List<Found> found = new ArrayList<>();
 		for (int i = 0; i < Math.min(WEAPONS_TO_REFINE, ranked.size()); i++)
 		{
 			Gear w = (Gear) ranked.get(i)[0];
@@ -1428,6 +1557,7 @@ public final class Optimizer
 				d = descend(l, cands, d);
 				d = pairSwaps(l, cands, d);
 				d = descend(l, cands, d);
+				found.add(new Found(l.copy(), d, cands, styles));
 				if (d > bestDps + 1e-9
 					|| (goal == Goal.MAX_DPS && best != null && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
 				{
@@ -1436,15 +1566,430 @@ public final class Optimizer
 				}
 			}
 		}
+		// changing slots one or two at a time can miss a max hit that takes three: settle it for everything that's close
+		found.sort(Comparator.comparingDouble(f -> -f.dps));
+		Set<String> tried = new HashSet<>();
+		for (Found f : found)
+		{
+			if (!close(f.dps, bestDps))
+			{
+				break;
+			}
+			if (!tried.add(gearKey(f.loadout)))
+			{
+				continue;
+			}
+			Loadout l = combine(f, group);
+			double d = dps(l);
+			d = descend(l, f.cands, d);
+			if (d > bestDps + 1e-9
+				|| (goal == Goal.MAX_DPS && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
+			{
+				bestDps = Math.max(bestDps, d);
+				best = l.copy();
+			}
+		}
 		if (best == null)
 		{
 			return null;
 		}
+		fillEmptySlots(best);
 		Gear prayerAmmo = addPrayerAmmo(best, group);
 		Result result = result(group, best);
 		result.prayerAmmo = prayerAmmo;
 		return result;
 	}
+
+	/** The most an item may cost to go in a slot that would be empty: of the DPS for Max DPS, else of the goal's score. */
+	private static final double FILL_COST = 0.01;
+	private static final double FILL_COST_OTHER_GOALS = 0.05;
+
+	/**
+	 * Puts something on in slots the search left empty because nothing there does more damage (plain platelegs with a whip).
+	 * What costs nothing goes on first, whichever protects best; failing that the cheapest, if it costs next to nothing.
+	 */
+	private void fillEmptySlots(Loadout l)
+	{
+		for (int slot : Slots.NON_WEAPON)
+		{
+			if (l.get(slot) != null || slot == Slots.AMMO || fixed(l, slot) || (slot == Slots.SHIELD && l.weapon().stats.twoHanded()))
+			{
+				continue;
+			}
+			double empty = dps(l);
+			Gear best = null;
+			double bestScore = empty - Math.abs(empty) * (goal == Goal.MAX_DPS ? FILL_COST : FILL_COST_OTHER_GOALS);
+			double[] bestTie = null;
+			for (Gear g : bySlot.getOrDefault(slot, new ArrayList<>()))
+			{
+				l.set(slot, g);
+				double score = dps(l);
+				double[] tie = fillTie(l, g);
+				if (score > bestScore + 1e-9 || (score > bestScore - 1e-9 && (bestTie == null || Arrays.compare(tie, bestTie) < 0)))
+				{
+					best = g;
+					bestScore = score;
+					bestTie = tie;
+				}
+			}
+			l.set(slot, best);
+		}
+	}
+
+	/** What decides between items that cost the same: a Lightbearer, less damage taken, prayer, then defence. Lower wins. */
+	private double[] fillTie(Loadout l, Gear g)
+	{
+		double[] tie = tieScore(l);
+		int defence = 0;
+		for (int i = 0; i < 5; i++)
+		{
+			defence += g.stats.defence(i);
+		}
+		return new double[]{g.name().equals(SpecPlanner.LIGHTBEARER) ? 0 : 1, tie[0], tie[1], -defence};
+	}
+
+	/** A refined setup for one weapon, and what the search may put in its slots. */
+	private static final class Found
+	{
+		final Loadout loadout;
+		final double dps;
+		final Map<Integer, List<Gear>> cands;
+		final List<CombatStyle> styles;
+
+		Found(Loadout loadout, double dps, Map<Integer, List<Gear>> cands, List<CombatStyle> styles)
+		{
+			this.loadout = loadout;
+			this.dps = dps;
+			this.cands = cands;
+			this.styles = styles;
+		}
+	}
+
+	/** Setups and attack styles at least this close to the best get the full {@link #combine} search. */
+	private static final double CLOSE = 0.93;
+	/** Most combinations {@link #combinations} follows at once; past it the slot-by-slot result stands. */
+	private static final int MAX_PARTS = 20000;
+
+	/** Whether a score (see {@link #dps}, negative unless the goal is Max DPS) is within {@link #CLOSE} of the best. */
+	private static boolean close(double score, double best)
+	{
+		return score >= (best > 0 ? best * CLOSE : best / CLOSE);
+	}
+
+	/** Gear for some of the slots: its summed stats, and the items with an effect of their own. */
+	private static final class Part
+	{
+		final int[] stats;
+		final String effects;
+		final Part before;
+		final int slot;
+		final Gear gear;
+
+		Part(int[] stats, String effects, Part before, int slot, Gear gear)
+		{
+			this.stats = stats;
+			this.effects = effects;
+			this.before = before;
+			this.slot = slot;
+			this.gear = gear;
+		}
+	}
+
+	/**
+	 * The best gear for a setup's weapon, every slot together. More of a stat never does less damage, so of the setups with
+	 * the same effect items only those that no other beats on every stat can be best: all of those are built up slot by slot
+	 * and compared with the full damage calculation. Tries every attack style and spell close to the setup's best.
+	 */
+	private Loadout combine(Found f, Group group)
+	{
+		Loadout best = f.loadout.copy();
+		if (goal != Goal.MAX_DPS && DpsCalc.defenceScaled(best.weapon()))
+		{
+			return best; // its strength comes from defence bonuses the monster may not attack: left to the slot-by-slot search
+		}
+		double bestDps = f.dps;
+		Loadout l = f.loadout.copy();
+		for (CombatStyle style : f.styles)
+		{
+			for (Spell spell : spellsFor(style))
+			{
+				l = best.copy();
+				l.style = style;
+				l.spell = spell;
+				if (!close(dps(l), bestDps))
+				{
+					continue;
+				}
+				Map<String, List<Part>> byEffects = new LinkedHashMap<>();
+				for (Part p : combinations(l, f.cands, group))
+				{
+					byEffects.computeIfAbsent(p.effects, k -> new ArrayList<>()).add(p);
+				}
+				Part[] top = {null};
+				double[] topDps = {bestDps};
+				for (List<Part> parts : byEffects.values())
+				{
+					search(l, parts, 0, parts.size(), group, top, topDps);
+				}
+				if (top[0] == null)
+				{
+					continue;
+				}
+				Loadout made = l.copy();
+				for (Part q = top[0]; q.before != null; q = q.before)
+				{
+					made.set(q.slot, q.gear);
+				}
+				double d = dps(made);
+				if (d > bestDps + 1e-9)
+				{
+					bestDps = d;
+					best = made;
+				}
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Finds the best of these parts, which share their effect items. The highest value of each stat among them can't do less
+	 * damage than any of them, so when even that doesn't beat the best so far they're all skipped; otherwise halves are tried.
+	 */
+	private void search(Loadout l, List<Part> parts, int from, int to, Group group, Part[] best, double[] bestDps)
+	{
+		int[] most = parts.get(from).stats.clone();
+		for (int i = from + 1; i < to; i++)
+		{
+			for (int k = 0; k < most.length; k++)
+			{
+				most[k] = Math.max(most[k], parts.get(i).stats[k]);
+			}
+		}
+		double d = dps(standIn(l, parts.get(from), most, group));
+		if (d <= bestDps[0] + 1e-9)
+		{
+			return;
+		}
+		if (to - from == 1)
+		{
+			best[0] = parts.get(from);
+			bestDps[0] = d;
+			return;
+		}
+		int middle = (from + to) / 2;
+		search(l, parts, from, middle, group, best, bestDps);
+		search(l, parts, middle, to, group, best, bestDps);
+	}
+
+	/** The setup with this part's effect items, and one made-up item that brings its stats to {@code total}. */
+	private Loadout standIn(Loadout l, Part part, int[] total, Group group)
+	{
+		Loadout out = l.copy();
+		int[] left = total.clone();
+		int free = -1;
+		for (Part q = part; q.before != null; q = q.before)
+		{
+			boolean effect = !q.effects.equals(q.before.effects);
+			out.set(q.slot, effect ? q.gear : null);
+			if (effect)
+			{
+				int[] own = stats(q.gear, l, group);
+				for (int i = 0; i < left.length; i++)
+				{
+					left[i] -= own[i];
+				}
+			}
+			else if (q.slot != Slots.AMMO)
+			{
+				free = q.slot;
+			}
+		}
+		if (free < 0)
+		{
+			return out;
+		}
+		Equip e = blank();
+		int i = 0;
+		e.o[group == Group.MELEE ? meleeType(l.style) : group == Group.RANGED ? 4 : 3] = left[i++];
+		e.b[group == Group.MELEE ? 0 : group == Group.RANGED ? 1 : 2] = left[i++];
+		if (group == Group.RANGED && DpsCalc.strengthScaled(l.weapon()))
+		{
+			e.b[0] = left[i++];
+		}
+		if (DpsCalc.prayerScaled(t))
+		{
+			e.b[3] = left[i++];
+		}
+		if (goal == Goal.MAX_DPS)
+		{
+			if (DpsCalc.defenceScaled(l.weapon()))
+			{
+				e.d[0] = left[i];
+			}
+		}
+		else
+		{
+			for (int k : defencesHit(l))
+			{
+				e.d[k] = left[i++];
+			}
+		}
+		out.set(free, new Gear(-1, "", e));
+		return out;
+	}
+
+	/** Every combination of gear for this weapon and attack style that could be the best one (none if there are too many). */
+	private List<Part> combinations(Loadout l, Map<Integer, List<Gear>> cands, Group group)
+	{
+		List<Part> parts = new ArrayList<>();
+		parts.add(new Part(new int[stats(null, l, group).length], "", null, -1, null));
+		for (int slot : Slots.NON_WEAPON)
+		{
+			if ((slot == Slots.SHIELD && l.weapon().stats.twoHanded()) || fixed(l, slot))
+			{
+				continue;
+			}
+			List<Gear> options = orEmpty(slot, cands.get(slot));
+			List<Part> each = new ArrayList<>();
+			for (Gear g : options)
+			{
+				each.add(new Part(stats(g, l, group), hasEffect(g, slot, l) ? g.name() + "|" : "", null, slot, g));
+			}
+			each = undominated(each);
+			List<Part> next = new ArrayList<>(parts.size() * each.size());
+			for (Part p : parts)
+			{
+				for (Part e : each)
+				{
+					int[] sum = p.stats.clone();
+					for (int i = 0; i < sum.length; i++)
+					{
+						sum[i] += e.stats[i];
+					}
+					next.add(new Part(sum, p.effects + e.effects, p, slot, e.gear));
+				}
+			}
+			if (next.size() > MAX_PARTS * 4)
+			{
+				return new ArrayList<>();
+			}
+			parts = undominated(next);
+			if (parts.size() > MAX_PARTS)
+			{
+				return new ArrayList<>();
+			}
+		}
+		return parts;
+	}
+
+	/** The parts that no other with the same effect items matches or beats on every stat. */
+	private static List<Part> undominated(List<Part> parts)
+	{
+		Map<String, List<Part>> byEffects = new LinkedHashMap<>();
+		for (Part p : parts)
+		{
+			byEffects.computeIfAbsent(p.effects, k -> new ArrayList<>()).add(p);
+		}
+		List<Part> out = new ArrayList<>();
+		for (List<Part> group : byEffects.values())
+		{
+			// best first, so a part can only be beaten by one that's already kept
+			group.sort((a, b) -> Arrays.compare(b.stats, a.stats));
+			List<Part> kept = new ArrayList<>();
+			outer:
+			for (Part p : group)
+			{
+				for (Part k : kept)
+				{
+					boolean beaten = true;
+					for (int i = 0; i < p.stats.length && beaten; i++)
+					{
+						beaten = k.stats[i] >= p.stats[i];
+					}
+					if (beaten)
+					{
+						continue outer;
+					}
+				}
+				kept.add(p);
+			}
+			out.addAll(kept);
+		}
+		return out;
+	}
+
+	/** The stats of an item that count for this weapon and attack style (zeros for an empty slot). */
+	private int[] stats(Gear g, Loadout l, Group group)
+	{
+		int[] all = relevant(g == null ? NOTHING : g, group, l.weapon());
+		int offensive = goal == Goal.MAX_DPS ? all.length : all.length - 5;
+		int[] out = new int[0];
+		for (int i = 0; i < offensive; i++)
+		{
+			// of the three melee attack bonuses, only the one in use counts
+			if (group != Group.MELEE || i >= 3 || i == meleeType(l.style))
+			{
+				out = with(out, all[i]);
+			}
+		}
+		if (goal != Goal.MAX_DPS)
+		{
+			for (int i : defencesHit(l))
+			{
+				out = with(out, all[offensive + i]);
+			}
+		}
+		return out;
+	}
+
+	private static final Gear NOTHING = new Gear(-1, "", blank());
+
+	private static Equip blank()
+	{
+		Equip e = new Equip();
+		e.id = -1;
+		e.n = "";
+		e.o = new int[5];
+		e.b = new int[4];
+		e.d = new int[5];
+		return e;
+	}
+
+	private static int meleeType(CombatStyle style)
+	{
+		return style.type == CombatStyle.Type.STAB ? 0 : style.type == CombatStyle.Type.SLASH ? 1 : 2;
+	}
+
+	/** The defence bonuses (by index) this monster's attacks roll against. */
+	private int[] defencesHit(Loadout l)
+	{
+		return l.style.type.melee() ? hitClose : hitFar;
+	}
+
+	/** Whether an item does more in this setup than its stats say: fired ammo, or one that differs from a plain copy. */
+	private boolean hasEffect(Gear g, int slot, Loadout l)
+	{
+		if (g == null)
+		{
+			return false;
+		}
+		if (slot == Slots.AMMO && firesAmmo(l.weapon()))
+		{
+			return true;
+		}
+		if (!isSpecial(g))
+		{
+			return false;
+		}
+		Loadout with = l.copy();
+		with.set(slot, g);
+		double real = dps(with);
+		with.set(slot, plain.computeIfAbsent(g, k -> new Gear(k.displayId, k.displayName, k.stats.plain())));
+		return Math.abs(real - dps(with)) > 1e-12;
+	}
+
+	/** Items with their stats but none of their effects. */
+	private final Map<Gear, Gear> plain = new HashMap<>();
 
 	/** Preference for the free ammo slot: any Rada's blessing with prayer first (highest tier wins), then most prayer. */
 	private static int blessingRank(Gear g)
@@ -1521,6 +2066,21 @@ public final class Optimizer
 		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, true);
 		Result result = new Result(group, l, eval, specs(l, group), DpsCalc.timeToKill(l, p, t, eval));
 		result.incoming = DefenceCalc.evaluate(l, p, t, protect, true);
+		if (protection != null)
+		{
+			if (protection.protects(l.get(protection.slot)))
+			{
+				eval.notes.add(protection.reason(l.get(protection.slot)));
+			}
+			else
+			{
+				result.protectionMissing = protection.missing(protectedSlot >= 0);
+			}
+		}
+		if (t.name.equals("Maggot King"))
+		{
+			eval.notes.add("He gets lowered Defence back after every screech, so it isn't counted");
+		}
 		if (webbed(l))
 		{
 			eval.notes.add("Her web costs you about a quarter of your attacks (not in the DPS above). Aranea boots prevent it");
@@ -1565,7 +2125,7 @@ public final class Optimizer
 			// these autocast staves have a spec of their own, cast like a powered staff's
 			List<CombatStyle> styles = group == Group.MAGIC && DpsCalc.SPELL_SPEC_STAVES.contains(w.name())
 				? CombatStyle.forCategory("Powered Staff") : styles(w, group);
-			if (styles.isEmpty() || !ammoChoiceAllows(w, group) || missingDarts(w))
+			if (styles.isEmpty() || !ammoChoiceAllows(w, group) || missingDarts(w) || needsShield(w))
 			{
 				continue;
 			}

@@ -35,6 +35,8 @@ public final class PlayerSetup
 	public boolean onSlayerTask;
 	public boolean inWilderness;
 	public boolean kandarinDiary = true;
+	/** Elite Kourend & Kebos diary done: the Karuulm dungeon's floor no longer burns. */
+	public boolean karuulmSafe;
 	public boolean ancients = true;
 	public boolean arceuus = true;
 	/** Mark of Darkness cast: demonbane spells get +40% accuracy and +25% damage vs demons. */

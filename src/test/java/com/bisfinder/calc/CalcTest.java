@@ -2044,4 +2044,267 @@ public class CalcTest
 		assertEquals(tank.ttkSeconds - fast.ttkSeconds, fast.trade.seconds, 1e-6);
 		assertEquals("and the other way round", -fast.trade.seconds, tank.trade.seconds, 1e-6);
 	}
+
+	/** The best score any setup from these items can reach, found by trying every one (weapon and style included). */
+	private static double tryEverySetup(Map<Integer, List<Gear>> bySlot, PlayerSetup p, Target t, Optimizer.Group group, Optimizer.Goal goal,
+		double floor)
+	{
+		double best = Double.NEGATIVE_INFINITY;
+		for (Gear w : bySlot.get(Slots.WEAPON))
+		{
+			for (CombatStyle style : CombatStyle.forCategory(w.stats.category()))
+			{
+				if (group.matches(style.type) && !style.isAutocast())
+				{
+					Loadout l = new Loadout();
+					l.set(Slots.WEAPON, w);
+					l.style = style;
+					best = Math.max(best, tryEverySetup(l, 0, bySlot, p, t, goal, floor));
+				}
+			}
+		}
+		return best;
+	}
+
+	private static double tryEverySetup(Loadout l, int next, Map<Integer, List<Gear>> bySlot, PlayerSetup p, Target t, Optimizer.Goal goal,
+		double floor)
+	{
+		if (next == Slots.NON_WEAPON.length)
+		{
+			double dps = DpsCalc.evaluate(l, p, t, false, false).dps;
+			if (dps <= 0 || goal == Optimizer.Goal.MAX_DPS)
+			{
+				return dps <= 0 ? Double.NEGATIVE_INFINITY : dps;
+			}
+			double taken = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false).dps;
+			return goal == Optimizer.Goal.BALANCED ? -taken / dps : dps < floor ? Double.NEGATIVE_INFINITY : -taken;
+		}
+		int slot = Slots.NON_WEAPON[next];
+		boolean usable = bySlot.containsKey(slot) && (slot != Slots.SHIELD || !l.weapon().stats.twoHanded());
+		// the search never goes bare to save a little damage, so with the other goals neither does this
+		double best = usable && goal != Optimizer.Goal.MAX_DPS ? Double.NEGATIVE_INFINITY : tryEverySetup(l, next + 1, bySlot, p, t, goal, floor);
+		if (usable)
+		{
+			for (Gear g : bySlot.getOrDefault(slot, new ArrayList<>()))
+			{
+				l.set(slot, g);
+				best = Math.max(best, tryEverySetup(l, next + 1, bySlot, p, t, goal, floor));
+			}
+			l.set(slot, null);
+		}
+		return best;
+	}
+
+	@Test
+	public void searchFindsTheBestOfEverySetup()
+	{
+		// each needs several slots changed at once: the slot-by-slot search used to stop short of the best max hit
+		Object[][] cases = {
+			{"Sol Heredit", Optimizer.Group.MELEE, "Scythe of Vitur", "Oathplate helm", "Torva full helm", "Oathplate chest", "Torva platebody",
+				"Oathplate legs", "Torva platelegs", "Bellator ring", "Ultor ring", "Amulet of rancour", "Amulet of torture", "Infernal cape",
+				"Ferocious gloves", "Barrows gloves", "Primordial boots"},
+			{"K'ril Tsutsaroth", Optimizer.Group.MELEE, "Emberlight", "Avernic defender", "Inquisitor's hauberk", "Torva platebody", "Oathplate chest",
+				"Inquisitor's plateskirt", "Torva platelegs", "Oathplate legs", "Torva full helm", "Oathplate helm", "Ultor ring", "Bellator ring",
+				"Amulet of rancour", "Ferocious gloves", "Primordial boots"},
+			{"Tormented Demon", Optimizer.Group.MELEE, "Emberlight", "Inquisitor's mace", "Avernic defender", "Inquisitor's great helm", "Torva full helm",
+				"Inquisitor's hauberk", "Torva platebody", "Inquisitor's plateskirt", "Torva platelegs", "Ultor ring", "Infernal cape"},
+			// an atlatl hits harder with melee strength, so melee gear belongs in a ranged setup
+			{"General Graardor", Optimizer.Group.RANGED, "Eclipse atlatl", "Atlatl dart", "Eclipse Moon helm", "Eclipse Moon chestplate",
+				"Eclipse Moon tassets", "Infernal cape", "Ava's assembler", "Amulet of strength", "Necklace of anguish", "Berserker ring (i)",
+				"Archers ring (i)", "Barrows gloves"},
+			{"General Graardor", Optimizer.Group.RANGED, "Bow of Faerdhinen", "Crystal helm", "Crystal body", "Crystal legs", "Masori mask (f)",
+				"Masori body (f)", "Masori chaps (f)", "Necklace of anguish", "Ava's assembler", "Venator ring", "Barrows gloves", "Zaryte vambraces"},
+		};
+		for (Object[] c : cases)
+		{
+			List<Gear> owned = kit(Arrays.copyOfRange(c, 2, c.length, String[].class));
+			Map<Integer, List<Gear>> bySlot = owned.stream().collect(java.util.stream.Collectors.groupingBy(g -> g.slot));
+			Target t = new Target(monster((String) c[0], null), null);
+			PlayerSetup p = zeal();
+			Optimizer.Group group = (Optimizer.Group) c[1];
+			for (Optimizer.Goal goal : Optimizer.Goal.values())
+			{
+				Optimizer opt = new Optimizer(owned, p, t);
+				opt.setSpecPlanner(false);
+				opt.setGoal(goal, DefenceCalc.Protect.AUTO);
+				Optimizer.Result r = opt.best(group);
+				if (goal != Optimizer.Goal.MAX_DPS && !r.incoming.modelled)
+				{
+					continue;
+				}
+				double floor = 0.75 * tryEverySetup(bySlot, p, t, group, Optimizer.Goal.MAX_DPS, 0);
+				double best = tryEverySetup(bySlot, p, t, group, goal, floor);
+				double ours = goal == Optimizer.Goal.MAX_DPS ? r.eval.dps : goal == Optimizer.Goal.BALANCED ? -r.incoming.dps / r.eval.dps
+					: -r.incoming.dps;
+				assertTrue(c[0] + " " + c[2] + " " + goal + ": best " + best + ", found " + ours, ours >= best - (goal == Optimizer.Goal.MAX_DPS ? 1e-9 : 1e-3));
+			}
+		}
+	}
+
+	@Test
+	public void weaponsUseAmmoThatCanHurtTheMonster()
+	{
+		// only broad bolts hurt a Kurask, so owning stronger bolts mustn't rule the crossbow out
+		Target kurask = new Target(monster("Kurask", "Normal"), null);
+		Optimizer.Result r = new Optimizer(kit("Zaryte crossbow", "Ruby dragon bolts (e)", "Broad bolts"), zeal(), kurask).best(Optimizer.Group.RANGED);
+		assertEquals("Broad bolts", r.loadout.get(Slots.AMMO).name());
+		assertTrue(r.eval.dps > 0);
+	}
+
+	@Test
+	public void halberdsReachAviansies()
+	{
+		PlayerSetup p = zeal();
+		Target t = new Target(monster("Aviansie", "Level 69"), null);
+		assertTrue(DpsCalc.evaluate(wear("Jab", "Noxious halberd"), p, t, false, false).dps > 0);
+		assertEquals(0, DpsCalc.evaluate(wear("Lash", "Abyssal whip"), p, t, false, false).dps, 0);
+	}
+
+	@Test
+	public void protectiveGearIsWornWhereItsNeeded()
+	{
+		PlayerSetup p = zeal();
+		String[] owned = {"Abyssal whip", "Ghrazi rapier", "Scythe of Vitur", "Avernic defender", "Mirror shield", "Elemental shield", "Dragonfire shield",
+			"Torva full helm", "Earmuffs", "Torva platebody", "Primordial boots", "Granite boots", "Rune crossbow", "Runite bolts", "Elder maul"};
+		Object[][] cases = {{"Basilisk", Slots.SHIELD, "Mirror shield"}, {"Skeletal Wyvern", Slots.SHIELD, "Dragonfire shield"},
+			{"Banshee", Slots.HEAD, "Earmuffs"}, {"Drake", Slots.FEET, "Granite boots"}};
+		for (Object[] c : cases)
+		{
+			Target t = new Target(monster((String) c[0], null), null);
+			for (Optimizer.Goal goal : Optimizer.Goal.values())
+			{
+				Optimizer opt = new Optimizer(kit(owned), p, t);
+				opt.setGoal(goal, DefenceCalc.Protect.AUTO);
+				Optimizer.Result r = opt.best(Optimizer.Group.MELEE);
+				assertEquals(c[0] + " " + goal, c[2], r.loadout.get((int) c[1]).name());
+				assertEquals(null, r.protectionMissing);
+				assertTrue(r.eval.notes.toString(), r.eval.notes.stream().anyMatch(n -> n.contains("needed here")));
+				if ((int) c[1] == Slots.SHIELD)
+				{
+					// two-handers would mean taking the shield off, for special attacks too
+					assertFalse(r.loadout.weapon().stats.twoHanded());
+					assertTrue(r.specs.stream().noneMatch(o -> o.weapon.stats.twoHanded()));
+				}
+			}
+		}
+		// from a distance the wyvern's breath doesn't reach you (one search can do several styles in a row)
+		Optimizer wyvern = new Optimizer(kit("Abyssal whip", "Dragonfire shield", "Twisted buckler", "Avernic defender", "Rune crossbow", "Runite bolts"), p,
+			new Target(monster("Skeletal Wyvern", null), null));
+		assertEquals("Dragonfire shield", wyvern.best(Optimizer.Group.MELEE).loadout.get(Slots.SHIELD).name());
+		assertEquals("Twisted buckler", wyvern.best(Optimizer.Group.RANGED).loadout.get(Slots.SHIELD).name());
+		assertEquals("Dragonfire shield", wyvern.best(Optimizer.Group.MELEE).loadout.get(Slots.SHIELD).name());
+		// nothing owned that protects, or a slot fixed to something else: say so
+		Target basilisk = new Target(monster("Basilisk", null), null);
+		Optimizer.Result none = new Optimizer(kit("Abyssal whip", "Avernic defender"), p, basilisk).best(Optimizer.Group.MELEE);
+		assertTrue(none.protectionMissing, none.protectionMissing.contains("mirror shield") && none.protectionMissing.contains("own"));
+		Optimizer fixed = new Optimizer(kit("Abyssal whip", "Avernic defender", "Mirror shield"), p, basilisk);
+		fixed.lock(Slots.SHIELD, gear("Avernic defender"));
+		assertNotNull(fixed.best(Optimizer.Group.MELEE).protectionMissing);
+		// only a two-hander for the style: still shown, with the warning
+		Optimizer.Result bow = new Optimizer(kit("Twisted bow", "Dragon arrow", "Mirror shield"), p, basilisk).best(Optimizer.Group.RANGED);
+		assertEquals("Twisted bow", bow.loadout.weapon().name());
+		assertNotNull(bow.protectionMissing);
+		// the elite Kourend diary makes Karuulm's floor safe
+		p.karuulmSafe = true;
+		assertEquals("Primordial boots", new Optimizer(kit(owned), p, new Target(monster("Drake", null), null)).best(Optimizer.Group.MELEE)
+			.loadout.get(Slots.FEET).name());
+	}
+
+	@Test
+	public void slotsAreNotLeftEmptyWhenSomethingCanGoThere()
+	{
+		Target t = new Target(monster("General Graardor", null), null);
+		// none of this armour adds melee damage, but going without would only hurt
+		Optimizer.Result r = new Optimizer(kit("Abyssal whip", "Rune platelegs", "Adamant platelegs", "Rune platebody", "Rune full helm",
+			"Lightbearer", "Ring of wealth (i)"), zeal(), t).best(Optimizer.Group.MELEE);
+		assertEquals("Rune platelegs", r.loadout.get(Slots.LEGS).name());
+		assertEquals("Rune platebody", r.loadout.get(Slots.BODY).name());
+		assertEquals("Rune full helm", r.loadout.get(Slots.HEAD).name());
+		assertEquals("Lightbearer", r.loadout.get(Slots.RING).name());
+		double bare = DpsCalc.evaluate(wear("Lash", "Abyssal whip"), zeal(), t, false, false).dps;
+		assertEquals("no damage lost", bare, r.eval.dps, 1e-9);
+		// armour that costs a mage a lot of accuracy stays off
+		Optimizer.Result mage = new Optimizer(kit("Trident of the Swamp", "Torva platebody"), zeal(), t).best(Optimizer.Group.MAGIC);
+		double without = DpsCalc.evaluate(wear("Accurate", "Trident of the Swamp"), zeal(), t, false, false).dps;
+		assertTrue(mage.eval.dps >= without * 0.99 - 1e-9);
+	}
+
+	@Test
+	public void zoryasTomeSpecCountsItsBoostedCasts()
+	{
+		PlayerSetup p = zeal();
+		Target t = new Target(monster("General Graardor", null), null);
+		Loadout l = wear("Accurate", "Zorya's tome", "Ancestral robe top", "Ancestral robe bottom", "Occult necklace");
+		DpsCalc.Eval normal = DpsCalc.evaluate(l, p, t, false, true);
+		DpsCalc.Eval spec = DpsCalc.evaluate(l, p, t, true, true);
+		// the wiki calculator's numbers: +150% accuracy, +60% damage
+		assertEquals(normal.maxHit * 160 / 100, spec.maxHit);
+		assertTrue(spec.accuracy > normal.accuracy);
+		// played out: the special, then three casts with the same rolls at 2 ticks each if it landed
+		java.util.Random rnd = new java.util.Random(3);
+		double damage = 0;
+		double ticks = 0;
+		int tries = 200000;
+		for (int i = 0; i < tries; i++)
+		{
+			boolean hit = rnd.nextDouble() < spec.accuracy;
+			damage += hit ? rnd.nextInt(spec.maxHit + 1) : 0;
+			ticks += 3;
+			for (int k = 0; hit && k < 3; k++)
+			{
+				damage += rnd.nextDouble() < spec.accuracy ? rnd.nextInt(spec.maxHit + 1) : 0;
+				ticks += 2;
+			}
+		}
+		double casts = DpsCalc.extraCasts(gear("Zorya's tome"), spec);
+		assertEquals(damage / tries, spec.expected * (1 + casts), 0.5);
+		assertEquals(ticks / tries, 3 + casts * 2, 0.05);
+		// so it's the special to use with a trident on a long kill
+		SpecPlanner.Recommendation r = new Optimizer(kit("Trident of the Swamp", "Zorya's tome", "Eye of Ayak", "Ancestral robe top",
+			"Ancestral robe bottom", "Occult necklace"), p, t).best(Optimizer.Group.MAGIC).specPlan;
+		assertTrue(uses(r.best, "Zorya's tome"));
+	}
+
+	@Test
+	public void tonalzticsSpecLowersDefenceByMagic()
+	{
+		PlayerSetup p = zeal();
+		Monster zulrah = monster("Zulrah", "Serpentine");
+		Target t = new Target(zulrah, null);
+		Target.Reductions two = new Target.Reductions();
+		two.ralos = 2;
+		assertEquals(t.defence - 2 * (t.magicLevel / 8), new Target(zulrah, two).defence);
+		SpecPlanner.Recommendation r = new Optimizer(kit("Toxic blowpipe", "Dragon dart", "Tonalztics of Ralos", "Masori body (f)"), p, t)
+			.best(Optimizer.Group.RANGED).specPlan;
+		assertNotNull(r);
+		System.out.printf("Zulrah with Tonalztics: %s, %.1fs instead of %.1fs%n", r.best == null ? "none" : r.best.describe(), r.ttk(), r.noSpecTtk);
+	}
+
+	@Test
+	public void ursineChainmaceSpecAddsDamageOverTime()
+	{
+		PlayerSetup p = zeal();
+		p.inWilderness = true;
+		Target t = new Target(monster("Vet'ion", "Normal"), null);
+		Loadout l = wear("Pummel", "Ursine chainmace");
+		DpsCalc.Eval normal = DpsCalc.evaluate(l, p, t, false, true);
+		DpsCalc.Eval spec = DpsCalc.evaluate(l, p, t, true, true);
+		assertEquals("same hit, better odds", normal.maxHit, spec.maxHit);
+		assertEquals(20 * spec.accuracy, DpsCalc.specBurn("Ursine chainmace", spec, t), 1e-9);
+	}
+
+	@Test
+	public void defenceCantBeLoweredPastTheWikisLimits()
+	{
+		Target.Reductions lots = new Target.Reductions();
+		lots.bgsDamage = 1000;
+		assertEquals(60, new Target(monster("Doom of Mokhaiotl", "Delve 1"), lots).defence);
+		assertEquals(125, new Target(monster("Phantom Muspah", "Ranged"), lots).defence);
+		// it comes back after every screech, so damage specs are the ones to use
+		Target maggot = new Target(monster("Maggot King", "Far"), lots);
+		assertEquals(maggot.base.def, maggot.defence);
+		SpecPlanner.Recommendation r = new Optimizer(kit("Abyssal whip", "Elder maul", "Dragon warhammer", "Dragon claws", "Torva platebody"), zeal(),
+			new Target(monster("Maggot King", "Far"), null)).best(Optimizer.Group.MELEE).specPlan;
+		assertEquals("Dragon claws", r.best.specs.get(0).weapon.name());
+	}
 }

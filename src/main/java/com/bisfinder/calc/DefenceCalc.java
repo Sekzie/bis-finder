@@ -92,6 +92,10 @@ public final class DefenceCalc
 		if (notes != null && t.base.um != null && t.base.um.length > 0)
 		{
 			notes.add("Not modelled: " + String.join(", ", t.base.um));
+			if (Arrays.asList(t.base.um).contains("Dragonfire"))
+			{
+				notes.add("Bring an antifire potion or a dragonfire-blocking shield: dragonfire isn't counted");
+			}
 		}
 		if (attacks == null || attacks.isEmpty())
 		{
@@ -429,7 +433,11 @@ public final class DefenceCalc
 	 */
 	private static List<Monster.Attack> reachable(Loadout l, Target t, List<Monster.Attack> attacks)
 	{
-		boolean close = l.style != null && l.style.type.melee();
+		return reachable(l.style != null && l.style.type.melee(), t, attacks);
+	}
+
+	private static List<Monster.Attack> reachable(boolean close, Target t, List<Monster.Attack> attacks)
+	{
 		List<Monster.Attack> melee = new ArrayList<>();
 		List<Monster.Attack> other = new ArrayList<>();
 		for (Monster.Attack a : attacks)
@@ -511,6 +519,21 @@ public final class DefenceCalc
 		}
 		note(notes, "Aranea boots: stop every other ranged attack");
 		return 0.5;
+	}
+
+	/** The player's defence bonuses (by index) that this monster and its minions roll against, in or out of melee range. */
+	static int[] defencesHit(Target t, boolean close)
+	{
+		List<Monster.Attack> all = new ArrayList<>();
+		if (t.base.ak != null)
+		{
+			all.addAll(reachable(close, t, t.base.ak));
+		}
+		if (t.base.minions != null)
+		{
+			t.base.minions.forEach(m -> all.addAll(m.monster.ak));
+		}
+		return all.stream().mapToInt(a -> defenceIndex(a.d)).distinct().toArray();
 	}
 
 	/** Index of the player's defence bonus used against this attack style: stab, slash, crush, magic, ranged. */

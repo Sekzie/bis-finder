@@ -106,6 +106,12 @@ class ResultView extends JPanel
 		add(table);
 		add(gap(4));
 		add(left(small(styleText)));
+		if (r.protectionMissing != null)
+		{
+			JLabel need = small("<html>Warning: " + r.protectionMissing + "</html>");
+			need.setForeground(WARNING);
+			add(left(need));
+		}
 		if (r.incoming != null && r.incoming.modelled)
 		{
 			double perKill = r.incoming.dps * r.ttkSeconds;
@@ -254,7 +260,7 @@ class ResultView extends JPanel
 			{
 				StringBuilder details = new StringBuilder("<font color='#ffffff'>Saves " + seconds(plan.saves(plan.best)) + "</font> · kill "
 					+ clock(plan.best.ttk) + ", not " + clock(plan.noSpecTtk) + steps(plan.best) + later(plan.best)
-					+ "<br>Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best));
+					+ "<br>Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best) + extras(plan.best));
 				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
 				List<SpecPlanner.Outcome> outcomes = plan.best.outcomes;
 				if (outcomes.size() > 1 || (outcomes.size() == 1 && outcomes.get(0).bgs))
@@ -401,6 +407,13 @@ class ResultView extends JPanel
 			}
 		}
 		return String.join(", then ", parts);
+	}
+
+	/** What a spec does besides the hit, where the name doesn't say. */
+	private static String extras(SpecPlanner.Plan plan)
+	{
+		return plan.specs.stream().anyMatch(o -> o.weapon.name().equals("Zorya's tome"))
+			? "<br>Zorya's tome: cast 3 more times after each one that lands (boosted and faster)" : "";
 	}
 
 	/** A thin divider line across the panel. */

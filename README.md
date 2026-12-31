@@ -16,6 +16,8 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
   Variants with identical stats are listed once (hover to see which), with each monster's combat level.
 - **Set effects, passives and slayer/salve bonuses** worked out for you, plus the elemental fragments, Mark of Darkness,
   Charge and Sunfire runes.
+- **Protective gear where you need it:** a mirror shield for basilisks, earmuffs for banshees, a shield that stops a wyvern's
+  breath, and so on, with a warning when you don't own any.
 - **Potions and prayers:** on from the start, with a super combat, a ranging potion, your best magic boost and the best
   prayers your account has unlocked. Change any of them in the panel.
 - **Spec planner:** compares every way to spend your special attack energy (defence specs like the DWH, Elder maul, BGS
