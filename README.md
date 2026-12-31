@@ -65,7 +65,8 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
 - It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
   those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
 
-To release: merge the data pull request, bump `version` in `src/main/resources/com/bisfinder/version.properties`, and
+To release: merge the data pull request, bump `version` in both
+`src/main/resources/com/bisfinder/version.properties` and `runelite-plugin.properties` (a test checks they match), and
 update the commit in the Plugin Hub entry.
 
 Items released after the last data update still work: new variants of known items use the known item's data, and

@@ -7,6 +7,7 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 ### Fixed
 - The +10% standard-spell bonus in the effects list names the staff you're wearing. It said "Smoke battlestaff" for the
   Twinflame staff and Mystic smoke staff too.
+- The Plugin Hub list shows the version number instead of a code like "3733b525".
 
 ## 0.3.40
 

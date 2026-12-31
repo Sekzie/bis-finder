@@ -15,7 +15,8 @@
    summary and tests; formula-change issue (scripts/check_formulas.py, baseline scripts/upstream-formulas.json).
    Permissions set and a manual test run passed (green, 28s) on 2026-12-20.
 6. NEXT, after Weird Gloop replies (or about a week with no reply): make the repo public, then submit the Plugin Hub
-   pull request; later releases = merge data PR, bump the version in src/main/resources/com/bisfinder/version.properties,
+   pull request; later releases = merge data PR, bump the version in src/main/resources/com/bisfinder/version.properties
+   and runelite-plugin.properties (they must match),
    update the commit in the Hub list.
 
 ### Licensing findings (not legal advice)
@@ -29,6 +30,10 @@
 
 ## Queued for next update
 (nothing)
+
+## Done in v0.3.42
+- The Plugin Hub list shows the version number, not the commit hash: `version` is set in runelite-plugin.properties too.
+  Bump both files each update; VersionTest fails if they differ.
 
 ## Done in v0.3.41
 - The +10% standard-spell note names the staff worn (Twinflame, Mystic smoke or Smoke battlestaff). Label only, same maths.
