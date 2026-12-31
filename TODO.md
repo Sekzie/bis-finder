@@ -31,19 +31,6 @@
 ## Queued for next update
 Plan from the first outside tester's feedback (2026-12-30). Batches in order; each is its own version.
 
-### Batch 1: wrong or missing today
-- [ ] Boosts on by default. A fresh install has every potion and prayer off, so results are far too low (Sarachnis, max melee:
-      8.6 DPS / 48s, against 14.1 / 30s boosted). Defaults: super combat, ranging potion, best owned magic boost, prayers on
-      Auto (best). Reset All goes back to these, not to "none". Existing users: switch once, only if every boost is still off.
-- [ ] Sarachnis overhead: we say Protect from Missiles, but in melee range she only uses melee (wiki). Add her to
-      MELEE_WHEN_CLOSE, then check the other bosses that have both melee and ranged / magic attacks for the same mistake.
-- [ ] Crimson kisten spec (Brutal Swing, 50%): four accuracy rolls; 1/2/3/4 passes = 70-110 / 90-130 / 110-150 / 130-170% of
-      max hit; guaranteed hits count as four. Hand calculation at Sarachnis: about 64 average, the same as Dragon claws.
-- [ ] Special attack section shows time saved, not average kill time: "Elder maul: saves 8.2s", "2nd, if the 1st lands: saves
-      N s more", "Dragon claws x2: saves 6.2s". Misses stay included. Also for the runners-up and skipped weapons.
-- [ ] README for players: move "Keeping the data current" and "Building" to docs/MAINTAINING.md; fold Licence into one line under
-      Data and credits (keep the CC BY-NC-SA credit, the licence links and the Jagex line).
-
 ### Batch 2: spec energy
 - [ ] "Spec energy at the start" setting (100% default). The planner always assumes a full bar, which is wrong for the
       Colosseum and for back-to-back slayer kills.
@@ -59,6 +46,12 @@ Plan from the first outside tester's feedback (2026-12-30). Batches in order; ea
       blowpipe). Same whenever Weapon switch is set to a ranged weapon that fires from the slot.
 - [ ] Trade-off line under the result: what the Balanced setup would cost and save ("+2s per kill, 15 less damage taken").
 
+- [ ] Max hits that are too low in our data: Corporeal Beast magic (36, wiki 65), Kalphite Queen magic and ranged (16 and 1,
+      wiki 31, always accurate). After that: Protect from Magic only blocks a third of Corp's magic, and the Kalphite Queen
+      melees half the time up close. Adding either one first suggests Protect from Melee, against the wiki's advice.
+- [ ] Obor: with Protect from Melee he uses melee and ranged equally, with Protect from Missiles 2/3 melee and 1/3 ranged.
+      Mithril dragon: 60% melee and 40% magic up close, never ranged.
+
 ### Batch 4: compare with the wiki's strategy pages
 - [ ] Script (not shipped): read the Recommended equipment tables on the wiki's 105 strategy pages that have one, run our search
       with every item available, and list where our pick isn't in the wiki's top rows. Sort into: our bug, a mechanic we don't
@@ -69,6 +62,16 @@ Plan from the first outside tester's feedback (2026-12-30). Batches in order; ea
 
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.
+
+## Done in v0.3.43
+- [x] Boosts on by default (super combat, ranging potion, best owned magic boost, Auto prayers), also after Reset All.
+      Existing users are switched once, only if every boost was off (hidden setting `boostsOnByDefault`).
+- [x] Monsters that only melee you up close (`MELEE_WHEN_CLOSE`, 11 more and the small Muttadile), the part of Callisto's,
+      Artio's and Duke's melee that goes through prayer, and how often Graardor, K'ril and Corp use melee (wiki).
+- [x] Crimson kisten spec, checked against the live wiki calculator with no other gear: 24.3 at Sarachnis, 18.9 at Sol
+      Heredit. On a near tie (`SpecPlanner.NEAR_TIE`, 0.5s) the other spec stays first.
+- [x] Special attack section shows the time each spec saves.
+- [x] README for players; building, data and release steps moved to docs/MAINTAINING.md.
 
 ## Done in v0.3.42
 - The Plugin Hub list shows the version number, not the commit hash: `version` is set in runelite-plugin.properties too.

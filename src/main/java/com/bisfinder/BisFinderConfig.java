@@ -76,6 +76,7 @@ public interface BisFinderConfig extends Config
 	/** Magic boosts: boost = flat + level * pct / 100. */
 	enum MagicPotion
 	{
+		AUTO("Auto (best owned)", 0, 0),
 		NONE("None", 0, 0),
 		MAGIC_POTION("Magic potion", 4, 0),
 		IMBUED_HEART("Imbued heart", 1, 10),
@@ -84,6 +85,12 @@ public interface BisFinderConfig extends Config
 		private final String label;
 		final int flat;
 		final int pct;
+
+		/** Levels added at this Magic level. */
+		int boost(int level)
+		{
+			return flat + level * pct / 100;
+		}
 
 		@Override
 		public String toString()
@@ -171,7 +178,7 @@ public interface BisFinderConfig extends Config
 		position = 1, section = boosts)
 	default boolean superCombat()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(keyName = "smellingSalts", name = "Smelling salts",
@@ -205,31 +212,32 @@ public interface BisFinderConfig extends Config
 	@ConfigItem(keyName = "rangedPotion", name = "Ranged potion", description = "Ranged boost", position = 6, section = boosts)
 	default RangedPotion rangedPotion()
 	{
-		return RangedPotion.NONE;
+		return RangedPotion.RANGING;
 	}
 
-	@ConfigItem(keyName = "magicPotion", name = "Magic boost", description = "Magic boost", position = 7, section = boosts)
+	@ConfigItem(keyName = "magicPotion", name = "Magic boost",
+		description = "Magic boost. Auto uses your best heart, or a magic potion if you have none", position = 7, section = boosts)
 	default MagicPotion magicPotion()
 	{
-		return MagicPotion.NONE;
+		return MagicPotion.AUTO;
 	}
 
 	@ConfigItem(keyName = "meleePrayer", name = "Melee prayer", description = "Offensive melee prayer", position = 8, section = boosts)
 	default MeleePrayer meleePrayer()
 	{
-		return MeleePrayer.NONE;
+		return MeleePrayer.AUTO;
 	}
 
 	@ConfigItem(keyName = "rangedPrayer", name = "Ranged prayer", description = "Offensive ranged prayer", position = 9, section = boosts)
 	default RangedPrayer rangedPrayer()
 	{
-		return RangedPrayer.NONE;
+		return RangedPrayer.AUTO;
 	}
 
 	@ConfigItem(keyName = "magicPrayer", name = "Magic prayer", description = "Offensive magic prayer", position = 10, section = boosts)
 	default MagicPrayer magicPrayer()
 	{
-		return MagicPrayer.NONE;
+		return MagicPrayer.AUTO;
 	}
 
 	@Range(min = 0, max = 5)
@@ -277,6 +285,22 @@ public interface BisFinderConfig extends Config
 	default boolean confirmReset()
 	{
 		return true;
+	}
+
+	/** Set once the boosts have been switched on for players from before they were on by default (0.3.43). */
+	@ConfigItem(keyName = "boostsOnByDefault", name = "Boosts on by default", description = "Already applied", hidden = true)
+	default boolean boostsOnByDefault()
+	{
+		return false;
+	}
+
+	/** Whether no potion or prayer at all is selected. */
+	static boolean noBoosts(BisFinderConfig c)
+	{
+		return !c.superCombat() && !c.smellingSalts() && !c.overload() && c.attackPotion() == AttackPotion.NONE
+			&& c.strengthPotion() == StrengthPotion.NONE && c.rangedPotion() == RangedPotion.NONE
+			&& c.magicPotion() == MagicPotion.NONE && c.meleePrayer() == MeleePrayer.NONE
+			&& c.rangedPrayer() == RangedPrayer.NONE && c.magicPrayer() == MagicPrayer.NONE;
 	}
 
 	/** Everything selected in the panel last time, so it opens the way you left it. */

@@ -4,7 +4,24 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 
 ## Unreleased
 
+### Added
+- Crimson kisten special attack. When it's within half a second of another spec, the other one stays on top and the
+  kisten is listed as about the same.
+- Magic boost has an *Auto (best owned)* option: your Saturated or Imbued heart, or a magic potion if you have neither.
+
+### Changed
+- Potions and prayers start switched on: super combat, ranging potion, your best magic boost and your best prayers. With
+  everything off, results were far too low. If you already had the plugin and never picked a boost, they're switched on
+  for you once. Reset All goes back to these too.
+- The Special attack section shows how many seconds each spec saves, instead of only the average kill time. A second
+  defence spec shows what it adds if the first one lands.
+
 ### Fixed
+- The right protection prayer when you melee monsters that only melee you up close: Sarachnis, Venenatis, Spindel,
+  Callisto, Artio, Duke Sucellus, dark beasts, night beasts, Lava Strykewyrms, Nezikchened, Tarn and the small Muttadile.
+- Callisto, Artio and Duke Sucellus still hurt you through Protect from Melee, and damage taken now shows it.
+- General Graardor and K'ril Tsutsaroth use melee two thirds of the time and the Corporeal Beast 40%, not half. In some
+  gear Graardor's suggested prayer was Protect from Missiles.
 - The +10% standard-spell bonus in the effects list names the staff you're wearing. It said "Smoke battlestaff" for the
   Twinflame staff and Mystic smoke staff too.
 - The Plugin Hub list shows the version number instead of a code like "3733b525".

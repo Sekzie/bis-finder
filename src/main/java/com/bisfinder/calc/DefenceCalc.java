@@ -4,6 +4,7 @@ import com.bisfinder.data.Monster;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -146,7 +147,11 @@ public final class DefenceCalc
 	 */
 	private static String mixNote(Loadout l, Target t, List<Monster.Attack> all)
 	{
-		if (MELEE_WHEN_CLOSE.contains(t.name) || PICKS_BEST_STYLE.contains(t.name))
+		if (meleeWhenClose(t) && l.style != null && l.style.type.melee())
+		{
+			return "In melee range it only uses melee";
+		}
+		if (PICKS_BEST_STYLE.contains(t.name))
 		{
 			return null;
 		}
@@ -169,8 +174,10 @@ public final class DefenceCalc
 		if (close)
 		{
 			List<String> parts = new ArrayList<>();
-			byStyle.forEach((style, n) -> parts.add(style + " " + Math.round(100.0 * n / all.size()) + "%"));
-			return "In melee range it mixes its attacks: assumed equally often (" + String.join(", ", parts) + ")";
+			boolean known = MELEE_SHARE.containsKey(t.name);
+			byStyle.forEach((style, n) -> parts.add(style + " "
+				+ Math.round(100 * n * share(t, true, style, byStyle.get("melee"), all.size())) + "%"));
+			return "In melee range it mixes its attacks" + (known ? " (" : ": assumed equally often (") + String.join(", ", parts) + ")";
 		}
 		List<String> far = new ArrayList<>(byStyle.keySet());
 		far.remove("melee");
@@ -260,8 +267,47 @@ public final class DefenceCalc
 	private static final Set<String> TROLL_THROWERS = new HashSet<>(Arrays.asList("Ice troll female", "Thrower Troll",
 		"Thrower troll (Trollheim)"));
 
-	/** Bosses that only melee you while you're in melee range (ranged / magic only from a distance). */
-	private static final Set<String> MELEE_WHEN_CLOSE = new HashSet<>(Arrays.asList("Araxxor"));
+	/**
+	 * Monsters that only melee you while you're in melee range (ranged / magic only from a distance), as described on
+	 * their OSRS Wiki pages. Monsters that mix their attacks up close (Vorkath, Kalphite Queen, ...) don't belong here.
+	 */
+	private static final Set<String> MELEE_WHEN_CLOSE = new HashSet<>(Arrays.asList("Araxxor", "Sarachnis", "Venenatis",
+		"Spindel", "Callisto", "Artio", "Duke Sucellus", "Dark beast", "Night beast", "Lava Strykewyrm", "Nezikchened", "Tarn"));
+
+	/** Whether this monster only uses melee on a player in melee range (of the two Muttadiles, just the small one). */
+	private static boolean meleeWhenClose(Target t)
+	{
+		return MELEE_WHEN_CLOSE.contains(t.name) || (t.name.equals("Muttadile") && "Small".equals(t.base.v));
+	}
+
+	/**
+	 * How often bosses that mix their attacks use melee on a player in melee range, where the OSRS Wiki gives it.
+	 * The Kalphite Queen's (1/2) is left out until her magic and ranged max hits are right (see TODO.md).
+	 */
+	private static final Map<String, Double> MELEE_SHARE = new HashMap<>();
+
+	static
+	{
+		MELEE_SHARE.put("General Graardor", 2.0 / 3);
+		MELEE_SHARE.put("K'ril Tsutsaroth", 2.0 / 3);
+		MELEE_SHARE.put("Corporeal Beast", 0.4);
+	}
+
+	/**
+	 * How often the monster uses one of its attacks: from {@link #MELEE_SHARE} where that's known (attacks of the same
+	 * kind share it), otherwise each equally often.
+	 * @param melee how many of its {@code count} attacks are melee
+	 */
+	private static double share(Target t, boolean close, String style, int melee, int count)
+	{
+		Double known = MELEE_SHARE.get(t.name);
+		if (known == null || !close || melee == 0 || melee == count)
+		{
+			return 1.0 / count;
+		}
+		return "melee".equals(style) ? known / melee : (1 - known) / (count - melee);
+	}
+
 	/** Bosses that pick the one style that hits you hardest instead of mixing their attacks. */
 	private static final Set<String> PICKS_BEST_STYLE = new HashSet<>(Arrays.asList("Araxxor"));
 
@@ -285,6 +331,19 @@ public final class DefenceCalc
 					break;
 			}
 		}
+		if ("melee".equals(a.p))
+		{
+			switch (t.name)
+			{
+				case "Callisto":
+				case "Artio":
+					return 0.5; // Protect from Melee only halves their swipe
+				case "Duke Sucellus":
+					return 0.75; // his slam still hits up to 42 of 56
+				default:
+					break;
+			}
+		}
 		return 0;
 	}
 
@@ -301,7 +360,7 @@ public final class DefenceCalc
 		{
 			("melee".equals(a.r) ? melee : other).add(a);
 		}
-		if (close && !melee.isEmpty() && MELEE_WHEN_CLOSE.contains(t.name))
+		if (close && !melee.isEmpty() && meleeWhenClose(t))
 		{
 			return melee;
 		}
@@ -331,22 +390,24 @@ public final class DefenceCalc
 	}
 
 	/**
-	 * Damage per second from the attacks the monster uses, each used equally often.
+	 * Damage per second from the attacks the monster uses, by how often it uses each (see {@link #share}).
 	 * A prayed-against style does no damage, or reduced damage for bosses whose attacks partly pierce prayer.
 	 */
 	private static double average(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks,
 		Protect protect, List<String> notes)
 	{
 		double total = 0;
+		boolean close = l.style != null && l.style.type.melee();
+		int melee = (int) attacks.stream().filter(a -> "melee".equals(a.r)).count();
 		for (Monster.Attack a : attacks)
 		{
 			double factor = protect.blocks(a.p) ? prayedFraction(t, a) : 1;
 			if (factor > 0)
 			{
-				total += attackDps(l, names, p, t, a, notes) * factor;
+				total += attackDps(l, names, p, t, a, notes) * factor * share(t, close, a.r, melee, attacks.size());
 			}
 		}
-		return total / attacks.size();
+		return total;
 	}
 
 	/** Index of the player's defence bonus used against this attack style: stab, slash, crush, magic, ranged. */

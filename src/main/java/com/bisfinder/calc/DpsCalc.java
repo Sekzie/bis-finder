@@ -36,7 +36,8 @@ public final class DpsCalc
 			{"50", "Elder maul", "Dragon warhammer", "Bandos godsword", "Saradomin godsword", "Accursed sceptre",
 				"Accursed sceptre (a)", "Arclight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
 				"Blazing blowpipe", "Webweaver bow", "Magic shortbow (i)", "Ancient godsword", "Armadyl godsword",
-				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak"},
+				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak",
+				"Crimson kisten"},
 			{"55", "Magic shortbow", "Dark bow", "Eldritch Nightmare staff", "Volatile Nightmare staff", "Dragon scimitar"},
 			{"60", "Granite hammer"},
 			{"65", "Heavy ballista", "Light ballista", "Saradomin's blessed sword"},
@@ -2223,6 +2224,11 @@ public final class DpsCalc
 			splats.clear();
 			splats.add(burningClawSpec(acc, max));
 		}
+		if (spec && wearing("Crimson kisten"))
+		{
+			splats.clear();
+			splats.add(kistenSpec(acc, max));
+		}
 		if (spec && wearing("Dragon halberd", "Crystal halberd") && t.size > 1)
 		{
 			double acc2 = hitChance(atk * 3 / 4, defenceRoll());
@@ -2961,6 +2967,29 @@ public final class DpsCalc
 		totals.merge(1, fail * 2 / 5, Double::sum);
 		totals.merge(2, fail * 2 / 5, Double::sum);
 		return fromTotals(totals);
+	}
+
+	/**
+	 * Crimson kisten's Brutal Swing: four accuracy rolls for one hit. One success deals 70-110% of the max hit, and each
+	 * further success adds 20% to both ends (OSRS Wiki). A guaranteed hit counts as four successes.
+	 */
+	private static HitDist kistenSpec(double acc, int max)
+	{
+		int[] ways = {4, 6, 4, 1};
+		Map<Integer, Double> totals = new HashMap<>();
+		for (int extra = 0; extra < 4; extra++)
+		{
+			int low = max * (70 + 20 * extra) / 100;
+			int high = max * (110 + 20 * extra) / 100;
+			double each = ways[extra] * Math.pow(acc, extra + 1) * Math.pow(1 - acc, 3 - extra) / (high - low + 1);
+			for (int dmg = low; dmg <= high; dmg++)
+			{
+				totals.merge(dmg, each, Double::sum);
+			}
+		}
+		HitDist d = fromTotals(totals);
+		d.miss[0] = Math.pow(1 - acc, 4);
+		return d;
 	}
 
 	/** A distribution from total-damage probabilities, counted as accurate hits. */

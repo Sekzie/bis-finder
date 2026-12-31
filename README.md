@@ -16,11 +16,12 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
   Variants with identical stats are listed once (hover to see which), with each monster's combat level.
 - **Set effects, passives and slayer/salve bonuses** worked out for you, plus the elemental fragments, Mark of Darkness,
   Charge and Sunfire runes.
-- **Potions and prayers:** pick them, or let *Auto (best)* use the best prayers your account has unlocked.
+- **Potions and prayers:** on from the start, with a super combat, a ranging potion, your best magic boost and the best
+  prayers your account has unlocked. Change any of them in the panel.
 - **Spec planner:** compares every way to spend your special attack bar (defence specs like the DWH, Elder maul, BGS
-  and Arclight, damage specs like claws, or a mix) by average kill time, counting the chance each defence spec misses,
-  up to a *Max specs* limit you choose. With Max DPS it picks one setup and spec plan together, and shows the DPS after
-  your specs land and the time to kill with them.
+  and Arclight, damage specs like claws, or a mix) and shows how many seconds each spec saves, counting the chance each
+  defence spec misses, up to a *Max specs* limit you choose. With Max DPS it picks one setup and spec plan together, and
+  shows the DPS after your specs land.
 - **Defence reduction:** enter specs that have already landed to get the best setup for the lowered Defence.
 - **Protection prayers:** *Auto* picks the overhead that blocks the most, and you're warned if the one you pick
   doesn't block the monster's attacks.
@@ -44,44 +45,19 @@ See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
 
 ## Good to know
 
-- Results assume the potions and prayers you tick are kept up for the whole fight.
+- Results assume the potions and prayers you have selected are kept up for the whole fight.
 - Damage taken counts a monster's regular attacks only (no special attacks, minions or dodgeable mechanics).
 - Only gear you have the levels to wear is used. Uncharged items count as charged (both can be changed in the settings).
+- Items released after the last data update still work: new variants of known items use the known item's data, and new
+  armour, jewellery, capes and shields use RuneLite's own item stats (without special effects).
 - This is a beta: please report anything that looks off with the **Send Feedback** button in the panel.
 
 ## Data and credits
 
 Item and monster data comes from the **OSRS Wiki** and the **Wiki DPS calculator**
 ([osrs-dps-calc](https://github.com/weirdgloop/osrs-dps-calc)): a huge thank you to both teams. The data is bundled in
-the plugin (no network requests while you play). See [DATA-LICENSE.md](DATA-LICENSE.md) for the licences.
+the plugin (no network requests while you play).
 
-## Keeping the data current
-
-A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and can also be run by hand from the
-**Actions** tab:
-
-- It refreshes the data with `scripts/update_data.py`. If anything changed, it runs the tests and opens a pull request
-  listing the added and changed items and monsters.
-- It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
-  those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
-
-To release: merge the data pull request, bump `version` in both
-`src/main/resources/com/bisfinder/version.properties` and `runelite-plugin.properties` (a test checks they match), and
-update the commit in the Plugin Hub entry.
-
-Items released after the last data update still work: new variants of known items use the known item's data, and
-new armour, jewellery, capes and shields use RuneLite's own item stats (without special effects).
-
-## Building
-
-Requires Java 11.
-
-```
-./gradlew runClient   # starts RuneLite in developer mode with the plugin
-./gradlew test
-```
-
-## Licence
-
-Code: BSD 2-Clause (see [LICENSE](LICENSE)). Bundled data: CC BY-NC-SA 3.0 (see [DATA-LICENSE.md](DATA-LICENSE.md)).
-RuneScape is a trademark of Jagex Limited; this plugin is not affiliated with or endorsed by Jagex.
+Code: BSD 2-Clause ([LICENSE](LICENSE)). Data: CC BY-NC-SA 3.0 ([DATA-LICENSE.md](DATA-LICENSE.md)). RuneScape is a
+trademark of Jagex Limited; this plugin is not affiliated with or endorsed by Jagex. Building it or updating the data:
+[docs/MAINTAINING.md](docs/MAINTAINING.md).

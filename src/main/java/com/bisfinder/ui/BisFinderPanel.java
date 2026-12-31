@@ -724,11 +724,13 @@ public class BisFinderPanel extends PluginPanel
 		+ "The maths follows the OSRS Wiki DPS calculator.<br><br>"
 		+ "<b>Careful when picking options</b><br>"
 		+ "&bull; Open your bank once so your items are known (they're remembered after that).<br>"
-		+ "&bull; Results assume the potions and prayers you tick are kept up for the whole fight.<br>"
+		+ "&bull; Results assume a super combat, a ranging potion, your best magic boost and your best prayers, kept up for "
+		+ "the whole fight. Change them in the Boosts section.<br>"
 		+ "&bull; Tick Slayer task only if you're on task: it decides the slayer helm bonus.<br>"
 		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
 		+ "&bull; Spec planner (Goal section) compares every way to spend your spec bar, up to Max specs, by average kill "
-		+ "time, counting the chance each defence spec misses. It assumes a full bar at the start of each kill. With Max DPS, "
+		+ "time, counting the chance each defence spec misses, and shows the time each spec saves. "
+		+ "It assumes a full bar at the start of each kill. With Max DPS, "
 		+ "the setup shown is the one that kills fastest on average with its plan. Untick it for the plain best setup.<br>"
 		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
@@ -839,9 +841,15 @@ public class BisFinderPanel extends PluginPanel
 	/** Red for the Reset All button, so it doesn't get pressed by mistake. */
 	private static final Color RESET_RED = new Color(170, 40, 40);
 
+	/** The settings a new install starts with. */
+	private static final BisFinderConfig DEFAULTS = new BisFinderConfig()
+	{
+	};
+
 	private static final String RESET_WARNING = "<html><div style='width:220px'>"
-		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spec planner, potions, "
-		+ "prayers, spell and buffs, raid settings, defence reductions and overrides. Your results will be cleared too.<br><br>"
+		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spec planner, spell and "
+		+ "buffs, raid settings, defence reductions and overrides. Potions and prayers go back to the best you can use. "
+		+ "Your results will be cleared too.<br><br>"
 		+ "Your saved bank items are kept.<br><br>Reset everything?</div></html>";
 
 	/** Solid-coloured button with white text that lightens on hover. */
@@ -1300,7 +1308,7 @@ public class BisFinderPanel extends PluginPanel
 		resetAll();
 	}
 
-	/** Everything back to a blank start: no monster, no boosts, no reductions, no overrides, no results. */
+	/** Everything back to a fresh start: no monster, the default boosts, no reductions, no overrides, no results. */
 	private void resetAll()
 	{
 		restoring = true;
@@ -1316,16 +1324,16 @@ public class BisFinderPanel extends PluginPanel
 			protect.setSelectedItem(DefenceCalc.Protect.AUTO);
 			weaponSwitch.setSelectedItem("None");
 			minDps.setValue(75);
-			superCombat.setSelected(false);
-			smellingSalts.setSelected(false);
-			overload.setSelected(false);
-			attackPotion.setSelectedItem(BisFinderConfig.AttackPotion.NONE);
-			strengthPotion.setSelectedItem(BisFinderConfig.StrengthPotion.NONE);
-			rangedPotion.setSelectedItem(BisFinderConfig.RangedPotion.NONE);
-			magicPotion.setSelectedItem(BisFinderConfig.MagicPotion.NONE);
-			meleePrayer.setSelectedItem(BisFinderConfig.MeleePrayer.NONE);
-			rangedPrayer.setSelectedItem(BisFinderConfig.RangedPrayer.NONE);
-			magicPrayer.setSelectedItem(BisFinderConfig.MagicPrayer.NONE);
+			superCombat.setSelected(DEFAULTS.superCombat());
+			smellingSalts.setSelected(DEFAULTS.smellingSalts());
+			overload.setSelected(DEFAULTS.overload());
+			attackPotion.setSelectedItem(DEFAULTS.attackPotion());
+			strengthPotion.setSelectedItem(DEFAULTS.strengthPotion());
+			rangedPotion.setSelectedItem(DEFAULTS.rangedPotion());
+			magicPotion.setSelectedItem(DEFAULTS.magicPotion());
+			meleePrayer.setSelectedItem(DEFAULTS.meleePrayer());
+			rangedPrayer.setSelectedItem(DEFAULTS.rangedPrayer());
+			magicPrayer.setSelectedItem(DEFAULTS.magicPrayer());
 			updatePotionRows();
 			partySize.setValue(1);
 			invocation.setValue(300);
@@ -1357,9 +1365,9 @@ public class BisFinderPanel extends PluginPanel
 			restoring = false;
 		}
 		// checkbox changes made in code don't notify listeners, so save the boosts explicitly
-		boostSave.accept("superCombat", false);
-		boostSave.accept("smellingSalts", false);
-		boostSave.accept("overload", false);
+		boostSave.accept("superCombat", DEFAULTS.superCombat());
+		boostSave.accept("smellingSalts", DEFAULTS.smellingSalts());
+		boostSave.accept("overload", DEFAULTS.overload());
 		saveState();
 		revalidate();
 		repaint();

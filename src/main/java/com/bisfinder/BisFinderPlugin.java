@@ -43,6 +43,7 @@ import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -166,6 +167,7 @@ public class BisFinderPlugin extends Plugin
 		});
 		panel = new BisFinderPanel(data.getMonsters(), itemManager, spriteManager,
 			this::isOnTask, Monster::wildernessOnly, this::calculate);
+		turnOnDefaultBoosts();
 		panel.initPrayers(config, (key, value) -> configManager.setConfiguration(BisFinderConfig.GROUP, key, value));
 		panel.initState(config.panelState(), state -> configManager.setConfiguration(BisFinderConfig.GROUP, "panelState", state));
 		panel.setResultActions(this::showInBank, this::exportSetup);
@@ -179,6 +181,27 @@ public class BisFinderPlugin extends Plugin
 		clientToolbar.addNavigation(navButton);
 		// turned on while already logged in (e.g. just installed): there's no login event to wait for
 		clientThread.invokeLater(this::refreshFromSavedBank);
+	}
+
+	/**
+	 * Boosts used to start switched off, which made every result too low. Players from back then who never picked any get
+	 * the new defaults, once: switching them all off after that is respected.
+	 */
+	private void turnOnDefaultBoosts()
+	{
+		if (config.boostsOnByDefault())
+		{
+			return;
+		}
+		if (BisFinderConfig.noBoosts(config))
+		{
+			for (String key : new String[]{"superCombat", "rangedPotion", "magicPotion", "meleePrayer", "rangedPrayer", "magicPrayer"})
+			{
+				configManager.unsetConfiguration(BisFinderConfig.GROUP, key);
+			}
+			configManager.setDefaultConfiguration(config, false);
+		}
+		configManager.setConfiguration(BisFinderConfig.GROUP, "boostsOnByDefault", true);
 	}
 
 	@Override
@@ -721,6 +744,23 @@ public class BisFinderPlugin extends Plugin
 		return pray >= 45 ? BisFinderConfig.MagicPrayer.MYSTIC_MIGHT : BisFinderConfig.MagicPrayer.NONE;
 	}
 
+	/** The strongest magic boost available: a heart if the player has one, else a magic potion. Client thread only. */
+	private BisFinderConfig.MagicPotion bestMagicBoost(int level)
+	{
+		Set<Integer> ids = new HashSet<>(bankIds);
+		ids.addAll(idsOf(client.getItemContainer(InventoryID.INV)));
+		BisFinderConfig.MagicPotion best = BisFinderConfig.MagicPotion.MAGIC_POTION;
+		if (ids.contains(ItemID.IMBUED_HEART) && best.boost(level) < BisFinderConfig.MagicPotion.IMBUED_HEART.boost(level))
+		{
+			best = BisFinderConfig.MagicPotion.IMBUED_HEART;
+		}
+		if (ids.contains(ItemID.SATURATED_HEART) && best.boost(level) < BisFinderConfig.MagicPotion.SATURATED_HEART.boost(level))
+		{
+			best = BisFinderConfig.MagicPotion.SATURATED_HEART;
+		}
+		return best;
+	}
+
 	/** The player's boosted levels, prayers and situational settings for this request. Client thread only. */
 	private PlayerSetup playerSetup(BisFinderPanel.Request req)
 	{
@@ -735,6 +775,11 @@ public class BisFinderPlugin extends Plugin
 			: (req.strengthPotion != null ? req.strengthPotion : config.strengthPotion());
 		BisFinderConfig.RangedPotion rp = req.rangedPotion != null ? req.rangedPotion : config.rangedPotion();
 		BisFinderConfig.MagicPotion gp = req.magicPotion != null ? req.magicPotion : config.magicPotion();
+		if (gp == BisFinderConfig.MagicPotion.AUTO)
+		{
+			gp = bestMagicBoost(mag);
+		}
+		req.magicPotion = gp;
 		p.attack = atk + ap.flat + atk * ap.pct / 100;
 		p.strength = str + sp.flat + str * sp.pct / 100;
 		p.ranged = rng + rp.flat + rng * rp.pct / 100;

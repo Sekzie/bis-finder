@@ -1,0 +1,29 @@
+# Maintaining BIS Finder
+
+For anyone building the plugin or updating its data. Players don't need any of this.
+
+## Building
+
+Requires Java 11.
+
+```
+./gradlew runClient   # starts RuneLite in developer mode with the plugin
+./gradlew test
+```
+
+## Keeping the data current
+
+A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and can also be run by hand from the
+**Actions** tab:
+
+- It refreshes the data with `scripts/update_data.py`. If anything changed, it runs the tests and opens a pull request
+  listing the added and changed items and monsters.
+- It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
+  those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
+
+## Releasing
+
+1. Merge the data pull request, if there is one.
+2. Raise `version` in both `src/main/resources/com/bisfinder/version.properties` and `runelite-plugin.properties` (a test
+   checks they match), and name the version in `CHANGELOG.md`.
+3. Update the commit in the Plugin Hub entry.

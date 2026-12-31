@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import org.junit.BeforeClass;
@@ -466,12 +467,13 @@ public class CalcTest
 		Target t = new Target(monster("General Graardor", null), null);
 		// melee: atk roll (9+280)*(120+64)=53176 vs def roll (8+99)*64=6848 -> acc 0.93559, avg 30
 		// ranged: (9+350)*(100+64)=58876 vs 6848 -> acc 0.94183, avg 29
+		// he uses melee 2/3 of the time and ranged 1/3 (OSRS Wiki, from Mod Ash)
 		double melee = (1 - 6850.0 / (2 * 53177)) * 30 / 3.6;
 		double ranged = (1 - 6850.0 / (2 * 58877)) * 29 / 3.6;
 		DefenceCalc.Incoming none = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.NONE, false);
-		assertEquals((melee + ranged) / 2, none.dps, 1e-6);
+		assertEquals((2 * melee + ranged) / 3, none.dps, 1e-6);
 		DefenceCalc.Incoming pray = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.MELEE, false);
-		assertEquals(ranged / 2, pray.dps, 1e-6);
+		assertEquals(ranged / 3, pray.dps, 1e-6);
 		DefenceCalc.Incoming auto = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false);
 		assertEquals(DefenceCalc.Protect.MELEE, auto.prayer);
 	}
@@ -876,7 +878,7 @@ public class CalcTest
 		}
 		SpecPlanner.Recommendation r = SpecPlanner.recommend(main, p, t, options, 100, maxSpecs);
 		// each weapon is listed once: in the best plan, one runner-up, or the skipped list
-		List<Optimizer.SpecOption> listed = new ArrayList<>(r.skipped.keySet());
+		List<Optimizer.SpecOption> listed = r.skipped.stream().map(s -> s.spec).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
 		for (SpecPlanner.Plan pl : r.others)
 		{
 			listed.addAll(new java.util.HashSet<>(pl.specs));
@@ -890,7 +892,7 @@ public class CalcTest
 			r.best == null ? "none" : r.best.describe(), r.best == null ? 0 : r.best.ttk,
 			r.best == null ? "" : java.util.Arrays.toString(r.best.landChance),
 			r.others.stream().map(o -> o.describe() + " " + String.format("%.1f", o.ttk)).collect(java.util.stream.Collectors.toList()),
-			r.skipped.entrySet().stream().map(e -> e.getKey().weapon.name() + " " + String.format("%.2f", e.getValue()))
+			r.skipped.stream().map(s -> s.spec.weapon.name() + " " + String.format("%.2f", s.lands))
 				.collect(java.util.stream.Collectors.toList()));
 		return r;
 	}
@@ -1598,5 +1600,137 @@ public class CalcTest
 		Optimizer.Result r = new Optimizer(owned, maxed(true), new Target(monster("General Graardor", null), null)).best(Optimizer.Group.MELEE);
 		assertEquals("Brand new helm", r.loadout.get(Slots.HEAD).name());
 		assertTrue(r.eval.notes.toString(), r.eval.notes.stream().anyMatch(n -> n.startsWith("Brand new helm: new item")));
+	}
+
+	/** The owned items with these names. */
+	private static List<Gear> kit(String... names)
+	{
+		List<Gear> out = new ArrayList<>();
+		for (String n : names)
+		{
+			out.add(gear(n));
+		}
+		return out;
+	}
+
+	/** A maxed player with a super combat and Zeal. */
+	private static PlayerSetup zeal()
+	{
+		PlayerSetup p = maxed(false);
+		p.attack = p.strength = 118;
+		p.meleeAccuracyPct = 125;
+		p.meleeStrengthPct = 128;
+		return p;
+	}
+
+	@Test
+	public void crimsonKistenSpecMatchesTheWikisRanges()
+	{
+		PlayerSetup p = zeal();
+		Loadout l = wear("Pummel", "Crimson kisten", "Inquisitor's great helm", "Inquisitor's hauberk", "Inquisitor's plateskirt",
+			"Amulet of rancour", "Infernal cape", "Ferocious gloves", "Ultor ring");
+		Target sarachnis = new Target(monster("Sarachnis", null), null);
+		DpsCalc.Eval normal = DpsCalc.evaluate(l, p, sarachnis, false, true);
+		DpsCalc.Eval spec = DpsCalc.evaluate(l, p, sarachnis, true, true);
+		double a = normal.accuracy;
+		int max = normal.maxHit;
+		int[] ways = {4, 6, 4, 1};
+		double expected = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			// 70-110%, 90-130%, 110-150% and 130-170% of the max hit, ends rounded down
+			expected += ways[i] * Math.pow(a, i + 1) * Math.pow(1 - a, 3 - i) * (max * (70 + 20 * i) / 100 + max * (110 + 20 * i) / 100) / 2.0;
+		}
+		System.out.printf("Kisten vs Sarachnis: acc %.4f max %d spec avg %.3f max %d%n", a, max, spec.expected, spec.maxHit);
+		assertEquals(expected, spec.expected, 1e-9);
+		assertEquals(max * 170 / 100, spec.maxHit);
+		assertEquals("all four rolls miss", Math.pow(1 - a, 4), spec.damagePmf[0], 1e-9);
+	}
+
+	@Test
+	public void crimsonKistenOnlyLeadsWhenClearlyFaster()
+	{
+		String[] worn = {"Obligator", "Inquisitor's great helm", "Inquisitor's hauberk", "Inquisitor's plateskirt",
+			"Amulet of rancour", "Infernal cape", "Ferocious gloves", "Ultor ring", "Crimson kisten"};
+		Target t = new Target(monster("Sarachnis", null), null);
+		List<Gear> both = kit(worn);
+		both.add(gear("Dragon claws"));
+		SpecPlanner.Recommendation close = new Optimizer(both, zeal(), t).best(Optimizer.Group.MELEE).specPlan;
+		System.out.printf("Sarachnis: %s %.2fs, %s %.2fs%n", close.best.describe(), close.best.ttk, close.others.get(0).describe(),
+			close.others.get(0).ttk);
+		assertTrue(close.best.specs.stream().allMatch(o -> o.weapon.name().equals("Dragon claws")));
+		assertTrue(close.others.get(0).specs.stream().allMatch(o -> o.weapon.name().equals("Crimson kisten")));
+		// much better than a weak spec, so there it does lead
+		List<Gear> weak = kit(worn);
+		weak.add(gear("Dragon mace"));
+		SpecPlanner.Recommendation clear = new Optimizer(weak, zeal(), t).best(Optimizer.Group.MELEE).specPlan;
+		assertTrue(clear.best.specs.stream().anyMatch(o -> o.weapon.name().equals("Crimson kisten")));
+	}
+
+	@Test
+	public void specStepsAddUpToTheTimeSaved()
+	{
+		String[] worn = {"Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Amulet of torture", "Infernal cape",
+			"Ferocious gloves", "Avernic defender"};
+		Target t = new Target(monster("Sol Heredit", null), null);
+		List<Gear> maul = kit(worn);
+		maul.add(gear("Elder maul"));
+		SpecPlanner.Recommendation r = new Optimizer(maul, zeal(), t).best(Optimizer.Group.MELEE).specPlan;
+		assertEquals(2, r.best.steps.size());
+		SpecPlanner.Step first = r.best.steps.get(0);
+		SpecPlanner.Step second = r.best.steps.get(1);
+		System.out.printf("Sol Heredit: 2 mauls save %.2fs (1st %.2fs, 2nd %.2fs if it lands)%n", r.saves(r.best), first.saves, second.saves);
+		assertFalse(first.afterLanding);
+		assertTrue(second.afterLanding);
+		// the first step alone is what a one-spec plan saves
+		Optimizer single = new Optimizer(maul, zeal(), t);
+		single.setMaxSpecs(1);
+		SpecPlanner.Recommendation one = single.best(Optimizer.Group.MELEE).specPlan;
+		assertEquals(one.saves(one.best), first.saves, 1e-6);
+		assertTrue("a second maul adds less than the first", second.saves > 0 && second.saves < first.saves);
+
+		List<Gear> claws = kit(worn);
+		claws.add(gear("Dragon claws"));
+		SpecPlanner.Recommendation c = new Optimizer(claws, zeal(), t).best(Optimizer.Group.MELEE).specPlan;
+		double sum = c.best.steps.stream().mapToDouble(s -> s.saves).sum();
+		assertEquals("damage specs add up", c.saves(c.best), sum, 1e-6);
+	}
+
+	@Test
+	public void someMonstersOnlyMeleeUpClose()
+	{
+		Loadout close = wear("Flick", "Abyssal whip", "Torva platebody");
+		Loadout far = wear("Rapid", "Rune crossbow");
+		PlayerSetup p = maxed(true);
+		for (String name : new String[]{"Sarachnis", "Venenatis", "Spindel", "Dark beast", "Night beast", "Lava Strykewyrm"})
+		{
+			Target t = new Target(monster(name, null), null);
+			DefenceCalc.Incoming in = DefenceCalc.evaluate(close, p, t, DefenceCalc.Protect.AUTO, true);
+			assertEquals(name, DefenceCalc.Protect.MELEE, in.prayer);
+			assertEquals(name, 0, in.dps, 1e-9);
+			assertTrue(name, DefenceCalc.evaluate(far, p, t, DefenceCalc.Protect.AUTO, true).prayer != DefenceCalc.Protect.MELEE);
+		}
+		// prayer only takes part of the edge off these
+		for (String name : new String[]{"Callisto", "Artio", "Duke Sucellus"})
+		{
+			Target t = new Target(monster(name, null), null);
+			double prayed = DefenceCalc.evaluate(close, p, t, DefenceCalc.Protect.MELEE, true).dps;
+			double open = DefenceCalc.evaluate(close, p, t, DefenceCalc.Protect.NONE, true).dps;
+			assertEquals(name, DefenceCalc.Protect.MELEE, DefenceCalc.evaluate(close, p, t, DefenceCalc.Protect.AUTO, true).prayer);
+			assertEquals(name, name.startsWith("Duke") ? 0.75 : 0.5, prayed / open, 1e-9);
+		}
+		// these mix their attacks, with melee twice as often as the rest
+		for (String name : new String[]{"General Graardor", "K'ril Tsutsaroth"})
+		{
+			Target t = new Target(monster(name, null), null);
+			DefenceCalc.Incoming in = DefenceCalc.evaluate(close, p, t, DefenceCalc.Protect.AUTO, true);
+			assertEquals(name, DefenceCalc.Protect.MELEE, in.prayer);
+			assertTrue(name + in.notes, in.notes.stream().anyMatch(n -> n.contains("melee 67%") && n.contains("33%")));
+		}
+		// Corp melees 40% of the time; the wiki advises Protect from Magic
+		assertEquals(DefenceCalc.Protect.MAGIC, DefenceCalc.evaluate(close, p, new Target(monster("Corporeal Beast", null), null),
+			DefenceCalc.Protect.AUTO, true).prayer);
+		// Vorkath mixes his attacks up close
+		assertTrue(DefenceCalc.evaluate(close, p, new Target(monster("Vorkath", null), null), DefenceCalc.Protect.AUTO, true).dps > 0);
 	}
 }

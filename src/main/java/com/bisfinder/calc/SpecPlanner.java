@@ -33,6 +33,10 @@ public final class SpecPlanner
 	/** At most this many outcomes, each at least this likely. */
 	private static final int MAX_OUTCOMES = 3;
 	private static final double MIN_OUTCOME_CHANCE = 0.05;
+	/** Plans this close (seconds) are as good as each other. */
+	public static final double NEAR_TIE = 0.5;
+	/** On a near tie, the plan without this weapon comes first: the lead is too small to go out and get one. */
+	private static final String TIE_LOSER = "Crimson kisten";
 
 	/** What a special attack does to the monster's Defence. */
 	enum Kind
@@ -59,6 +63,8 @@ public final class SpecPlanner
 		public double afterDps;
 		/** What the main setup deals after each way the defence specs can land (best plan only, most likely first). */
 		public final List<Outcome> outcomes = new ArrayList<>();
+		/** The time each spec saves, in order (best plan only). */
+		public final List<Step> steps = new ArrayList<>();
 		/** How the fight can stand once the specs are done. */
 		private final List<State> ends;
 
@@ -87,6 +93,40 @@ public final class SpecPlanner
 				i = j;
 			}
 			return String.join(", then ", parts);
+		}
+	}
+
+	/** One spec of the plan and the kill time it saves on average, its chance to miss included. */
+	public static final class Step
+	{
+		public final Optimizer.SpecOption spec;
+		/** Seconds saved, compared with stopping after the specs before it. */
+		public final double saves;
+		/** True when this counts on the plan's earlier defence specs having landed. */
+		public final boolean afterLanding;
+
+		Step(Optimizer.SpecOption spec, double saves, boolean afterLanding)
+		{
+			this.spec = spec;
+			this.saves = saves;
+			this.afterLanding = afterLanding;
+		}
+	}
+
+	/** A defence spec in none of the plans shown. */
+	public static final class Skipped
+	{
+		public final Optimizer.SpecOption spec;
+		/** Chance to land on the first try. */
+		public final double lands;
+		/** Seconds saved by using it as often as helps, on its own (negative when it only costs time). */
+		public final double saves;
+
+		Skipped(Optimizer.SpecOption spec, double lands, double saves)
+		{
+			this.spec = spec;
+			this.lands = lands;
+			this.saves = saves;
 		}
 	}
 
@@ -125,12 +165,12 @@ public final class SpecPlanner
 		public final List<Plan> others;
 		/** Average time to kill with no special attacks. */
 		public final double noSpecTtk;
-		/** Defence specs in none of the plans shown, with their chance to land on the first try. */
-		public final Map<Optimizer.SpecOption, Double> skipped;
+		/** Defence specs in none of the plans shown. */
+		public final List<Skipped> skipped;
 		/** The Defence the fastest plans most likely leave (most likely first), for picking gear around them. */
 		final List<Target.Reductions> outcomes;
 
-		Recommendation(Plan best, List<Plan> others, double noSpecTtk, Map<Optimizer.SpecOption, Double> skipped,
+		Recommendation(Plan best, List<Plan> others, double noSpecTtk, List<Skipped> skipped,
 			List<Target.Reductions> outcomes)
 		{
 			this.best = best;
@@ -138,6 +178,12 @@ public final class SpecPlanner
 			this.noSpecTtk = noSpecTtk;
 			this.skipped = skipped;
 			this.outcomes = outcomes;
+		}
+
+		/** Seconds this plan saves on an average kill. */
+		public double saves(Plan plan)
+		{
+			return noSpecTtk - plan.ttk;
 		}
 
 		/** Average kill time with the best plan, or with no spec if none helps. */
@@ -287,6 +333,7 @@ public final class SpecPlanner
 			plans.add(evaluate(seq, start));
 		}
 		plans.sort(Comparator.comparingDouble(pl -> pl.ttk));
+		settleTie(plans);
 
 		Plan best = !plans.isEmpty() && plans.get(0).ttk < noSpec - MIN_SAVING ? plans.get(0) : null;
 		// runner-ups use other weapons than the best plan and each other, so no weapon is listed twice
@@ -311,16 +358,80 @@ public final class SpecPlanner
 		if (best != null)
 		{
 			addOutcomes(best, start);
+			addSteps(best, start);
 		}
-		Map<Optimizer.SpecOption, Double> skipped = new LinkedHashMap<>();
+		List<Skipped> skipped = new ArrayList<>();
 		for (Optimizer.SpecOption o : reducers)
 		{
 			if (!shown.contains(o))
 			{
-				skipped.put(o, landChance(specEval(o, start)));
+				double alone = plans.stream().filter(pl -> pl.specs.stream().allMatch(s -> s == o)).mapToDouble(pl -> pl.ttk)
+					.min().orElse(noSpec);
+				skipped.add(new Skipped(o, landChance(specEval(o, start)), noSpec - alone));
 			}
 		}
 		return new Recommendation(best, others, noSpec, skipped, outcomes(plans, start));
+	}
+
+	/** Moves the fastest plan without a {@link #TIE_LOSER} to the front when it's a near tie with one that needs it. */
+	private static void settleTie(List<Plan> plans)
+	{
+		if (plans.isEmpty() || !uses(plans.get(0), TIE_LOSER))
+		{
+			return;
+		}
+		for (int i = 1; i < plans.size() && plans.get(i).ttk <= plans.get(0).ttk + NEAR_TIE; i++)
+		{
+			if (!uses(plans.get(i), TIE_LOSER))
+			{
+				plans.add(0, plans.remove(i));
+				return;
+			}
+		}
+	}
+
+	/** Whether the plan specs with this weapon. */
+	private static boolean uses(Plan plan, String weapon)
+	{
+		return plan.specs.stream().anyMatch(o -> o.weapon.name().equals(weapon));
+	}
+
+	/**
+	 * Works out what each spec of the plan adds: the average kill time if you stop before it, less the time if you stop
+	 * after it. Later specs start from the fights where every defence spec before them landed.
+	 */
+	private void addSteps(Plan plan, Target.Reductions start)
+	{
+		List<State> states = Collections.singletonList(new State(start, t.hp, 0, 1, false));
+		boolean afterLanding = false;
+		for (Optimizer.SpecOption o : plan.specs)
+		{
+			List<State> next = advance(states, o, new double[1]);
+			plan.steps.add(new Step(o, averageTime(states) - averageTime(next), afterLanding));
+			if (kind(o.weapon, t).lowersDefence())
+			{
+				next.removeIf(s -> s.missed);
+				afterLanding = true;
+			}
+			if (next.isEmpty())
+			{
+				return;
+			}
+			states = next;
+		}
+	}
+
+	/** Average time to the kill over these states (weighted by their chance), finishing with the main setup. */
+	private double averageTime(List<State> states)
+	{
+		double total = 0;
+		double chance = 0;
+		for (State s : states)
+		{
+			total += s.prob * (s.seconds + (s.hpLeft <= 0 ? 0 : remainingTime(s.r, s.hpLeft)));
+			chance += s.prob;
+		}
+		return total / chance;
 	}
 
 	/** The Defence states the fastest plans most likely end in, other than the starting one. */
@@ -402,9 +513,12 @@ public final class SpecPlanner
 		final double hpLeft;
 		final double seconds;
 		final double prob;
+		/** True when the last defence spec missed. */
+		final boolean missed;
 
-		State(Target.Reductions r, double hpLeft, double seconds, double prob)
+		State(Target.Reductions r, double hpLeft, double seconds, double prob, boolean missed)
 		{
+			this.missed = missed;
 			this.r = r;
 			this.hpLeft = hpLeft;
 			this.seconds = seconds;
@@ -418,82 +532,13 @@ public final class SpecPlanner
 	 */
 	private Plan evaluate(List<Optimizer.SpecOption> seq, Target.Reductions start)
 	{
-		List<State> states = Collections.singletonList(new State(start, t.hp, 0, 1));
+		List<State> states = Collections.singletonList(new State(start, t.hp, 0, 1, false));
 		double[] land = new double[seq.size()];
-		boolean tekton = t.name.startsWith("Tekton");
 		for (int i = 0; i < seq.size(); i++)
 		{
-			Optimizer.SpecOption o = seq.get(i);
-			Kind kind = kind(o.weapon, t);
-			List<State> next = new ArrayList<>();
-			double alive = 0;
-			for (State s : states)
-			{
-				if (s.hpLeft <= 0)
-				{
-					next.add(s); // already dead: the rest of the bar isn't used
-					continue;
-				}
-				DpsCalc.Eval e = specEval(o, s.r);
-				double hit = landChance(e);
-				double seconds = s.seconds + e.speed * SECONDS_PER_TICK;
-				double dmg = e.expected + DpsCalc.specBurn(o.weapon.name(), e, t);
-				alive += s.prob;
-				land[i] += s.prob * hit;
-				if (!kind.lowersDefence() || hit <= 0)
-				{
-					next.add(new State(s.r, s.hpLeft - dmg, seconds, s.prob));
-					continue;
-				}
-				// miss (or a 0): no drain, except on Tekton
-				Target.Reductions miss = s.r;
-				if (tekton && (kind == Kind.DWH || kind == Kind.ELDER_MAUL))
-				{
-					miss = s.r.copy();
-					miss.tektonMisses++;
-				}
-				else if (tekton && kind == Kind.BGS)
-				{
-					miss = s.r.copy();
-					miss.bgsDamage += 10;
-				}
-				add(next, new State(miss, s.hpLeft, seconds, s.prob * (1 - hit)));
-				if (kind == Kind.BGS)
-				{
-					// the drain equals the damage dealt: follow a few damage ranges
-					for (double[] bucket : bgsBuckets(e))
-					{
-						Target.Reductions r = s.r.copy();
-						r.bgsDamage += (int) Math.round(bucket[1]);
-						add(next, new State(r, s.hpLeft - bucket[1], seconds, s.prob * bucket[0]));
-					}
-				}
-				else
-				{
-					Target.Reductions r = s.r.copy();
-					switch (kind)
-					{
-						case DWH:
-							r.dwh++;
-							break;
-						case ELDER_MAUL:
-							r.elderMaul++;
-							break;
-						case ARCLIGHT:
-							r.arclight++;
-							break;
-						case EMBERLIGHT:
-							r.emberlight++;
-							break;
-						default:
-							r.accursed = true;
-							break;
-					}
-					add(next, new State(r, s.hpLeft - dmg / hit, seconds, s.prob * hit));
-				}
-			}
-			land[i] = alive > 0 ? land[i] / alive : 0;
-			states = next;
+			double[] landed = new double[1];
+			states = advance(states, seq.get(i), landed);
+			land[i] = landed[0];
 		}
 		double ttk = 0;
 		for (State s : states)
@@ -501,6 +546,82 @@ public final class SpecPlanner
 			ttk += s.prob * (s.seconds + (s.hpLeft <= 0 ? 0 : remainingTime(s.r, s.hpLeft)));
 		}
 		return new Plan(seq, cost(seq), ttk, land, states);
+	}
+
+	/** Every way the fight can stand after one more spec. Stores its chance to land in {@code landed[0]}. */
+	private List<State> advance(List<State> states, Optimizer.SpecOption o, double[] landed)
+	{
+		boolean tekton = t.name.startsWith("Tekton");
+		Kind kind = kind(o.weapon, t);
+		List<State> next = new ArrayList<>();
+		double alive = 0;
+		for (State s : states)
+		{
+			if (s.hpLeft <= 0)
+			{
+				next.add(s); // already dead: the rest of the bar isn't used
+				continue;
+			}
+			DpsCalc.Eval e = specEval(o, s.r);
+			double hit = landChance(e);
+			double seconds = s.seconds + e.speed * SECONDS_PER_TICK;
+			double dmg = e.expected + DpsCalc.specBurn(o.weapon.name(), e, t);
+			alive += s.prob;
+			landed[0] += s.prob * hit;
+			if (!kind.lowersDefence() || hit <= 0)
+			{
+				next.add(new State(s.r, s.hpLeft - dmg, seconds, s.prob, kind.lowersDefence()));
+				continue;
+			}
+			// miss (or a 0): no drain, except on Tekton
+			Target.Reductions miss = s.r;
+			if (tekton && (kind == Kind.DWH || kind == Kind.ELDER_MAUL))
+			{
+				miss = s.r.copy();
+				miss.tektonMisses++;
+			}
+			else if (tekton && kind == Kind.BGS)
+			{
+				miss = s.r.copy();
+				miss.bgsDamage += 10;
+			}
+			add(next, new State(miss, s.hpLeft, seconds, s.prob * (1 - hit), true));
+			if (kind == Kind.BGS)
+			{
+				// the drain equals the damage dealt: follow a few damage ranges
+				for (double[] bucket : bgsBuckets(e))
+				{
+					Target.Reductions r = s.r.copy();
+					r.bgsDamage += (int) Math.round(bucket[1]);
+					add(next, new State(r, s.hpLeft - bucket[1], seconds, s.prob * bucket[0], false));
+				}
+			}
+			else
+			{
+				Target.Reductions r = s.r.copy();
+				switch (kind)
+				{
+					case DWH:
+						r.dwh++;
+						break;
+					case ELDER_MAUL:
+						r.elderMaul++;
+						break;
+					case ARCLIGHT:
+						r.arclight++;
+						break;
+					case EMBERLIGHT:
+						r.emberlight++;
+						break;
+					default:
+						r.accursed = true;
+						break;
+				}
+				add(next, new State(r, s.hpLeft - dmg / hit, seconds, s.prob * hit, false));
+			}
+		}
+		landed[0] = alive > 0 ? landed[0] / alive : 0;
+		return next;
 	}
 
 	/** Adds an outcome unless it's too unlikely to matter ({@link #MIN_PROBABILITY}). */

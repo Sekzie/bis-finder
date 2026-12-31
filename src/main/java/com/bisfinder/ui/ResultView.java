@@ -224,15 +224,17 @@ class ResultView extends JPanel
 		}
 		else
 		{
-			String tip = "<html>Every spec plan that fits in your bar, compared by average kill time.<br>"
+			String tip = "<html>Every spec plan that fits in your bar, compared by the time it saves on an average kill.<br>"
 				+ "Each defence spec can miss: misses are counted with their chance.<br>"
+				+ "\"If that lands\" is what the next spec adds after a hit. After a miss it saves about as much as the first.<br>"
 				+ "Assumes a full bar at the start of the kill and your main armour while speccing.<br>"
 				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole kill.</html>";
 			JLabel top;
 			if (plan.best != null)
 			{
-				StringBuilder details = new StringBuilder("Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best)
-					+ " · avg kill " + clock(plan.best.ttk) + " (" + clock(plan.noSpecTtk) + " with no spec)");
+				StringBuilder details = new StringBuilder("<font color='#ffffff'>Saves " + seconds(plan.saves(plan.best)) + "</font> · kill "
+					+ clock(plan.best.ttk) + ", not " + clock(plan.noSpecTtk) + steps(plan.best)
+					+ "<br>Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best));
 				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
 				List<SpecPlanner.Outcome> outcomes = plan.best.outcomes;
 				if (outcomes.size() > 1 || (outcomes.size() == 1 && outcomes.get(0).bgs))
@@ -273,17 +275,18 @@ class ResultView extends JPanel
 			}
 			for (SpecPlanner.Plan other : plan.others)
 			{
-				JLabel row = planRow(other, "Also: ", styles(other, r.loadout) + " · avg kill " + clock(other.ttk), itemManager);
+				JLabel row = planRow(other, "Also: ", styles(other, r.loadout) + " · saves " + seconds(plan.saves(other))
+					+ (plan.best != null && Math.abs(other.ttk - plan.best.ttk) <= SpecPlanner.NEAR_TIE ? " (about the same)" : ""), itemManager);
 				row.setToolTipText(tip);
 				add(left(row));
 			}
-			for (Map.Entry<Optimizer.SpecOption, Double> e : plan.skipped.entrySet())
+			for (SpecPlanner.Skipped s : plan.skipped)
 			{
-				JLabel skip = new JLabel(String.format("<html>%s (%s): %.0f%% to land here, slower overall</html>",
-					e.getKey().weapon.displayName, e.getKey().eval.attackType, e.getValue() * 100));
+				JLabel skip = new JLabel(String.format("<html>%s (%s): %s, lands %.0f%%</html>", s.spec.weapon.displayName,
+					s.spec.eval.attackType, s.saves >= 0.05 ? "saves " + seconds(s.saves) : "saves no time", s.lands * 100));
 				skip.setFont(FontManager.getRunescapeSmallFont());
 				skip.setForeground(MUTED);
-				itemManager.getImage(e.getKey().weapon.displayId).addTo(skip);
+				itemManager.getImage(s.spec.weapon.displayId).addTo(skip);
 				skip.setIconTextGap(6);
 				add(left(skip));
 			}
@@ -393,6 +396,50 @@ class ResultView extends JPanel
 			parts.add(String.format("%.0f%%", c * 100));
 		}
 		return "Lands " + String.join(", ", parts);
+	}
+
+	/**
+	 * What each spec of a plan adds, one line per spec: "1st: 8.5s", "2nd: 4.4s more if that lands". Repeats of a damage
+	 * spec save the same each time, so they share a line. Empty for a single spec (the plan's total says it all).
+	 */
+	private static String steps(SpecPlanner.Plan plan)
+	{
+		if (plan.steps.size() < 2)
+		{
+			return "";
+		}
+		boolean oneWeapon = plan.specs.stream().allMatch(o -> o == plan.specs.get(0));
+		StringBuilder out = new StringBuilder();
+		for (int i = 0; i < plan.steps.size(); )
+		{
+			SpecPlanner.Step s = plan.steps.get(i);
+			int j = i + 1;
+			while (j < plan.steps.size() && plan.steps.get(j).spec == s.spec && Math.abs(plan.steps.get(j).saves - s.saves) < 0.15)
+			{
+				j++;
+			}
+			boolean repeats = j - i > 1;
+			String who = !oneWeapon ? s.spec.weapon.displayName : repeats ? "Each" : ORDINALS[i];
+			out.append("<br>").append(who).append(": ").append(s.saves >= 0.05 ? seconds(s.saves) : "no time saved");
+			if (repeats && !oneWeapon)
+			{
+				out.append(" each");
+			}
+			if (s.saves >= 0.05 && i > 0)
+			{
+				out.append(" more").append(!s.afterLanding ? "" : i == 1 ? " if that lands" : " if those land");
+			}
+			i = j;
+		}
+		return out.toString();
+	}
+
+	private static final String[] ORDINALS = {"1st", "2nd", "3rd", "4th"};
+
+	/** "8.2s". */
+	private static String seconds(double s)
+	{
+		return String.format("%.1fs", s);
 	}
 
 	/** "1:21". */
