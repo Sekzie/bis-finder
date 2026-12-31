@@ -9,6 +9,7 @@ import java.io.Reader;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +35,7 @@ public final class GameData
 		monsters = mergeIdentical(gson, read(gson, "monsters.json", new TypeToken<List<Monster>>()
 		{
 		}.getType()));
+		addMinions();
 		List<Equip> items = read(gson, "equipment.json", new TypeToken<List<Equip>>()
 		{
 		}.getType());
@@ -85,6 +87,26 @@ public final class GameData
 
 	/** Variant labels joined like "Post-quest / Quest" are only used up to this length. */
 	private static final int MAX_JOINED_LABEL = 30;
+
+	/**
+	 * Sarachnis calls a melee and a magic spawn at 66% of her HP, and again at 33%. Left alone they stay until she dies
+	 * (OSRS Wiki), so each kind is there for 66% + 33% of the kill.
+	 */
+	private void addMinions()
+	{
+		Monster sarachnis = byMonsterId(8713);
+		Monster melee = byMonsterId(8714);
+		Monster magic = byMonsterId(8715);
+		if (sarachnis != null && melee != null && magic != null)
+		{
+			sarachnis.minions = Arrays.asList(new Monster.Minion(melee, 0.99), new Monster.Minion(magic, 0.99));
+		}
+	}
+
+	private Monster byMonsterId(int id)
+	{
+		return monsters.stream().filter(m -> m.id == id).findFirst().orElse(null);
+	}
 
 	/**
 	 * Merges variants of a monster whose data is identical apart from id and version (e.g. Wyrm "Idle" / "Attacking"),

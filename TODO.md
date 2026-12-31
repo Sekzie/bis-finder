@@ -31,20 +31,10 @@
 ## Queued for next update
 Plan from the first outside tester's feedback (2026-12-30). Batches in order; each is its own version.
 
-### Batch 3: boss knowledge
-- [ ] Minions in damage taken. Sarachnis: one magic (8715) and one melee (8714) spawn at 66% and again at 33%. Balanced picks
-      Torva there, the worst of the three sets against the magic spawn: 1.30 damage/s, Inquisitor's 0.95, Masori (f) 0.38.
-- [ ] Aranea boots: being stuck in the web is lost attack time (Sarachnis: 6 ticks after every 4 attacks). The boots cost
-      about 2% DPS. Also Araxxor (ranged attack, enrage cleave), Venenatis / Spindel, Verzik P3: check each on the wiki.
-- [ ] Colosseum: no blessing in the ammo slot when you own arrows for your ranged switch (wiki: arrows, a blessing only with a
-      blowpipe). Same whenever Weapon switch is set to a ranged weapon that fires from the slot.
-- [ ] Trade-off line under the result: what the Balanced setup would cost and save ("+2s per kill, 15 less damage taken").
-
-- [ ] Max hits that are too low in our data: Corporeal Beast magic (36, wiki 65), Kalphite Queen magic and ranged (16 and 1,
-      wiki 31, always accurate). After that: Protect from Magic only blocks a third of Corp's magic, and the Kalphite Queen
-      melees half the time up close. Adding either one first suggests Protect from Melee, against the wiki's advice.
-- [ ] Obor: with Protect from Melee he uses melee and ranged equally, with Protect from Missiles 2/3 melee and 1/3 ranged.
-      Mithril dragon: 60% melee and 40% magic up close, never ranged.
+### Found during batch 3, not started
+- [ ] God Wars bodyguards in damage taken (most solo players fight the boss with them alive). Needs a decision on what to assume.
+- [ ] Bosses the wiki lists with one max hit for several styles, still on the calculator's formula: Akkha, Ba-Ba's ranged, Doom of
+      Mokhaiotl, Glough, Skotizo, The Hueycoatl, The Mimic, Vet'ion and Calvar'ion's magic, Phosani's Nightmare.
 
 ### Batch 4: compare with the wiki's strategy pages
 - [ ] Script (not shipped): read the Recommended equipment tables on the wiki's 105 strategy pages that have one, run our search
@@ -56,6 +46,15 @@ Plan from the first outside tester's feedback (2026-12-30). Batches in order; ea
 
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.
+
+## Done in v0.3.45
+- [x] Max hits checked by hand on the wiki: `scripts/boss_hits.json`, applied by `update_data.py` (43 entries changed). It stops
+      with an error if a boss or attack in it no longer exists. A full refresh gives the same file as the one committed.
+- [x] Attack shares per boss (`DefenceCalc.SHARES`), Obor's by prayer. Protect from Magic at Corp and the Kalphite Queen (wiki).
+- [x] Sarachnis's spawns (`Monster.minions`), assumed left alive.
+- [x] Aranea boots at Sarachnis (`Optimizer.WEBBED`: 6 ticks lost in about 24, my estimate from the wiki's timings; not in the DPS
+      shown) and Araxxor's ranged. Checked and left out: Venenatis / Spindel (only the first web tick) and Verzik (avoidable).
+- [x] Colosseum arrows in the ammo slot; trade-off line with the same weapon.
 
 ## Done in v0.3.44
 - [x] "Spec energy at the start" setting (`Optimizer.setStartEnergy`).

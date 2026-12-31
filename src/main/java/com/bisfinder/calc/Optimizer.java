@@ -114,6 +114,21 @@ public final class Optimizer
 		}
 	}
 
+	/** What other gear with the same weapon would change: per kill, compared with the setup shown. */
+	public static final class Trade
+	{
+		/** Seconds the kill takes longer (negative: faster). */
+		public final double seconds;
+		/** Damage taken more (negative: less). */
+		public final double damage;
+
+		Trade(double seconds, double damage)
+		{
+			this.seconds = seconds;
+			this.damage = damage;
+		}
+	}
+
 	/** The best setup for one combat style, with everything the results tab shows about it. */
 	public static final class Result
 	{
@@ -135,6 +150,11 @@ public final class Optimizer
 		public double lightbearerSaves;
 		/** The ring the Lightbearer takes the place of (null if there was none). */
 		public Gear lightbearerReplaces;
+		/** In the Fortis Colosseum: the ammo worn for a ranged switch, and the weapon that fires it (null if none). */
+		public Gear switchAmmo;
+		public Gear switchAmmoFor;
+		/** The same weapon with gear for the other goal (tankier for Max DPS, else faster), or null if it's no trade. */
+		public Trade trade;
 		/** A prayer item (blessing) put in the free ammo slot because prayers are on, or null. */
 		public Gear prayerAmmo;
 		/** The weapon to swap to for another style (e.g. a bow for the Abyssal Sire's tentacles), or null. */
@@ -289,7 +309,7 @@ public final class Optimizer
 		"Elemental amulet", "Tome of", "Chaos gauntlets", "Confliction gauntlets", "Brimstone ring", "Dizana's",
 		"Efaritay's aid", "Virtus", "Justiciar", "Elysian", "Rondache", "Saradomin cape", "Guthix cape", "Zamorak cape",
 		"Saradomin max cape", "Guthix max cape", "Zamorak max cape",
-		"Amulet of avarice", "Crystal blessing", "Gadderhammer",
+		"Amulet of avarice", "Crystal blessing", "Gadderhammer", "Aranea boots",
 	};
 
 	/**
@@ -298,6 +318,20 @@ public final class Optimizer
 	 */
 	private static final String[] FREE_RANGED = {"Bow of Faerdhinen", "Crystal bow", "Corrupted bow", "Craw's bow",
 		"Webweaver bow", "Starter bow"};
+
+	/** NPC ids in the Fortis Colosseum: the waves' monsters and Sol Heredit. */
+	private static final int COLOSSEUM_FIRST = 12810;
+	private static final int COLOSSEUM_LAST = 12821;
+	/** A trade is shown when tankier gear takes this much less damage per kill (and share of it), or faster gear saves this. */
+	private static final double TRADE_DAMAGE = 3;
+	private static final double TRADE_SHARE = 0.1;
+	private static final double TRADE_SECONDS = 1;
+	private static final int SARACHNIS_ID = 8713;
+	/**
+	 * Share of melee attacks left without Aranea boots at Sarachnis: every 4 attacks (4 ticks each) she webs you for 6 ticks
+	 * and walks off (OSRS Wiki). Counting the web as an attack, that's 6 ticks in every 24 or so.
+	 */
+	private static final double WEBBED = 0.75;
 
 	/** How many of the best greedy weapons get the full slot-by-slot search. */
 	private static final int WEAPONS_TO_REFINE = 12;
@@ -721,6 +755,19 @@ public final class Optimizer
 		return s != Spell.CRUMBLE_UNDEAD || t.has("undead");
 	}
 
+	/** Whether this setup loses attacks to Sarachnis's web: melee without Aranea boots. */
+	private boolean webbed(Loadout l)
+	{
+		return t.base.id == SARACHNIS_ID && l.style != null && l.style.type.melee() && !wears(l, ARANEA_BOOTS);
+	}
+
+	private static boolean wears(Loadout l, String boots)
+	{
+		return l.get(Slots.FEET) != null && l.get(Slots.FEET).name().equals(boots);
+	}
+
+	private static final String ARANEA_BOOTS = "Aranea boots";
+
 	/** Higher is better. Loadouts that can't damage the monster score -infinity. */
 	private double dps(Loadout l)
 	{
@@ -728,6 +775,10 @@ public final class Optimizer
 		if (dps <= 0)
 		{
 			return Double.NEGATIVE_INFINITY;
+		}
+		if (webbed(l))
+		{
+			dps *= WEBBED;
 		}
 		if (goal == Goal.MAX_DPS)
 		{
@@ -1012,32 +1063,79 @@ public final class Optimizer
 	public Result best(Group group)
 	{
 		Result result = planned(group);
-		if (result == null || switchGroup == null || switchGroup == group)
+		if (result == null)
 		{
-			return result;
+			return null;
 		}
-		WeaponSwitch sw = bestSwitch(result.loadout, switchGroup);
-		if (sw == null)
+		if (switchGroup != null && switchGroup != group)
 		{
-			return result;
-		}
-		if (sw.ammo != null && !firesAmmo(result.loadout.weapon()) && result.loadout.get(Slots.AMMO) != sw.ammo)
-		{
-			// the switch's ammo has to be worn: it takes the ammo slot, so redo the numbers with it there
-			Loadout l = result.loadout.copy();
-			l.set(Slots.AMMO, sw.ammo);
-			Result withAmmo = result(group, l);
-			withAmmo.pickedForSpecs = result.pickedForSpecs;
-			withAmmo.lightbearerSaves = result.lightbearerSaves;
-			withAmmo.lightbearerReplaces = result.lightbearerReplaces;
-			if (specPlanner)
+			WeaponSwitch sw = bestSwitch(result.loadout, switchGroup);
+			if (sw != null)
 			{
-				withAmmo.specPlan = SpecPlanner.recommend(l, p, t, withAmmo.specs, specEnergy(), specsLeft());
+				result = withSwitchAmmo(group, result, sw);
+				result.weaponSwitch = sw;
 			}
-			result = withAmmo;
 		}
-		result.weaponSwitch = sw;
+		else if (switchGroup == null && t.base.id >= COLOSSEUM_FIRST && t.base.id <= COLOSSEUM_LAST && group != Group.RANGED
+			&& !fixed(result.loadout, Slots.AMMO))
+		{
+			// every Colosseum run needs a ranged switch, so its arrows beat a blessing in the ammo slot
+			WeaponSwitch sw = bestSwitch(result.loadout, Group.RANGED);
+			if (sw != null && sw.ammo != null && !firesAmmo(result.loadout.weapon()))
+			{
+				result = withSwitchAmmo(group, result, sw);
+				result.prayerAmmo = null;
+				result.switchAmmo = sw.ammo;
+				result.switchAmmoFor = sw.weapon;
+			}
+		}
+		result.trade = trade(group, result);
 		return result;
+	}
+
+	/** The setup with the switch's ammo in the ammo slot, when the main weapon leaves it free: the numbers are redone. */
+	private Result withSwitchAmmo(Group group, Result result, WeaponSwitch sw)
+	{
+		if (sw.ammo == null || firesAmmo(result.loadout.weapon()) || result.loadout.get(Slots.AMMO) == sw.ammo)
+		{
+			return result;
+		}
+		Loadout l = result.loadout.copy();
+		l.set(Slots.AMMO, sw.ammo);
+		Result withAmmo = result(group, l);
+		withAmmo.pickedForSpecs = result.pickedForSpecs;
+		withAmmo.lightbearerSaves = result.lightbearerSaves;
+		withAmmo.lightbearerReplaces = result.lightbearerReplaces;
+		if (specPlanner)
+		{
+			withAmmo.specPlan = SpecPlanner.recommend(l, p, t, withAmmo.specs, specEnergy(), specsLeft());
+		}
+		return withAmmo;
+	}
+
+	/**
+	 * What gear for the other goal would change with this weapon: tankier (Balanced) gear for Max DPS, the fastest for the
+	 * other goals. Null when the damage isn't modelled or the difference is too small to matter.
+	 */
+	private Trade trade(Group group, Result result)
+	{
+		if (result.incoming == null || !result.incoming.modelled)
+		{
+			return null;
+		}
+		Optimizer other = new Optimizer(this, t);
+		other.goal = goal == Goal.MAX_DPS ? Goal.BALANCED : Goal.MAX_DPS;
+		other.locks.put(Slots.WEAPON, result.loadout.weapon());
+		Result r = other.search(group);
+		if (r == null)
+		{
+			return null;
+		}
+		double seconds = r.ttkSeconds - result.ttkSeconds;
+		double mine = result.incoming.dps * result.ttkSeconds;
+		double damage = r.incoming.dps * r.ttkSeconds - mine;
+		boolean worth = goal == Goal.MAX_DPS ? damage <= -Math.max(TRADE_DAMAGE, mine * TRADE_SHARE) : seconds <= -TRADE_SECONDS;
+		return worth ? new Trade(seconds, damage) : null;
 	}
 
 	/** Whether a weapon fires something from the ammo slot. */
@@ -1423,6 +1521,14 @@ public final class Optimizer
 		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, true);
 		Result result = new Result(group, l, eval, specs(l, group), DpsCalc.timeToKill(l, p, t, eval));
 		result.incoming = DefenceCalc.evaluate(l, p, t, protect, true);
+		if (webbed(l))
+		{
+			eval.notes.add("Her web costs you about a quarter of your attacks (not in the DPS above). Aranea boots prevent it");
+		}
+		else if (t.base.id == SARACHNIS_ID && l.style.type.melee())
+		{
+			eval.notes.add("Aranea boots: her web can't hold you (it would cost about a quarter of your attacks)");
+		}
 		return result;
 	}
 

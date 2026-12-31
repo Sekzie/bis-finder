@@ -460,16 +460,16 @@ public class CalcTest
 	@Test
 	public void incomingDamageMatchesHandCalculation()
 	{
-		// Unarmed, no gear, 99 defence, no prayer vs General Graardor (crush 60 max, ranged 58 max, 6-tick).
+		// Unarmed, no gear, 99 defence, no prayer vs General Graardor (crush 60 max, ranged 15-35, 6-tick).
 		Loadout l = new Loadout();
 		l.style = CombatStyle.forCategory("Unarmed").get(0); // Punch, accurate: no defence stance bonus
 		PlayerSetup p = maxed(false);
 		Target t = new Target(monster("General Graardor", null), null);
 		// melee: atk roll (9+280)*(120+64)=53176 vs def roll (8+99)*64=6848 -> acc 0.93559, avg 30
-		// ranged: (9+350)*(100+64)=58876 vs 6848 -> acc 0.94183, avg 29
+		// ranged: (9+350)*(100+64)=58876 vs 6848 -> acc 0.94183, avg 25
 		// he uses melee 2/3 of the time and ranged 1/3 (OSRS Wiki, from Mod Ash)
 		double melee = (1 - 6850.0 / (2 * 53177)) * 30 / 3.6;
-		double ranged = (1 - 6850.0 / (2 * 58877)) * 29 / 3.6;
+		double ranged = (1 - 6850.0 / (2 * 58877)) * 25 / 3.6;
 		DefenceCalc.Incoming none = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.NONE, false);
 		assertEquals((2 * melee + ranged) / 3, none.dps, 1e-6);
 		DefenceCalc.Incoming pray = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.MELEE, false);
@@ -1707,7 +1707,10 @@ public class CalcTest
 			Target t = new Target(monster(name, null), null);
 			DefenceCalc.Incoming in = DefenceCalc.evaluate(close, p, t, DefenceCalc.Protect.AUTO, true);
 			assertEquals(name, DefenceCalc.Protect.MELEE, in.prayer);
-			assertEquals(name, 0, in.dps, 1e-9);
+			if (!name.equals("Sarachnis")) // her magic spawns still hurt: see sarachnisSpawnsCountInDamageTaken
+			{
+				assertEquals(name, 0, in.dps, 1e-9);
+			}
 			assertTrue(name, DefenceCalc.evaluate(far, p, t, DefenceCalc.Protect.AUTO, true).prayer != DefenceCalc.Protect.MELEE);
 		}
 		// prayer only takes part of the edge off these
@@ -1896,5 +1899,149 @@ public class CalcTest
 		assertEquals("Elder maul", plan.opening.get(0).weapon.name());
 		assertFalse(plan.later.isEmpty());
 		assertEquals("Dragon claws", plan.later.get(plan.later.size() - 1).spec.weapon.name());
+	}
+
+	private static DefenceCalc.Incoming taken(Loadout l, Target t, DefenceCalc.Protect protect)
+	{
+		return DefenceCalc.evaluate(l, maxed(true), t, protect, true);
+	}
+
+	@Test
+	public void sarachnisSpawnsCountInDamageTaken()
+	{
+		Target t = new Target(monster("Sarachnis", null), null);
+		assertEquals(2, t.base.minions.size());
+		Loadout bare = wear("Flick", "Abyssal whip");
+		PlayerSetup p = maxed(false);
+		DefenceCalc.Incoming in = DefenceCalc.evaluate(bare, p, t, DefenceCalc.Protect.AUTO, true);
+		assertEquals(DefenceCalc.Protect.MELEE, in.prayer);
+		// magic spawn: (9+100)*64=6976 vs (8+69+29)*64=6784 (99 magic and defence), max 11, 4 ticks, there for 99% of the kill
+		double acc = 1 - 6786.0 / (2 * 6977);
+		assertEquals(acc * 5.5 / 2.4 * 0.99, in.dps, 1e-6);
+		assertTrue(in.notes.toString(), in.notes.stream().anyMatch(n -> n.contains("Spawn of Sarachnis")));
+		// without the prayer her melee and the melee spawns get through too
+		assertTrue(DefenceCalc.evaluate(bare, p, t, DefenceCalc.Protect.NONE, true).dps > in.dps * 3);
+
+		// so magic defence decides the armour: Torva is the worst of the three
+		double torva = taken(wear("Flick", "Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs"), t, DefenceCalc.Protect.AUTO).dps;
+		double inq = taken(wear("Flick", "Abyssal whip", "Inquisitor's great helm", "Inquisitor's hauberk", "Inquisitor's plateskirt"), t,
+			DefenceCalc.Protect.AUTO).dps;
+		double masori = taken(wear("Flick", "Abyssal whip", "Masori mask (f)", "Masori body (f)", "Masori chaps (f)"), t,
+			DefenceCalc.Protect.AUTO).dps;
+		System.out.printf("Sarachnis damage taken/s: Torva %.3f, Inquisitor's %.3f, Masori %.3f%n", torva, inq, masori);
+		assertTrue(masori < inq && inq < torva);
+		Optimizer balanced = new Optimizer(kit("Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Masori mask (f)",
+			"Masori body (f)", "Masori chaps (f)"), zeal(), t);
+		balanced.setGoal(Optimizer.Goal.BALANCED, DefenceCalc.Protect.AUTO);
+		assertEquals("Masori body (f)", balanced.best(Optimizer.Group.MELEE).loadout.get(Slots.BODY).name());
+	}
+
+	@Test
+	public void araneaBootsAreWornWhereWebsCostAttacks()
+	{
+		String[] owned = {"Abyssal whip", "Torva platebody", "Primordial boots", "Aranea boots", "Rune crossbow", "Runite bolts",
+			"Pegasian boots"};
+		Target sarachnis = new Target(monster("Sarachnis", null), null);
+		Optimizer.Result melee = new Optimizer(kit(owned), zeal(), sarachnis).best(Optimizer.Group.MELEE);
+		assertEquals("Aranea boots", melee.loadout.get(Slots.FEET).name());
+		// the DPS shown is still the wiki calculator's
+		assertEquals(DpsCalc.evaluate(melee.loadout, zeal(), sarachnis, false, false).dps, melee.eval.dps, 1e-9);
+		assertEquals("Pegasian boots", new Optimizer(kit(owned), zeal(), sarachnis).best(Optimizer.Group.RANGED).loadout.get(Slots.FEET).name());
+		assertEquals("Primordial boots", new Optimizer(kit(owned), zeal(), new Target(monster("Araxxor", null), null))
+			.best(Optimizer.Group.MELEE).loadout.get(Slots.FEET).name());
+		Optimizer fixed = new Optimizer(kit(owned), zeal(), sarachnis);
+		fixed.lock(Slots.FEET, gear("Primordial boots"));
+		Optimizer.Result r = fixed.best(Optimizer.Group.MELEE);
+		assertEquals("Primordial boots", r.loadout.get(Slots.FEET).name());
+		assertTrue(r.eval.notes.toString(), r.eval.notes.stream().anyMatch(n -> n.contains("Aranea boots prevent it")));
+
+		// Araxxor from a distance: every other ranged attack is stopped
+		Target araxxor = new Target(monster("Araxxor", null), null);
+		String[] mage = {"Sanguinesti staff", "Ancestral robe top", "Ancestral robe bottom"};
+		Loadout without = wear("Accurate", mage);
+		Loadout with = without.copy();
+		with.set(Slots.FEET, gear("Aranea boots"));
+		double before = taken(without, araxxor, DefenceCalc.Protect.NONE).dps;
+		double after = taken(with, araxxor, DefenceCalc.Protect.NONE).dps;
+		assertEquals("no defence bonuses, so exactly half", before / 2, after, 1e-9);
+	}
+
+	@Test
+	public void colosseumKeepsArrowsForTheRangedSwitch()
+	{
+		String[] owned = {"Abyssal whip", "Torva platebody", "Twisted bow", "Dragon arrow", "Rada's blessing 4", "Toxic blowpipe", "Dragon dart"};
+		Target sol = new Target(monster("Sol Heredit", null), null);
+		Optimizer.Result r = new Optimizer(kit(owned), zeal(), sol).best(Optimizer.Group.MELEE);
+		assertEquals("Dragon arrow", r.loadout.get(Slots.AMMO).name());
+		assertEquals("Twisted bow", r.switchAmmoFor.name());
+		assertEquals(null, r.prayerAmmo);
+		// a blowpipe holds its own darts, so the blessing stays
+		Optimizer.Result pipe = new Optimizer(kit("Abyssal whip", "Torva platebody", "Rada's blessing 4", "Toxic blowpipe", "Dragon dart"),
+			zeal(), sol).best(Optimizer.Group.MELEE);
+		assertEquals("Rada's blessing 4", pipe.loadout.get(Slots.AMMO).name());
+		assertEquals(null, pipe.switchAmmo);
+		// anywhere else the blessing stays too
+		Optimizer.Result other = new Optimizer(kit(owned), zeal(), new Target(monster("General Graardor", null), null))
+			.best(Optimizer.Group.MELEE);
+		assertEquals("Rada's blessing 4", other.loadout.get(Slots.AMMO).name());
+	}
+
+	@Test
+	public void bossesHitAsHardAndAsOftenAsTheWikiSays()
+	{
+		Loadout close = wear("Flick", "Abyssal whip", "Torva platebody");
+		Loadout far = wear("Rapid", "Rune crossbow");
+		// the wiki advises Protect from Magic at both of these, and a hand-picked one gets no warning
+		for (String name : new String[]{"Corporeal Beast", "Kalphite Queen"})
+		{
+			Target t = new Target(monster(name, null), null);
+			assertEquals(DefenceCalc.Protect.MAGIC, taken(close, t, DefenceCalc.Protect.AUTO).prayer);
+			assertEquals(null, taken(close, t, DefenceCalc.Protect.MAGIC).prayerWarning);
+		}
+		// only a third of Corp's magic is blocked
+		Target corp = new Target(monster("Corporeal Beast", null), null);
+		assertEquals(2.0 / 3, taken(far, corp, DefenceCalc.Protect.MAGIC).dps / taken(far, corp, DefenceCalc.Protect.NONE).dps, 1e-9);
+		// the Kalphite Queen's ranged and magic always hit, up to 31, every 4 ticks
+		Target queen = new Target(monster("Kalphite Queen", "Crawling"), null);
+		assertEquals(15.5 / 2.4, taken(far, queen, DefenceCalc.Protect.NONE).dps, 1e-9);
+		// Obor's attacks depend on the prayer, and his ranged is only halved
+		Target obor = new Target(monster("Obor", null), null);
+		double melee = taken(close, obor, DefenceCalc.Protect.NONE).dps * 2 - taken(close, obor, DefenceCalc.Protect.MELEE).dps * 2;
+		double ranged = taken(close, obor, DefenceCalc.Protect.MELEE).dps * 2;
+		assertEquals(melee * 2 / 3 + ranged / 3 / 2, taken(close, obor, DefenceCalc.Protect.RANGED).dps, 1e-9);
+		// Mithril dragons don't use ranged up close
+		Target mithril = new Target(monster("Mithril dragon", null), null);
+		assertTrue(taken(close, mithril, DefenceCalc.Protect.NONE).notes.toString().contains("melee 60%, magic 40%"));
+		assertTrue(taken(far, mithril, DefenceCalc.Protect.NONE).notes.toString().contains("ranged 60%, magic 40%"));
+		assertEquals(taken(close, mithril, DefenceCalc.Protect.NONE).dps, taken(close, mithril, DefenceCalc.Protect.RANGED).dps, 1e-9);
+		// prayer only takes part of these away
+		Object[][] through = {{"Abyssal Sire", 26.0 / 66}, {"Vardorvis", 0.25}, {"Callisto", 0.5}, {"Mad Angel", 5.0 / 31}};
+		for (Object[] b : through)
+		{
+			Target t = new Target(monster((String) b[0], null), null);
+			double open = taken(close, t, DefenceCalc.Protect.NONE).dps;
+			assertTrue(b[0] + " " + open, open > 1.5);
+			assertEquals((String) b[0], (double) b[1], taken(close, t, DefenceCalc.Protect.MELEE).dps / open, 1e-9);
+			assertEquals((String) b[0], DefenceCalc.Protect.MELEE, taken(close, t, DefenceCalc.Protect.AUTO).prayer);
+		}
+		// Callisto's swipe never does less than 35 when it hits
+		assertEquals(35, monster("Callisto", null).ak.get(0).n);
+	}
+
+	@Test
+	public void tradeOffComparesWithTheOtherGoal()
+	{
+		String[] owned = {"Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Masori mask (f)", "Masori body (f)",
+			"Masori chaps (f)", "Avernic defender"};
+		Target t = new Target(monster("Sarachnis", null), null);
+		Optimizer.Result fast = new Optimizer(kit(owned), zeal(), t).best(Optimizer.Group.MELEE);
+		Optimizer slow = new Optimizer(kit(owned), zeal(), t);
+		slow.setGoal(Optimizer.Goal.BALANCED, DefenceCalc.Protect.AUTO);
+		Optimizer.Result tank = slow.best(Optimizer.Group.MELEE);
+		double saved = fast.incoming.dps * fast.ttkSeconds - tank.incoming.dps * tank.ttkSeconds;
+		System.out.printf("Sarachnis trade: %.1f less damage, %.1fs slower%n", -fast.trade.damage, fast.trade.seconds);
+		assertEquals(-saved, fast.trade.damage, 1e-6);
+		assertEquals(tank.ttkSeconds - fast.ttkSeconds, fast.trade.seconds, 1e-6);
+		assertEquals("and the other way round", -fast.trade.seconds, tank.trade.seconds, 1e-6);
 	}
 }

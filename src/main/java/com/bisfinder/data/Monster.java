@@ -40,7 +40,26 @@ public final class Monster
 		public String p;
 		/** Max hit. */
 		public int m;
+		/** Least damage when it hits (0 for most attacks). */
+		public int n;
 	}
+
+	/** A monster that joins a boss's fight and attacks you too. */
+	public static final class Minion
+	{
+		public final Monster monster;
+		/** Share of the kill it's there for (more than 1 when several are). */
+		public final double present;
+
+		public Minion(Monster monster, double present)
+		{
+			this.monster = monster;
+			this.present = present;
+		}
+	}
+
+	/** Minions counted in this boss's damage (set when the data is loaded; null for none). */
+	public transient List<Minion> minions;
 
 	/** Regular attacks (empty if none can be modelled). */
 	public List<Attack> ak;

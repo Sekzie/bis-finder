@@ -5,6 +5,24 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 ## Unreleased
 
 ### Added
+- Sarachnis's spawns count in damage taken. Her magic spawns get past Protect from Melee, so Balanced and Max defence
+  now value magic defence there.
+- Aranea boots: worn for melee at Sarachnis, where her web would cost you about a quarter of your attacks. They also stop
+  every other ranged attack from Araxxor.
+- A line under damage taken says what tankier gear would change with the same weapon ("45 less damage per kill, 4.4s
+  slower"), or faster gear when your goal is Balanced or Max defence.
+- In the Fortis Colosseum, arrows for your ranged switch go in the ammo slot instead of a blessing.
+
+### Fixed
+- Damage taken from about 30 bosses whose max hits were wrong, such as Vardorvis, Callisto, the Abyssal Sire, TzTok-Jad,
+  Nex, General Graardor, Sarachnis, the Corporeal Beast and the Kalphite Queen.
+- Vardorvis, the Abyssal Sire, the Mad Angel and the Corporeal Beast still hurt you through prayer.
+- Protection prayers: Protect from Magic at the Corporeal Beast and Kalphite Queen, as the wiki advises, and Protect from
+  Melee at the Mad Angel. Obor's and Mithril dragons' attacks are used as often as the wiki says.
+
+## 0.3.44
+
+### Added
 - *Spec energy at the start* setting (Goal section, 100% by default), for back-to-back kills or fights like the Colosseum.
 - The spec planner uses the energy that comes back during a kill (10% every 30 seconds, or 15 with a Lightbearer). It
   says when to spec again, how many kills last that long, and the time it saves.

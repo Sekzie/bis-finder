@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Monster-vs-player damage: how much a loadout takes from the monster's regular attacks, following the
@@ -97,8 +98,14 @@ public final class DefenceCalc
 			return new Incoming(0, protect, false, notes == null ? Collections.emptyList() : notes, null);
 		}
 		Set<String> names = l.names();
-		String mix = notes == null ? null : mixNote(l, t, attacks);
+		if (t.name.equals("Mad Angel"))
+		{
+			// her standard attacks are melee only: the magic is a special attack you dodge or flick
+			attacks = attacks.stream().filter(a -> "melee".equals(a.p)).collect(Collectors.toList());
+		}
+		List<Monster.Attack> every = attacks;
 		attacks = picked(l, p, t, reachable(l, t, attacks));
+		List<Monster.Minion> minions = t.base.minions == null ? Collections.emptyList() : t.base.minions;
 		Protect used = protect;
 		double dps;
 		String warning = null;
@@ -126,17 +133,36 @@ public final class DefenceCalc
 					hitting.add(label);
 				}
 			}
+			for (Monster.Minion minion : minions)
+			{
+				for (Monster.Attack a : minion.monster.ak)
+				{
+					if (!used.blocks(a.p))
+					{
+						hitting.add(a.d + " (" + minion.monster.n + ")");
+					}
+				}
+			}
 			notes.add(0, hitting.isEmpty()
 				? "Prayer blocks all of this monster's regular attacks"
 				: "Defending against: " + String.join(", ", hitting) + " (" + used + ")");
 		}
 		if (notes != null)
 		{
+			String mix = mixNote(l, t, every, used);
 			if (mix != null)
 			{
 				notes.add(mix);
 			}
-			notes.add("Regular attacks only: special attacks, enrage phases, minions and dodgeable mechanics aren't included");
+			if (minions.isEmpty())
+			{
+				notes.add("Regular attacks only: special attacks, enrage phases, minions and dodgeable mechanics aren't included");
+			}
+			else
+			{
+				notes.add("Includes her spawns, left alive: a melee and a magic one from 66% HP, and again from 33%");
+				notes.add("Regular attacks only: special attacks, enrage phases and dodgeable mechanics aren't included");
+			}
 		}
 		return new Incoming(dps, used, true, notes == null ? Collections.emptyList() : notes, warning);
 	}
@@ -145,7 +171,7 @@ public final class DefenceCalc
 	 * For monsters that mix melee with ranged / magic attacks, how their attacks are counted: an even mix in melee range,
 	 * or only the ranged / magic ones from a distance. Null for single-style monsters and ones with their own rules.
 	 */
-	private static String mixNote(Loadout l, Target t, List<Monster.Attack> all)
+	private static String mixNote(Loadout l, Target t, List<Monster.Attack> all, Protect protect)
 	{
 		if (meleeWhenClose(t) && l.style != null && l.style.type.melee())
 		{
@@ -154,6 +180,20 @@ public final class DefenceCalc
 		if (PICKS_BEST_STYLE.contains(t.name))
 		{
 			return null;
+		}
+		boolean close = l.style != null && l.style.type.melee();
+		double[] known = shares(t, close, protect);
+		if (known != null)
+		{
+			List<String> parts = new ArrayList<>();
+			for (int i = 0; i < known.length; i++)
+			{
+				if (known[i] > 0)
+				{
+					parts.add(STYLES[i] + " " + Math.round(100 * known[i]) + "%");
+				}
+			}
+			return (close ? "In melee range" : "Out of melee range") + " it mixes its attacks (" + String.join(", ", parts) + ")";
 		}
 		Map<String, Integer> byStyle = new LinkedHashMap<>();
 		for (String style : new String[]{"melee", "ranged", "magic"})
@@ -170,14 +210,11 @@ public final class DefenceCalc
 		{
 			return null;
 		}
-		boolean close = l.style != null && l.style.type.melee();
 		if (close)
 		{
 			List<String> parts = new ArrayList<>();
-			boolean known = MELEE_SHARE.containsKey(t.name);
-			byStyle.forEach((style, n) -> parts.add(style + " "
-				+ Math.round(100 * n * share(t, true, style, byStyle.get("melee"), all.size())) + "%"));
-			return "In melee range it mixes its attacks" + (known ? " (" : ": assumed equally often (") + String.join(", ", parts) + ")";
+			byStyle.forEach((style, n) -> parts.add(style + " " + Math.round(100.0 * n / all.size()) + "%"));
+			return "In melee range it mixes its attacks: assumed equally often (" + String.join(", ", parts) + ")";
 		}
 		List<String> far = new ArrayList<>(byStyle.keySet());
 		far.remove("melee");
@@ -185,9 +222,19 @@ public final class DefenceCalc
 			+ " can reach you";
 	}
 
-	/** The overhead prayer that lets through the least damage (what Auto picks). */
+	/**
+	 * Bosses where the OSRS Wiki advises Protect from Magic whatever your gear: the Corporeal Beast (its magic hits harder
+	 * and more often) and the Kalphite Queen (you step away when her melee lands a lot).
+	 */
+	private static final Set<String> ADVISED_MAGIC = new HashSet<>(Arrays.asList("Corporeal Beast", "Kalphite Queen"));
+
+	/** The overhead prayer that lets through the least damage (what Auto picks), or the one the wiki advises. */
 	private static Protect bestPrayer(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks)
 	{
+		if (ADVISED_MAGIC.contains(t.name))
+		{
+			return Protect.MAGIC;
+		}
 		Protect best = Protect.NONE;
 		double least = Double.MAX_VALUE;
 		for (Protect candidate : new Protect[]{Protect.SWITCH, Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.NONE})
@@ -214,7 +261,8 @@ public final class DefenceCalc
 	private static String prayerWarning(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks,
 		Protect protect, double dps)
 	{
-		if (protect != Protect.MELEE && protect != Protect.RANGED && protect != Protect.MAGIC)
+		if ((protect != Protect.MELEE && protect != Protect.RANGED && protect != Protect.MAGIC)
+			|| (protect == Protect.MAGIC && ADVISED_MAGIC.contains(t.name)))
 		{
 			return null;
 		}
@@ -280,32 +328,46 @@ public final class DefenceCalc
 		return MELEE_WHEN_CLOSE.contains(t.name) || (t.name.equals("Muttadile") && "Small".equals(t.base.v));
 	}
 
+	private static final String[] STYLES = {"melee", "ranged", "magic"};
+
 	/**
-	 * How often bosses that mix their attacks use melee on a player in melee range, where the OSRS Wiki gives it.
-	 * The Kalphite Queen's (1/2) is left out until her magic and ranged max hits are right (see TODO.md).
+	 * How often bosses that mix their attacks use each style (melee, ranged, magic, by the prayer that blocks it) on a
+	 * player in melee range, where the OSRS Wiki gives it.
 	 */
-	private static final Map<String, Double> MELEE_SHARE = new HashMap<>();
+	private static final Map<String, double[]> SHARES = new HashMap<>();
 
 	static
 	{
-		MELEE_SHARE.put("General Graardor", 2.0 / 3);
-		MELEE_SHARE.put("K'ril Tsutsaroth", 2.0 / 3);
-		MELEE_SHARE.put("Corporeal Beast", 0.4);
+		SHARES.put("General Graardor", new double[]{2.0 / 3, 1.0 / 3, 0});
+		SHARES.put("K'ril Tsutsaroth", new double[]{2.0 / 3, 0, 1.0 / 3});
+		SHARES.put("Corporeal Beast", new double[]{0.4, 0, 0.6});
+		SHARES.put("Kalphite Queen", new double[]{0.5, 0.25, 0.25});
+		SHARES.put("Mithril dragon", new double[]{0.6, 0, 0.4});
 	}
 
-	/**
-	 * How often the monster uses one of its attacks: from {@link #MELEE_SHARE} where that's known (attacks of the same
-	 * kind share it), otherwise each equally often.
-	 * @param melee how many of its {@code count} attacks are melee
-	 */
-	private static double share(Target t, boolean close, String style, int melee, int count)
+	/** {@link #SHARES} for this player, or null when the wiki doesn't say. Obor's depend on the prayer you use. */
+	private static double[] shares(Target t, boolean close, Protect protect)
 	{
-		Double known = MELEE_SHARE.get(t.name);
-		if (known == null || !close || melee == 0 || melee == count)
+		if (t.name.equals("Mithril dragon") && !close)
 		{
-			return 1.0 / count;
+			return new double[]{0, 0.6, 0.4};
 		}
-		return "melee".equals(style) ? known / melee : (1 - known) / (count - melee);
+		if (t.name.equals("Obor") && close)
+		{
+			return protect == Protect.RANGED ? new double[]{2.0 / 3, 1.0 / 3, 0} : new double[]{0.5, 0.5, 0};
+		}
+		return close ? SHARES.get(t.name) : null;
+	}
+
+	/** How often the monster uses one of these attacks: from {@link #shares} when known, otherwise each equally often. */
+	private static double share(double[] known, Monster.Attack a, List<Monster.Attack> attacks)
+	{
+		if (known == null)
+		{
+			return 1.0 / attacks.size();
+		}
+		long same = attacks.stream().filter(x -> x.p.equals(a.p)).count();
+		return known[Arrays.asList(STYLES).indexOf(a.p)] / same;
 	}
 
 	/** Bosses that pick the one style that hits you hardest instead of mixing their attacks. */
@@ -340,9 +402,23 @@ public final class DefenceCalc
 					return 0.5; // Protect from Melee only halves their swipe
 				case "Duke Sucellus":
 					return 0.75; // his slam still hits up to 42 of 56
+				case "Abyssal Sire":
+					return 26.0 / 66;
+				case "Vardorvis":
+					return 0.25;
+				case "Mad Angel":
+					return 5.0 / 31;
 				default:
 					break;
 			}
+		}
+		if ("magic".equals(a.p) && t.name.equals("Corporeal Beast"))
+		{
+			return 2.0 / 3;
+		}
+		if ("ranged".equals(a.p) && t.name.equals("Obor"))
+		{
+			return 0.5;
 		}
 		return 0;
 	}
@@ -367,6 +443,10 @@ public final class DefenceCalc
 		if (!close && !other.isEmpty())
 		{
 			return other;
+		}
+		if (close && t.name.equals("Mithril dragon"))
+		{
+			return attacks.stream().filter(a -> !"ranged".equals(a.p)).collect(Collectors.toList());
 		}
 		return attacks;
 	}
@@ -397,17 +477,40 @@ public final class DefenceCalc
 		Protect protect, List<String> notes)
 	{
 		double total = 0;
-		boolean close = l.style != null && l.style.type.melee();
-		int melee = (int) attacks.stream().filter(a -> "melee".equals(a.r)).count();
+		double[] known = shares(t, l.style != null && l.style.type.melee(), protect);
 		for (Monster.Attack a : attacks)
 		{
 			double factor = protect.blocks(a.p) ? prayedFraction(t, a) : 1;
 			if (factor > 0)
 			{
-				total += attackDps(l, names, p, t, a, notes) * factor * share(t, close, a.r, melee, attacks.size());
+				total += attackDps(l, names, p, t.base, t, a, notes) * factor * share(known, a, attacks) * boots(names, t, a, notes);
+			}
+		}
+		if (t.base.minions != null)
+		{
+			for (Monster.Minion minion : t.base.minions)
+			{
+				for (Monster.Attack a : minion.monster.ak)
+				{
+					if (!protect.blocks(a.p))
+					{
+						total += attackDps(l, names, p, minion.monster, t, a, notes) * minion.present / minion.monster.ak.size();
+					}
+				}
 			}
 		}
 		return total;
+	}
+
+	/** Aranea boots stop every other ranged attack from Araxxor (once every 8 ticks). */
+	private static double boots(Set<String> names, Target t, Monster.Attack a, List<String> notes)
+	{
+		if (!t.name.equals("Araxxor") || !"ranged".equals(a.p) || !names.contains("Aranea boots"))
+		{
+			return 1;
+		}
+		note(notes, "Aranea boots: stop every other ranged attack");
+		return 0.5;
 	}
 
 	/** Index of the player's defence bonus used against this attack style: stab, slash, crush, magic, ranged. */
@@ -429,12 +532,13 @@ public final class DefenceCalc
 	}
 
 	/** Damage per second from one of the monster's attacks if it used only that attack. */
-	private static double attackDps(Loadout l, Set<String> names, PlayerSetup p, Target t, Monster.Attack a, List<String> notes)
+	private static double attackDps(Loadout l, Set<String> names, PlayerSetup p, Monster m, Target t, Monster.Attack a,
+		List<String> notes)
 	{
 		int idx = defenceIndex(a.d);
 		int bonus = defenceBonus(l, idx);
 		long defRoll = defenceRoll(l, p, a);
-		return damage(l, names, t, a, idx, bonus, defRoll, notes);
+		return damage(l, names, m, t, a, idx, bonus, defRoll, notes);
 	}
 
 	/** The player's total defence bonus of one type. */
@@ -488,10 +592,9 @@ public final class DefenceCalc
 	 * The monster's average damage per second with this attack: its accuracy against the player's defence roll, its
 	 * max hit, damage-reducing gear (Elysian, Justiciar, Rondache) and its attack speed.
 	 */
-	private static double damage(Loadout l, Set<String> names, Target t, Monster.Attack a, int idx, int bonus, long defRoll,
-		List<String> notes)
+	private static double damage(Loadout l, Set<String> names, Monster m, Target t, Monster.Attack a, int idx, int bonus,
+		long defRoll, List<String> notes)
 	{
-		Monster m = t.base;
 		int skill;
 		int offBonus;
 		switch (a.r)
@@ -510,7 +613,8 @@ public final class DefenceCalc
 				break;
 		}
 		long atkRoll = (long) (9 + skill) * (offBonus + 64);
-		double acc = ALWAYS_ACCURATE_IDS.contains(m.id) ? 1 : DpsCalc.normalAccuracy(atkRoll, defRoll);
+		boolean sure = ALWAYS_ACCURATE_IDS.contains(m.id) || (m.n.equals("Kalphite Queen") && !"melee".equals(a.r));
+		double acc = sure ? 1 : DpsCalc.normalAccuracy(atkRoll, defRoll);
 		int max = a.m;
 		if (TROLL_THROWERS.contains(m.n) && names.contains("Neitiznot shield"))
 		{
@@ -518,7 +622,7 @@ public final class DefenceCalc
 			note(notes, "Neitiznot shield: troll rocks hit at most 2");
 		}
 
-		HitDist dist = HitDist.linear(acc, 0, max);
+		HitDist dist = HitDist.linear(acc, Math.min(a.n, max), max);
 		if (names.contains("Elysian spirit shield"))
 		{
 			dist = HitDist.mix(new double[]{0.3, 0.7}, dist, dist.map(d -> d - Math.max(1, d / 4), false));

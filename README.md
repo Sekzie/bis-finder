@@ -31,7 +31,8 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
   *Free/Charged ammo* limits ranged to weapons that use nothing up, like the Bowfa, crystal bow or Craw's bow, and
   *Wear it on every style* keeps fixed ammo on for a weapon switch. With prayers on, a free ammo slot gets your best
   prayer blessing.
-- **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator.
+- **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator, and what tankier (or faster) gear
+  would change per kill.
 - **Weapon switch:** for fights that need a second style (e.g. shooting the Abyssal Sire's tentacles), the best weapon
   of that style to swap to in the same armour.
 - **Show in bank / Inventory Setups:** open a bank tab with just the setup's items, or copy the setup into the
@@ -47,7 +48,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
 ## Good to know
 
 - Results assume the potions and prayers you have selected are kept up for the whole fight.
-- Damage taken counts a monster's regular attacks only (no special attacks, minions or dodgeable mechanics).
+- Damage taken counts a monster's regular attacks only (no special attacks, dodgeable mechanics or minions, apart from
+  Sarachnis's spawns).
 - Only gear you have the levels to wear is used. Uncharged items count as charged (both can be changed in the settings).
 - Items released after the last data update still work: new variants of known items use the known item's data, and new
   armour, jewellery, capes and shields use RuneLite's own item stats (without special effects).

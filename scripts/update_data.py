@@ -4,6 +4,7 @@ Sources:
   * Monster + equipment stats: the OSRS Wiki DPS calculator's data files
     (github.com/weirdgloop/osrs-dps-calc, cdn/json), which are built from the OSRS Wiki.
   * Boss list: the OSRS Wiki's Category:Bosses.
+  * Boss max hits the calculator's data leaves out: boss_hits.json, checked by hand on the wiki.
 
 Run:  python scripts/update_data.py
 """
@@ -17,6 +18,9 @@ RAW = "https://raw.githubusercontent.com/weirdgloop/osrs-dps-calc/main"
 WIKI = "https://oldschool.runescape.wiki/api.php"
 UA = {"User-Agent": "runelite-bis-finder-plugin/data-script"}
 OUT = Path(__file__).resolve().parent.parent / "src/main/resources/com/bisfinder"
+
+# Max hits checked by hand on the wiki, for bosses the calculator's data gets wrong
+BOSS_HITS = json.loads((Path(__file__).resolve().parent / "boss_hits.json").read_text(encoding="utf-8"))
 
 CHARGEABLE_FROM = {"Uncharged", "Inactive", "Empty"}
 CHARGED_TO = ["Charged", "Active", "Activated", "New"]
@@ -160,6 +164,32 @@ def parse_attacks(m):
     return attacks, unmodelled
 
 
+def apply_boss_hits(name, version, attacks):
+    """Corrects this monster's max hits from boss_hits.json. Returns the attacks and the key used (None if it has none)."""
+    key = next((k for k in (f"{name}|{version}", name) if k in BOSS_HITS), None)
+    if key is None:
+        return attacks, None
+    out, styles = [], set()
+    for a in attacks:
+        fixed = BOSS_HITS[key].get(a["p"])
+        if fixed is None:
+            out.append(a)
+            continue
+        if a["p"] in styles:
+            continue  # the entry already lists every attack of this style
+        styles.add(a["p"])
+        for hit in fixed if isinstance(fixed, list) else [fixed]:
+            low, high = hit.split("-") if isinstance(hit, str) else (0, hit)
+            row = {**{k: v for k, v in a.items() if k != "n"}, "m": int(high)}
+            if int(low):
+                row["n"] = int(low)
+            out.append(row)
+    missing = set(BOSS_HITS[key]) - styles
+    if missing:
+        raise SystemExit(f"boss_hits.json: {key} has no {', '.join(sorted(missing))} attack")
+    return out, key
+
+
 # Ornamented items the calculator's alias list leaves out: Deadman dark bow and toxic staff of the dead.
 EXTRA_ALIASES = {29611: 11235, 33036: 12904, 33035: 12902}
 
@@ -203,7 +233,7 @@ def main():
             row["am"] = ammo[e["id"]]
         eq_out.append(row)
 
-    mon_out, seen = [], set()
+    mon_out, seen, hits_used = [], set(), set()
     for m in monsters:
         s, d, off = m["skills"], m["defensive"], m.get("offensive", {})
         if not s.get("hp"):
@@ -221,6 +251,8 @@ def main():
             "bo": m["name"] in bosses,
         }
         attacks, unmodelled = parse_attacks(m)
+        attacks, key = apply_boss_hits(m["name"], m.get("version") or "", attacks)
+        hits_used.add(key)
         if attacks:
             row["ak"] = attacks
             row["spd"] = m.get("speed") or 4
@@ -238,6 +270,9 @@ def main():
             continue
         seen.add(key)
         mon_out.append(row)
+    unused = {k for k in BOSS_HITS if not k.startswith("_")} - hits_used
+    if unused:
+        raise SystemExit("boss_hits.json: no such monster: " + ", ".join(sorted(unused)))
     mon_out.sort(key=lambda r: (r["n"].lower(), r["v"]))
 
     OUT.mkdir(parents=True, exist_ok=True)

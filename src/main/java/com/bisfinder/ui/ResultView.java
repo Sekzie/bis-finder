@@ -113,8 +113,19 @@ class ResultView extends JPanel
 				r.incoming.dps, perKill, r.incoming.prayer));
 			taken.setFont(FontManager.getRunescapeSmallFont());
 			taken.setForeground(new Color(0xff, 0x9a, 0x6a));
-			taken.setToolTipText("From the monster's regular attacks only, assuming it uses each attack style equally");
+			taken.setToolTipText("From the monster's regular attacks only. Active effects says how often it uses each style");
 			add(left(taken));
+			if (r.trade != null)
+			{
+				boolean tankier = r.trade.damage < 0;
+				JLabel trade = small("<html>" + (tankier
+					? String.format("Tankier gear: %.0f less damage per kill, %s", -r.trade.damage, r.trade.seconds < 0.05 ? "no slower"
+						: seconds(r.trade.seconds) + " slower")
+					: String.format("Faster gear: %s faster, %.0f more damage per kill", seconds(-r.trade.seconds), r.trade.damage)) + "</html>");
+				trade.setForeground(MUTED);
+				trade.setToolTipText("<html>With the same weapon. Set the goal to " + (tankier ? "Balanced" : "Max DPS") + " to see it.</html>");
+				add(left(trade));
+			}
 			if (r.incoming.prayerWarning != null)
 			{
 				JLabel warn = new JLabel("<html>Warning: " + r.incoming.prayerWarning + "</html>");
@@ -126,13 +137,20 @@ class ResultView extends JPanel
 		}
 		else if (r.incoming != null)
 		{
-			add(left(small("Damage taken: not modelled for this monster")));
+			add(left(small("<html>Damage taken: not modelled for this monster</html>")));
 		}
 		JLabel assumed = new JLabel("<html>Assumes: " + assumptions + "</html>");
 		assumed.setFont(FontManager.getRunescapeSmallFont());
 		assumed.setForeground(MUTED);
 		assumed.setToolTipText("Change these in the sections above the Find BIS Setup button");
 		add(left(assumed));
+		if (r.switchAmmo != null)
+		{
+			JLabel ammo = small("<html>Ammo slot: " + r.switchAmmo.displayName + ", for your " + r.switchAmmoFor.displayName + "</html>");
+			ammo.setForeground(MUTED);
+			ammo.setToolTipText("The Colosseum needs a ranged switch, so its ammo goes in the ammo slot instead of a blessing");
+			add(left(ammo));
+		}
 		if (r.prayerAmmo != null)
 		{
 			JLabel blessing = new JLabel("<html>Ammo slot: " + r.prayerAmmo.displayName + " (+" + r.prayerAmmo.stats.prayer()
