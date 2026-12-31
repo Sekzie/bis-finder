@@ -2801,6 +2801,23 @@ public final class DpsCalc
 		return htk[t.hp] * e.speed * SECONDS_PER_TICK;
 	}
 
+	/** Whether this setup's damage changes with the monster's HP: Vardorvis, ruby bolts or a Keris partisan of the sun. */
+	static boolean hpDependent(Loadout l, Target t)
+	{
+		return t.hpDependent() || rubyBolts(l) || kerisOfTheSun(l, t);
+	}
+
+	private static boolean rubyBolts(Loadout l)
+	{
+		return l.style.type == Type.RANGED && l.weapon() != null && "Crossbow".equals(l.weapon().stats.category())
+			&& (l.names().contains("Ruby bolts (e)") || l.names().contains("Ruby dragon bolts (e)"));
+	}
+
+	private static boolean kerisOfTheSun(Loadout l, Target t)
+	{
+		return l.names().contains("Keris partisan of the sun") && t.isToa();
+	}
+
 	/**
 	 * Expected number of attacks to kill from each HP 0..{@code t.hp}, with the damage recalculated at each HP when it
 	 * depends on HP (see {@link #timeToKill(Loadout, PlayerSetup, Target, Eval)}). Null when the damage distribution
@@ -2808,10 +2825,9 @@ public final class DpsCalc
 	 */
 	static double[] hitsToKill(Loadout l, PlayerSetup p, Target t, Eval e)
 	{
-		boolean ruby = l.style.type == Type.RANGED && l.weapon() != null && "Crossbow".equals(l.weapon().stats.category())
-			&& (l.names().contains("Ruby bolts (e)") || l.names().contains("Ruby dragon bolts (e)"));
-		boolean keris = l.names().contains("Keris partisan of the sun") && t.isToa();
-		if (!t.hpDependent() && !ruby && !keris)
+		boolean ruby = rubyBolts(l);
+		boolean keris = kerisOfTheSun(l, t);
+		if (!hpDependent(l, t))
 		{
 			return hitsToKill(e, t.hp);
 		}

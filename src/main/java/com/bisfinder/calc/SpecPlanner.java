@@ -7,23 +7,41 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Recommends how to spend one full special attack bar at the start of a kill. Every plan that fits in the bar and in
- * the player's Max specs (defence-lowering specs, damage specs and mixes) is scored by its average time to kill: each
- * defence spec can hit or miss, so every outcome is followed with its probability, and the rest of the kill uses the
- * main setup against the Defence that outcome leaves. Spec weapons are used with the main setup's armour.
+ * Recommends how to spend special attack energy over a kill. The energy you start with goes on an opening: every mix of
+ * defence-lowering and damage specs that fits in it (and in the player's Max specs) is scored by its average time to
+ * kill. Each defence spec can hit or miss, so every outcome is followed with its probability, and the rest of the kill
+ * uses the main setup against the Defence that outcome leaves. On longer kills energy comes back (10% every 30 seconds,
+ * or 15 with a Lightbearer), so later specs are added as soon as they can be paid for, valued by how likely the monster
+ * is to still be alive and the HP it has left by then. Spec weapons are used with the main setup's armour.
  */
 public final class SpecPlanner
 {
 	private static final double SECONDS_PER_TICK = 0.6;
 	/** Damage specs considered for the rest of the bar (the strongest per full bar). */
 	private static final int DAMAGE_OPTIONS = 4;
-	/** The most specs a plan can use (four 25% specs fill the bar). */
-	public static final int MAX_SPECS = 4;
+	/** The most specs a plan can use in one kill. */
+	public static final int MAX_SPECS = 10;
+	/** Ticks for 10% of special energy to come back: 30 seconds, or 15 with a Lightbearer on (OSRS Wiki). */
+	private static final int REGEN_TICKS = 50;
+	private static final int LIGHTBEARER_REGEN_TICKS = 25;
+	/** A later spec has to save this many seconds, and be reached in this share of kills, to be worth listing. */
+	private static final double MIN_LATER_SAVING = 0.3;
+	private static final double MIN_LATER_CHANCE = 0.2;
+	/** Specs whose damage changes with the monster's HP (ruby bolts, Vardorvis) are worked out at this many HP levels. */
+	private static final int HP_LEVELS = 40;
+	/** HP points followed between specs (monsters with less HP use every HP). */
+	private static final int HP_POINTS = 100;
+	/** Defence states less likely than this are dropped between later specs. */
+	private static final double MIN_LATER_STATE = 1e-3;
+	/** The middles of 20 equally likely slices of a normal distribution: how damage over many attacks spreads. */
+	private static final double[] SPREAD = {-1.960, -1.440, -1.150, -0.935, -0.755, -0.598, -0.454, -0.319, -0.189, -0.063,
+		0.063, 0.189, 0.319, 0.454, 0.598, 0.755, 0.935, 1.150, 1.440, 1.960};
 	/** Outcomes less likely than this are dropped. */
 	private static final double MIN_PROBABILITY = 1e-6;
 	/** A plan must save at least this many seconds to be recommended over no spec. */
@@ -35,6 +53,8 @@ public final class SpecPlanner
 	private static final double MIN_OUTCOME_CHANCE = 0.05;
 	/** Plans this close (seconds) are as good as each other. */
 	public static final double NEAR_TIE = 0.5;
+	/** The ring that makes special energy come back twice as fast. */
+	static final String LIGHTBEARER = "Lightbearer";
 	/** On a near tie, the plan without this weapon comes first: the lead is too small to go out and get one. */
 	private static final String TIE_LOSER = "Crimson kisten";
 
@@ -50,45 +70,77 @@ public final class SpecPlanner
 		}
 	}
 
-	/** One way to spend the bar: the specs in the order used, and the average kill time. */
+	/** One way to spend the energy: the specs in the order used, and the average kill time. */
 	public static final class Plan
 	{
+		/** Every spec in the order used: the opening, then the ones from energy that comes back. */
 		public final List<Optimizer.SpecOption> specs;
+		/** The specs used at the start of the kill, from the energy you start with. */
+		public final List<Optimizer.SpecOption> opening;
+		/** The specs used later in the kill, as energy comes back. */
+		public final List<Step> later;
+		/** Energy (%) the opening uses. */
 		public final int cost;
 		/** Average time to kill (seconds), specs included. */
 		public final double ttk;
 		/** Chance each spec lands (deals damage), averaged over the fights still going when it's used. */
 		public final double[] landChance;
-		/** DPS of the main setup once every defence spec in the plan has landed (0 if the plan has none). */
+		/** DPS of the main setup once every defence spec in the opening has landed (0 if it has none). */
 		public double afterDps;
-		/** What the main setup deals after each way the defence specs can land (best plan only, most likely first). */
+		/** What the main setup deals after each way the opening can land (best plan only, most likely first). */
 		public final List<Outcome> outcomes = new ArrayList<>();
-		/** The time each spec saves, in order (best plan only). */
+		/** The time each opening spec saves, in order (best plan only). */
 		public final List<Step> steps = new ArrayList<>();
-		/** How the fight can stand once the specs are done. */
+		/** How the fight can stand once the opening is done, and the energy left. */
 		private final List<State> ends;
+		private final Energy energy;
 
-		Plan(List<Optimizer.SpecOption> specs, int cost, double ttk, double[] landChance, List<State> ends)
+		/** An opening on its own. */
+		private Plan(List<Optimizer.SpecOption> opening, double ttk, double[] landChance, List<State> ends, Energy energy)
 		{
-			this.specs = specs;
-			this.cost = cost;
+			this.specs = opening;
+			this.opening = opening;
+			this.later = Collections.emptyList();
+			this.cost = SpecPlanner.cost(opening);
 			this.ttk = ttk;
 			this.landChance = landChance;
 			this.ends = ends;
+			this.energy = energy;
 		}
 
-		/** "Elder maul ×2, then Burning claws". */
+		/** An opening followed by later specs. */
+		private Plan(Plan start, List<Step> later)
+		{
+			this.opening = start.opening;
+			this.later = later;
+			this.specs = new ArrayList<>(start.opening);
+			this.landChance = Arrays.copyOf(start.landChance, start.opening.size() + later.size());
+			double saved = 0;
+			for (Step s : later)
+			{
+				landChance[specs.size()] = s.lands;
+				specs.add(s.spec);
+				saved += s.saves;
+			}
+			this.cost = start.cost;
+			this.ttk = start.ttk - saved;
+			this.ends = start.ends;
+			this.energy = start.energy;
+		}
+
+		/** The opening: "Elder maul ×2, then Burning claws". When nothing can be used at the start, the later specs. */
 		public String describe()
 		{
+			List<Optimizer.SpecOption> shown = opening.isEmpty() ? specs : opening;
 			List<String> parts = new ArrayList<>();
-			for (int i = 0; i < specs.size(); )
+			for (int i = 0; i < shown.size(); )
 			{
 				int j = i;
-				while (j < specs.size() && specs.get(j) == specs.get(i))
+				while (j < shown.size() && shown.get(j) == shown.get(i))
 				{
 					j++;
 				}
-				String name = specs.get(i).weapon.displayName;
+				String name = shown.get(i).weapon.displayName;
 				parts.add(j - i > 1 ? name + " \u00d7" + (j - i) : name);
 				i = j;
 			}
@@ -100,16 +152,33 @@ public final class SpecPlanner
 	public static final class Step
 	{
 		public final Optimizer.SpecOption spec;
-		/** Seconds saved, compared with stopping after the specs before it. */
+		/**
+		 * Seconds saved, compared with stopping after the specs before it. For a later spec this is over every kill, the
+		 * ones that end before it can be used included.
+		 */
 		public final double saves;
 		/** True when this counts on the plan's earlier defence specs having landed. */
 		public final boolean afterLanding;
+		/** Seconds into the kill when a later spec is used (0 in the opening). */
+		public final double at;
+		/** Share of kills still going by then (1 in the opening). */
+		public final double chance;
+		/** For a later spec, its chance to land. */
+		final double lands;
 
 		Step(Optimizer.SpecOption spec, double saves, boolean afterLanding)
+		{
+			this(spec, saves, afterLanding, 0, 1, 0);
+		}
+
+		private Step(Optimizer.SpecOption spec, double saves, boolean afterLanding, double at, double chance, double lands)
 		{
 			this.spec = spec;
 			this.saves = saves;
 			this.afterLanding = afterLanding;
+			this.at = at;
+			this.chance = chance;
+			this.lands = lands;
 		}
 	}
 
@@ -197,14 +266,20 @@ public final class SpecPlanner
 	private final PlayerSetup p;
 	private final Target t;
 	private final Map<String, DpsCalc.Eval> specEvals = new HashMap<>();
-	/** Seconds per attack and expected attacks-to-kill by HP for the main setup, per Defence state. */
-	private final Map<String, double[]> mainKill = new HashMap<>();
-	private final Map<String, Double> mainSpeed = new HashMap<>();
-	private final Map<String, Double> mainDps = new HashMap<>();
+	/** The main setup's numbers per Defence state. */
+	private final Map<String, MainSetup> mainAt = new HashMap<>();
+	/** The ways each spec can go per Defence state, and what it saves from every HP point. */
+	private final Map<String, List<Branch>> branches = new HashMap<>();
+	private final Map<String, double[]> savings = new HashMap<>();
 	/** A small number per spec option, for the {@link #specEvals} cache keys. */
 	private final Map<Optimizer.SpecOption, Integer> index = new HashMap<>();
 	/** The most specs a plan may use (the player's limit, at most {@link #MAX_SPECS}). */
 	private final int maxSpecs;
+	/** Ticks for 10% of energy to come back with the main setup's ring. */
+	private final int regenTicks;
+	/** HP points followed between specs, and the HP between them. */
+	private final int points;
+	private final double pointHp;
 
 	/** A planner for one main setup and target; use {@link #recommend}. */
 	private SpecPlanner(Loadout main, PlayerSetup p, Target t, int maxSpecs)
@@ -213,23 +288,26 @@ public final class SpecPlanner
 		this.p = p;
 		this.t = t;
 		this.maxSpecs = Math.min(MAX_SPECS, maxSpecs);
+		this.regenTicks = main.names().contains(LIGHTBEARER) ? LIGHTBEARER_REGEN_TICKS : REGEN_TICKS;
+		this.points = Math.min(HP_POINTS, t.hp);
+		this.pointHp = t.hp / (double) points;
 	}
 
 	/**
-	 * The best use of the special attack bar against this target with the given main setup.
+	 * The best use of special energy against this target with the given main setup.
 	 * @param options the spec weapons you own for this style (with the main armour)
-	 * @param energy   special energy (%) left after the reductions already entered in the panel
+	 * @param energy   special energy (%) at the start, after the reductions already entered in the panel
 	 * @param maxSpecs the most specs to use this kill (after the ones entered in the panel)
-	 * @return null if no spec weapon fits in the energy left, or no specs are allowed
+	 * @return null if you own no spec weapon for this style, or no specs are allowed
 	 */
 	public static Recommendation recommend(Loadout main, PlayerSetup p, Target t, List<Optimizer.SpecOption> options, int energy,
 		int maxSpecs)
 	{
-		if (options == null || options.isEmpty() || energy <= 0 || maxSpecs <= 0 || t.hp <= 0)
+		if (options == null || options.isEmpty() || maxSpecs <= 0 || t.hp <= 0)
 		{
 			return null;
 		}
-		return new SpecPlanner(main, p, t, maxSpecs).run(options, energy);
+		return new SpecPlanner(main, p, t, maxSpecs).run(options, Math.max(0, Math.min(100, energy)));
 	}
 
 	/** What this weapon's spec does to Defence (an Accursed sceptre counts once, if not already entered). */
@@ -280,8 +358,8 @@ public final class SpecPlanner
 	}
 
 	/**
-	 * Builds every plan (defence specs first, then up to {@link #DAMAGE_OPTIONS} damage specs to fill the bar), scores
-	 * them, and picks the best plan, two runner-ups using other weapons, and the defence specs not worth using.
+	 * Builds every opening (defence specs first, then up to {@link #DAMAGE_OPTIONS} damage specs to fill the energy), adds
+	 * later specs to each, and picks the best plan, two runner-ups using other weapons, and the defence specs not worth using.
 	 */
 	private Recommendation run(List<Optimizer.SpecOption> options, int energy)
 	{
@@ -289,16 +367,8 @@ public final class SpecPlanner
 		List<Optimizer.SpecOption> damage = new ArrayList<>();
 		for (Optimizer.SpecOption o : options)
 		{
-			if (o.cost > energy)
-			{
-				continue;
-			}
 			index.put(o, index.size());
 			(kind(o.weapon, t).lowersDefence() ? reducers : damage).add(o);
-		}
-		if (index.isEmpty())
-		{
-			return null;
 		}
 		// percentage drains first (biggest first), flat drains after, so each spec lowers Defence the most
 		reducers.sort(Comparator.comparingInt(o -> order(kind(o.weapon, t))));
@@ -309,7 +379,7 @@ public final class SpecPlanner
 		}
 
 		Target.Reductions start = t.reductions();
-		double noSpec = remainingTime(start, t.hp);
+		double noSpec = main(start).time(t.hp);
 
 		List<List<Optimizer.SpecOption>> sequences = new ArrayList<>();
 		for (List<Optimizer.SpecOption> lower : multisets(reducers, energy))
@@ -317,7 +387,7 @@ public final class SpecPlanner
 			int left = energy - cost(lower);
 			for (List<Optimizer.SpecOption> hit : multisets(damage, left))
 			{
-				if (lower.size() + hit.size() == 0 || lower.size() + hit.size() > maxSpecs)
+				if (lower.size() + hit.size() > maxSpecs)
 				{
 					continue;
 				}
@@ -327,10 +397,12 @@ public final class SpecPlanner
 			}
 		}
 
+		List<Optimizer.SpecOption> all = new ArrayList<>(reducers);
+		all.addAll(damage);
 		List<Plan> plans = new ArrayList<>();
 		for (List<Optimizer.SpecOption> seq : sequences)
 		{
-			plans.add(evaluate(seq, start));
+			addPlans(plans, evaluate(seq, start, energy), all);
 		}
 		plans.sort(Comparator.comparingDouble(pl -> pl.ttk));
 		settleTie(plans);
@@ -367,7 +439,7 @@ public final class SpecPlanner
 			{
 				double alone = plans.stream().filter(pl -> pl.specs.stream().allMatch(s -> s == o)).mapToDouble(pl -> pl.ttk)
 					.min().orElse(noSpec);
-				skipped.add(new Skipped(o, landChance(specEval(o, start)), noSpec - alone));
+				skipped.add(new Skipped(o, landChance(specEval(o, start, t.hp)), noSpec - alone));
 			}
 		}
 		return new Recommendation(best, others, noSpec, skipped, outcomes(plans, start));
@@ -397,14 +469,14 @@ public final class SpecPlanner
 	}
 
 	/**
-	 * Works out what each spec of the plan adds: the average kill time if you stop before it, less the time if you stop
+	 * Works out what each spec of the opening adds: the average kill time if you stop before it, less the time if you stop
 	 * after it. Later specs start from the fights where every defence spec before them landed.
 	 */
 	private void addSteps(Plan plan, Target.Reductions start)
 	{
 		List<State> states = Collections.singletonList(new State(start, t.hp, 0, 1, false));
 		boolean afterLanding = false;
-		for (Optimizer.SpecOption o : plan.specs)
+		for (Optimizer.SpecOption o : plan.opening)
 		{
 			List<State> next = advance(states, o, new double[1]);
 			plan.steps.add(new Step(o, averageTime(states) - averageTime(next), afterLanding));
@@ -428,7 +500,7 @@ public final class SpecPlanner
 		double chance = 0;
 		for (State s : states)
 		{
-			total += s.prob * (s.seconds + (s.hpLeft <= 0 ? 0 : remainingTime(s.r, s.hpLeft)));
+			total += s.prob * (s.seconds + main(s.r).time(s.hpLeft));
 			chance += s.prob;
 		}
 		return total / chance;
@@ -527,101 +599,497 @@ public final class SpecPlanner
 	}
 
 	/**
-	 * Plays the specs in order, splitting the fight into hit / miss outcomes for defence specs (and damage ranges for
-	 * BGS), then adds the main setup's average time to finish each outcome off.
+	 * Plays an opening's specs in order, splitting the fight into hit / miss outcomes for defence specs (and damage ranges
+	 * for BGS), then adds the main setup's average time to finish each outcome off.
 	 */
-	private Plan evaluate(List<Optimizer.SpecOption> seq, Target.Reductions start)
+	private Plan evaluate(List<Optimizer.SpecOption> seq, Target.Reductions start, int startEnergy)
 	{
 		List<State> states = Collections.singletonList(new State(start, t.hp, 0, 1, false));
 		double[] land = new double[seq.size()];
+		Energy energy = new Energy(startEnergy, regenTicks);
 		for (int i = 0; i < seq.size(); i++)
 		{
 			double[] landed = new double[1];
 			states = advance(states, seq.get(i), landed);
 			land[i] = landed[0];
+			energy.use(seq.get(i).cost, seq.get(i).eval.speed);
 		}
 		double ttk = 0;
 		for (State s : states)
 		{
-			ttk += s.prob * (s.seconds + (s.hpLeft <= 0 ? 0 : remainingTime(s.r, s.hpLeft)));
+			ttk += s.prob * (s.seconds + main(s.r).time(s.hpLeft));
 		}
-		return new Plan(seq, cost(seq), ttk, land, states);
+		return new Plan(seq, ttk, land, states, energy);
 	}
 
 	/** Every way the fight can stand after one more spec. Stores its chance to land in {@code landed[0]}. */
 	private List<State> advance(List<State> states, Optimizer.SpecOption o, double[] landed)
 	{
-		boolean tekton = t.name.startsWith("Tekton");
-		Kind kind = kind(o.weapon, t);
 		List<State> next = new ArrayList<>();
 		double alive = 0;
 		for (State s : states)
 		{
 			if (s.hpLeft <= 0)
 			{
-				next.add(s); // already dead: the rest of the bar isn't used
+				next.add(s); // already dead: the rest of the energy isn't used
 				continue;
 			}
-			DpsCalc.Eval e = specEval(o, s.r);
-			double hit = landChance(e);
-			double seconds = s.seconds + e.speed * SECONDS_PER_TICK;
-			double dmg = e.expected + DpsCalc.specBurn(o.weapon.name(), e, t);
+			DpsCalc.Eval e = specEval(o, s.r, s.hpLeft);
 			alive += s.prob;
-			landed[0] += s.prob * hit;
-			if (!kind.lowersDefence() || hit <= 0)
+			landed[0] += s.prob * landChance(e);
+			for (Branch b : branches(o, s.r, s.hpLeft))
 			{
-				next.add(new State(s.r, s.hpLeft - dmg, seconds, s.prob, kind.lowersDefence()));
-				continue;
-			}
-			// miss (or a 0): no drain, except on Tekton
-			Target.Reductions miss = s.r;
-			if (tekton && (kind == Kind.DWH || kind == Kind.ELDER_MAUL))
-			{
-				miss = s.r.copy();
-				miss.tektonMisses++;
-			}
-			else if (tekton && kind == Kind.BGS)
-			{
-				miss = s.r.copy();
-				miss.bgsDamage += 10;
-			}
-			add(next, new State(miss, s.hpLeft, seconds, s.prob * (1 - hit), true));
-			if (kind == Kind.BGS)
-			{
-				// the drain equals the damage dealt: follow a few damage ranges
-				for (double[] bucket : bgsBuckets(e))
-				{
-					Target.Reductions r = s.r.copy();
-					r.bgsDamage += (int) Math.round(bucket[1]);
-					add(next, new State(r, s.hpLeft - bucket[1], seconds, s.prob * bucket[0], false));
-				}
-			}
-			else
-			{
-				Target.Reductions r = s.r.copy();
-				switch (kind)
-				{
-					case DWH:
-						r.dwh++;
-						break;
-					case ELDER_MAUL:
-						r.elderMaul++;
-						break;
-					case ARCLIGHT:
-						r.arclight++;
-						break;
-					case EMBERLIGHT:
-						r.emberlight++;
-						break;
-					default:
-						r.accursed = true;
-						break;
-				}
-				add(next, new State(r, s.hpLeft - dmg / hit, seconds, s.prob * hit, false));
+				add(next, new State(b.r, s.hpLeft - b.damage, s.seconds + e.speed * SECONDS_PER_TICK, s.prob * b.prob, b.missed));
 			}
 		}
 		landed[0] = alive > 0 ? landed[0] / alive : 0;
 		return next;
+	}
+
+	/** One way a spec can go: its chance, the Defence it leaves and the damage it deals. */
+	private static final class Branch
+	{
+		final double prob;
+		final Target.Reductions r;
+		/** Average damage. */
+		final double damage;
+		/** Chance of each amount of damage, if known, and what's added on top of it (a burn's average). */
+		final double[] pmf;
+		final double extra;
+		/** True when a defence spec missed. */
+		final boolean missed;
+
+		Branch(double prob, Target.Reductions r, double damage, double[] pmf, double extra, boolean missed)
+		{
+			this.prob = prob;
+			this.r = r;
+			this.damage = damage;
+			this.pmf = pmf;
+			this.extra = extra;
+			this.missed = missed;
+		}
+	}
+
+	/** Every way this spec can go at this HP, against the Defence these reductions leave (cached). */
+	private List<Branch> branches(Optimizer.SpecOption o, Target.Reductions from, double hp)
+	{
+		String key = index.get(o) + "|" + from.key() + "|" + level(o, hp);
+		List<Branch> out = branches.get(key);
+		if (out != null)
+		{
+			return out;
+		}
+		out = new ArrayList<>();
+		branches.put(key, out);
+		boolean tekton = t.name.startsWith("Tekton");
+		Kind kind = kind(o.weapon, t);
+		DpsCalc.Eval e = specEval(o, from, hp);
+		double hit = landChance(e);
+		double burn = DpsCalc.specBurn(o.weapon.name(), e, t);
+		if (!kind.lowersDefence() || hit <= 0)
+		{
+			out.add(new Branch(1, from, e.expected + burn, e.damagePmf, burn, kind.lowersDefence()));
+			return out;
+		}
+		// miss (or a 0): no drain, except on Tekton
+		Target.Reductions miss = from;
+		if (tekton && (kind == Kind.DWH || kind == Kind.ELDER_MAUL))
+		{
+			miss = from.copy();
+			miss.tektonMisses++;
+		}
+		else if (tekton && kind == Kind.BGS)
+		{
+			miss = from.copy();
+			miss.bgsDamage += 10;
+		}
+		out.add(new Branch(1 - hit, miss, 0, null, 0, true));
+		if (kind == Kind.BGS)
+		{
+			// the drain equals the damage dealt: follow a few damage ranges
+			for (double[] bucket : bgsBuckets(e))
+			{
+				Target.Reductions r = from.copy();
+				r.bgsDamage += (int) Math.round(bucket[1]);
+				out.add(new Branch(bucket[0], r, bucket[1], null, 0, false));
+			}
+			return out;
+		}
+		Target.Reductions r = from.copy();
+		switch (kind)
+		{
+			case DWH:
+				r.dwh++;
+				break;
+			case ELDER_MAUL:
+				r.elderMaul++;
+				break;
+			case ARCLIGHT:
+				r.arclight++;
+				break;
+			case EMBERLIGHT:
+				r.emberlight++;
+				break;
+			default:
+				r.accursed = true;
+				break;
+		}
+		double[] landed = null;
+		if (e.damagePmf != null && e.damagePmf.length > 1)
+		{
+			landed = e.damagePmf.clone();
+			landed[0] = 0;
+			for (int d = 1; d < landed.length; d++)
+			{
+				landed[d] /= hit;
+			}
+		}
+		out.add(new Branch(hit, r, (e.expected + burn) / hit, landed, burn / hit, false));
+		return out;
+	}
+
+	/** Special energy during the kill: 10% comes back every {@link #ticks}, counted from the start of the kill. */
+	private static final class Energy
+	{
+		private final int ticks;
+		private int left;
+		/** Ticks since the kill started, and how often 10% has come back. */
+		private double now;
+		private int regens;
+
+		Energy(int left, int ticks)
+		{
+			this.left = left;
+			this.ticks = ticks;
+		}
+
+		Energy(Energy from)
+		{
+			this(from.left, from.ticks);
+			now = from.now;
+			regens = from.regens;
+		}
+
+		/** Moves on, adding the energy that comes back meanwhile. */
+		void pass(double time)
+		{
+			now += time;
+			while ((regens + 1) * ticks <= now + 1e-9)
+			{
+				regens++;
+				left = Math.min(100, left + 10);
+			}
+		}
+
+		/** Uses a spec that takes {@code speed} ticks. */
+		void use(int cost, double speed)
+		{
+			left -= cost;
+			pass(speed);
+		}
+
+		/** Ticks to wait until a spec of this cost can be used (0 when it can be used now). */
+		double waitFor(int cost)
+		{
+			int have = left;
+			int steps = regens;
+			while (have < cost)
+			{
+				have += 10;
+				steps++;
+			}
+			return have == left ? 0 : steps * ticks - now;
+		}
+	}
+
+	/**
+	 * Adds an opening as a plan, with later specs: from its own weapons (one weapon at a time when nothing can be used at
+	 * the start), and from any weapon when that saves clearly more, since it's another weapon to bring.
+	 */
+	private void addPlans(List<Plan> plans, Plan opening, List<Optimizer.SpecOption> all)
+	{
+		List<List<Optimizer.SpecOption>> choices = new ArrayList<>();
+		if (opening.opening.isEmpty())
+		{
+			for (Optimizer.SpecOption o : all)
+			{
+				choices.add(Collections.singletonList(o));
+			}
+		}
+		else
+		{
+			choices.add(new ArrayList<>(new LinkedHashSet<>(opening.opening)));
+		}
+		double fastest = Double.MAX_VALUE;
+		for (List<Optimizer.SpecOption> weapons : choices)
+		{
+			Plan own = extend(opening, weapons);
+			if (!own.specs.isEmpty())
+			{
+				plans.add(own);
+				fastest = Math.min(fastest, own.ttk);
+			}
+		}
+		Plan any = extend(opening, all);
+		if (!any.specs.isEmpty() && any.ttk < fastest - NEAR_TIE)
+		{
+			plans.add(any);
+		}
+	}
+
+	/**
+	 * The opening with later specs added: each time, the weapon that saves the most kill time, used on the first attack
+	 * once its energy is back. Stops when no spec helps, or too few kills last that long.
+	 */
+	private Plan extend(Plan opening, List<Optimizer.SpecOption> options)
+	{
+		MainSetup setup = main(t.reductions());
+		if (setup.dps <= 0 || setup.speed <= 0)
+		{
+			return opening;
+		}
+		Energy energy = new Energy(opening.energy);
+		Fights fights = new Fights();
+		for (State s : opening.ends)
+		{
+			fights.add(s.r, s.hpLeft, s.prob);
+		}
+		List<Step> later = new ArrayList<>();
+		while (opening.opening.size() + later.size() < maxSpecs)
+		{
+			Optimizer.SpecOption pick = null;
+			double pickSaves = 0;
+			int pickAttacks = 0;
+			Map<Integer, Fights> after = new HashMap<>();
+			for (Optimizer.SpecOption o : options)
+			{
+				int attacks = (int) Math.ceil(energy.waitFor(o.cost) / setup.speed - 1e-9);
+				if (attacks == 0 && later.isEmpty())
+				{
+					continue; // it fits in the starting energy: that's another opening
+				}
+				Fights then = after.get(attacks);
+				if (then == null)
+				{
+					then = fights.afterAttacks(attacks);
+					after.put(attacks, then);
+				}
+				if (then.alive() < MIN_LATER_CHANCE)
+				{
+					continue;
+				}
+				double saves = then.saves(o);
+				// a near tie goes to the other weapon, as in settleTie
+				double lead = pick == null ? 0 : pick.weapon.name().equals(TIE_LOSER) ? -NEAR_TIE
+					: o.weapon.name().equals(TIE_LOSER) ? NEAR_TIE : 0;
+				if (saves >= MIN_LATER_SAVING && (pick == null || saves > pickSaves + lead))
+				{
+					pick = o;
+					pickSaves = saves;
+					pickAttacks = attacks;
+				}
+			}
+			if (pick == null)
+			{
+				break;
+			}
+			fights = after.get(pickAttacks);
+			energy.pass(pickAttacks * setup.speed);
+			later.add(new Step(pick, pickSaves, false, energy.now * SECONDS_PER_TICK, fights.alive(), fights.lands(pick)));
+			energy.use(pick.cost, pick.eval.speed);
+			fights = fights.after(pick);
+		}
+		return later.isEmpty() ? opening : new Plan(opening, later);
+	}
+
+	/** Seconds this spec saves when used at each HP point, against the Defence these reductions leave (cached). */
+	private double[] savings(Optimizer.SpecOption o, Target.Reductions r)
+	{
+		String key = index.get(o) + "|" + r.key();
+		double[] out = savings.get(key);
+		if (out == null)
+		{
+			out = new double[points + 1];
+			MainSetup now = main(r);
+			double seconds = specEval(o, r, t.hp).speed * SECONDS_PER_TICK;
+			for (int i = 1; i <= points; i++)
+			{
+				double hp = i * pointHp;
+				double left = 0;
+				for (Branch b : branches(o, r, hp))
+				{
+					MainSetup then = main(b.r);
+					if (b.pmf == null)
+					{
+						left += b.prob * then.time(hp - b.damage);
+						continue;
+					}
+					for (int d = 0; d < b.pmf.length && d + b.extra < hp; d++)
+					{
+						left += b.prob * b.pmf[d] * then.time(hp - d - b.extra);
+					}
+				}
+				out[i] = now.time(hp) - seconds - left;
+			}
+			savings.put(key, out);
+		}
+		return out;
+	}
+
+	/** Every way the fight can stand at one moment: the chance of each HP point, per Defence state. Dead isn't kept. */
+	private final class Fights
+	{
+		private final Map<String, double[]> chance = new LinkedHashMap<>();
+		private final Map<String, Target.Reductions> states = new HashMap<>();
+
+		/** Adds a chance to be at this HP, shared between the two nearest HP points. */
+		void add(Target.Reductions r, double hp, double prob)
+		{
+			if (hp <= 0 || prob <= 0)
+			{
+				return;
+			}
+			String key = r.key();
+			states.putIfAbsent(key, r);
+			share(chance.computeIfAbsent(key, k -> new double[points + 1]), hp, prob);
+		}
+
+		private void share(double[] at, double hp, double prob)
+		{
+			double x = Math.max(1, Math.min(points, hp / pointHp));
+			int lo = (int) x;
+			at[lo] += prob * (lo + 1 - x);
+			if (lo < points)
+			{
+				at[lo + 1] += prob * (x - lo);
+			}
+		}
+
+		/** Chance the monster is still alive. */
+		double alive()
+		{
+			double total = 0;
+			for (double[] at : chance.values())
+			{
+				total += Arrays.stream(at).sum();
+			}
+			return total;
+		}
+
+		/** Seconds this spec saves if it's used now, over every kill. */
+		double saves(Optimizer.SpecOption o)
+		{
+			double total = 0;
+			for (Map.Entry<String, double[]> e : chance.entrySet())
+			{
+				double[] each = savings(o, states.get(e.getKey()));
+				for (int i = 1; i <= points; i++)
+				{
+					total += e.getValue()[i] * each[i];
+				}
+			}
+			return total;
+		}
+
+		/** This spec's chance to land if it's used now. */
+		double lands(Optimizer.SpecOption o)
+		{
+			double total = 0;
+			for (Map.Entry<String, double[]> e : chance.entrySet())
+			{
+				for (int i = 1; i <= points; i++)
+				{
+					if (e.getValue()[i] > 0)
+					{
+						total += e.getValue()[i] * landChance(specEval(o, states.get(e.getKey()), i * pointHp));
+					}
+				}
+			}
+			return total / alive();
+		}
+
+		/** The fights after this many attacks with the main setup. */
+		Fights afterAttacks(int attacks)
+		{
+			if (attacks == 0)
+			{
+				return this;
+			}
+			Fights out = new Fights();
+			chance.forEach((key, at) ->
+			{
+				Target.Reductions r = states.get(key);
+				MainSetup setup = main(r);
+				double spread = setup.deviation * Math.sqrt(attacks);
+				double[] next = new double[points + 1];
+				for (int i = 1; i <= points; i++)
+				{
+					if (at[i] < 1e-9)
+					{
+						continue;
+					}
+					double left = setup.hpAfter(i * pointHp, attacks);
+					for (double z : SPREAD)
+					{
+						// no more HP than before, however unlucky
+						double hp = Math.min(i * pointHp, left + z * spread);
+						if (hp > 0)
+						{
+							share(next, hp, at[i] / SPREAD.length);
+						}
+					}
+				}
+				out.put(r, next);
+			});
+			return out;
+		}
+
+		/** The fights after using this spec. */
+		Fights after(Optimizer.SpecOption o)
+		{
+			Fights all = new Fights();
+			chance.forEach((key, at) ->
+			{
+				for (int i = 1; i <= points; i++)
+				{
+					if (at[i] < 1e-9)
+					{
+						continue;
+					}
+					double hp = i * pointHp;
+					for (Branch b : branches(o, states.get(key), hp))
+					{
+						double prob = at[i] * b.prob;
+						if (prob < 1e-9)
+						{
+							continue;
+						}
+						if (b.pmf == null)
+						{
+							all.add(b.r, hp - b.damage, prob);
+							continue;
+						}
+						for (int d = 0; d < b.pmf.length; d++)
+						{
+							all.add(b.r, hp - d - b.extra, prob * b.pmf[d]);
+						}
+					}
+				}
+			});
+			Fights out = new Fights();
+			all.chance.forEach((key, at) -> out.put(all.states.get(key), at));
+			return out;
+		}
+
+		/** Keeps a Defence state unless it's too unlikely to matter. */
+		private void put(Target.Reductions r, double[] at)
+		{
+			if (Arrays.stream(at).sum() >= MIN_LATER_STATE)
+			{
+				states.put(r.key(), r);
+				chance.put(r.key(), at);
+			}
+		}
 	}
 
 	/** Adds an outcome unless it's too unlikely to matter ({@link #MIN_PROBABILITY}). */
@@ -670,34 +1138,39 @@ public final class SpecPlanner
 		return out;
 	}
 
-	/** The spec's damage and accuracy against the Defence these reductions leave (cached). */
-	private DpsCalc.Eval specEval(Optimizer.SpecOption o, Target.Reductions r)
+	/** Which of the {@link #HP_LEVELS} this HP is in, for specs whose damage depends on it (0: it doesn't, or full HP). */
+	private int level(Optimizer.SpecOption o, double hp)
 	{
-		String key = index.get(o) + "|" + r.key();
+		return hp >= t.hp || !DpsCalc.hpDependent(o.loadout, t) ? 0 : Math.max(1, (int) Math.ceil(hp * HP_LEVELS / t.hp));
+	}
+
+	/** The spec's damage and accuracy at this HP, against the Defence these reductions leave (cached). */
+	private DpsCalc.Eval specEval(Optimizer.SpecOption o, Target.Reductions r, double hp)
+	{
+		int level = level(o, hp);
+		String key = index.get(o) + "|" + r.key() + "|" + level;
 		DpsCalc.Eval e = specEvals.get(key);
 		if (e == null)
 		{
-			e = DpsCalc.evaluate(o.loadout, p, t.withReductions(r), true, true);
+			Target at = t.withReductions(r);
+			if (level > 0)
+			{
+				at = at.atHp(Math.max(1, (int) Math.round((level - 0.5) * t.hp / HP_LEVELS)));
+			}
+			e = DpsCalc.evaluate(o.loadout, p, at, true, true);
 			specEvals.put(key, e);
 		}
 		return e;
 	}
 
-	/** The main setup's DPS against the Defence these reductions leave. */
-	private double dpsAt(Target.Reductions r)
-	{
-		remainingTime(r, 1); // fills the caches for this Defence
-		return mainDps.get(r.key());
-	}
-
 	/**
 	 * Groups the plan's end states by which defence specs landed, with the main setup's DPS for each (a range for
-	 * BGS, whose drain depends on the damage), and the DPS once every defence spec in the plan has landed.
+	 * BGS, whose drain depends on the damage), and the DPS once every defence spec in the opening has landed.
 	 */
 	private void addOutcomes(Plan plan, Target.Reductions start)
 	{
 		int[] planned = new int[Kind.values().length];
-		for (Optimizer.SpecOption o : plan.specs)
+		for (Optimizer.SpecOption o : plan.opening)
 		{
 			planned[kind(o.weapon, t).ordinal()]++;
 		}
@@ -725,7 +1198,7 @@ public final class SpecPlanner
 			}
 			String key = Arrays.toString(landed);
 			landedBy.put(key, landed);
-			double dps = dpsAt(s.r);
+			double dps = main(s.r).dps;
 			double[] g = groups.computeIfAbsent(key, k -> new double[]{0, 0, Double.MAX_VALUE, 0});
 			g[0] += s.prob;
 			g[1] += s.prob * dps;
@@ -766,33 +1239,99 @@ public final class SpecPlanner
 		return n;
 	}
 
-	/** Average seconds for the main setup to deal {@code hp} damage against the Defence these reductions leave. */
-	private double remainingTime(Target.Reductions r, double hp)
+	/** The main setup's numbers against the Defence these reductions leave (cached). */
+	private MainSetup main(Target.Reductions r)
 	{
 		String key = r.key();
-		if (!mainSpeed.containsKey(key))
+		MainSetup m = mainAt.get(key);
+		if (m == null)
 		{
-			Target at = t.withReductions(r);
+			m = new MainSetup(t.withReductions(r));
+			mainAt.put(key, m);
+		}
+		return m;
+	}
+
+	/** The main setup against one Defence state. */
+	private final class MainSetup
+	{
+		final double dps;
+		/** Ticks per attack. */
+		final double speed;
+		/** Average damage per attack, and its standard deviation. */
+		private final double damage;
+		final double deviation;
+		/** Average attacks to kill from each HP (null when the damage distribution isn't known). */
+		private final double[] attacks;
+		/** Whether the damage changes with the monster's HP. */
+		private final boolean hpDependent;
+
+		MainSetup(Target at)
+		{
 			DpsCalc.Eval e = DpsCalc.evaluate(main, p, at, false, true);
-			mainSpeed.put(key, e.speed * SECONDS_PER_TICK);
-			mainDps.put(key, e.dps);
+			dps = e.dps;
+			speed = e.speed;
+			damage = e.expected;
 			// the same exact method as the results table's Avg. TTK, so "with no spec" always matches it
-			mainKill.put(key, DpsCalc.hitsToKill(main, p, at, e));
+			attacks = DpsCalc.hitsToKill(main, p, at, e);
+			hpDependent = DpsCalc.hpDependent(main, at);
+			double variance = 0;
+			for (int d = 0; e.damagePmf != null && d < e.damagePmf.length; d++)
+			{
+				variance += e.damagePmf[d] * (d - damage) * (d - damage);
+			}
+			deviation = Math.sqrt(variance);
 		}
-		double dps = mainDps.get(key);
-		if (dps <= 0)
+
+		/** Average seconds to deal {@code hp} damage. */
+		double time(double hp)
 		{
-			return 1e9; // the main setup can't damage it
+			if (hp <= 0)
+			{
+				return 0;
+			}
+			if (dps <= 0)
+			{
+				return 1e9; // the main setup can't damage it
+			}
+			if (attacks == null)
+			{
+				return hp / dps;
+			}
+			double h = Math.min(t.hp, hp);
+			int lo = (int) h;
+			int hi = Math.min(t.hp, lo + 1);
+			return (attacks[lo] + (attacks[hi] - attacks[lo]) * (h - lo)) * speed * SECONDS_PER_TICK;
 		}
-		double[] htk = mainKill.get(key);
-		if (htk == null)
+
+		/** The HP left on average after this many attacks from {@code hp} (negative: past dead). */
+		double hpAfter(double hp, int count)
 		{
-			return hp / dps;
+			if (!hpDependent || attacks == null)
+			{
+				return hp - count * damage;
+			}
+			// follow the attacks-to-kill curve, which has the damage at every HP in it
+			double left = time(hp) / (speed * SECONDS_PER_TICK) - count;
+			if (left <= attacks[1])
+			{
+				return (left - attacks[1]) * damage;
+			}
+			int lo = 1;
+			int hi = t.hp;
+			while (hi - lo > 1)
+			{
+				int mid = (lo + hi) / 2;
+				if (attacks[mid] <= left)
+				{
+					lo = mid;
+				}
+				else
+				{
+					hi = mid;
+				}
+			}
+			return lo + (left - attacks[lo]) / Math.max(1e-9, attacks[hi] - attacks[lo]);
 		}
-		double h = Math.min(t.hp, hp);
-		int lo = (int) Math.floor(h);
-		int hi = Math.min(t.hp, lo + 1);
-		double attacks = htk[lo] + (htk[hi] - htk[lo]) * (h - lo);
-		return attacks * mainSpeed.get(key);
 	}
 }

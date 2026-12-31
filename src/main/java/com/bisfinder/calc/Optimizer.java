@@ -131,6 +131,10 @@ public final class Optimizer
 		public SpecPlanner.Recommendation specPlan;
 		/** True when this setup was picked for its spec plan rather than for the highest DPS at full Defence. */
 		public boolean pickedForSpecs;
+		/** When a Lightbearer is worn for its faster special energy: the seconds that saves on an average kill, else 0. */
+		public double lightbearerSaves;
+		/** The ring the Lightbearer takes the place of (null if there was none). */
+		public Gear lightbearerReplaces;
 		/** A prayer item (blessing) put in the free ammo slot because prayers are on, or null. */
 		public Gear prayerAmmo;
 		/** The weapon to swap to for another style (e.g. a bow for the Abyssal Sire's tentacles), or null. */
@@ -385,6 +389,10 @@ public final class Optimizer
 	private boolean specPlanner = true;
 	/** The most specs per kill, counting the defence reduction specs entered in the panel. */
 	private int maxSpecs = SpecPlanner.MAX_SPECS;
+	/** Special energy (%) at the start of the kill, before any defence reduction specs entered in the panel. */
+	private int startEnergy = 100;
+	/** A Lightbearer has to save at least this many seconds to take the ring slot. */
+	private static final double LIGHTBEARER_SAVING = 0.5;
 	/** Set while optimizing for Max defence: the DPS floor for the current style. */
 	private double dpsFloor;
 
@@ -405,6 +413,12 @@ public final class Optimizer
 	public void setMaxSpecs(int max)
 	{
 		this.maxSpecs = max;
+	}
+
+	/** Special energy (%) you have when the kill starts (0-100). */
+	public void setStartEnergy(int energy)
+	{
+		this.startEnergy = Math.max(0, Math.min(100, energy));
 	}
 
 	/** For Max defence: the share of your best DPS (0-1) a tank setup must still deal. */
@@ -1014,6 +1028,8 @@ public final class Optimizer
 			l.set(Slots.AMMO, sw.ammo);
 			Result withAmmo = result(group, l);
 			withAmmo.pickedForSpecs = result.pickedForSpecs;
+			withAmmo.lightbearerSaves = result.lightbearerSaves;
+			withAmmo.lightbearerReplaces = result.lightbearerReplaces;
 			if (specPlanner)
 			{
 				withAmmo.specPlan = SpecPlanner.recommend(l, p, t, withAmmo.specs, specEnergy(), specsLeft());
@@ -1039,7 +1055,7 @@ public final class Optimizer
 	/** Special energy (%) left for the planner after the defence reductions entered in the panel. */
 	private int specEnergy()
 	{
-		return 100 - t.reductions().energyUsed();
+		return Math.max(0, startEnergy - t.reductions().energyUsed());
 	}
 
 	/** Specs the planner may still use after the defence reductions entered in the panel. */
@@ -1126,6 +1142,8 @@ public final class Optimizer
 		// One setup for the whole kill: also try the setups that are best once the likely specs have landed, and keep
 		// whichever gives the fastest average kill with its own best spec plan (misses included).
 		Result best = result;
+		List<Result> all = new ArrayList<>();
+		all.add(result);
 		Set<String> tried = new HashSet<>();
 		tried.add(gearKey(result.loadout));
 		for (Target.Reductions r : result.specPlan.outcomes)
@@ -1138,13 +1156,50 @@ public final class Optimizer
 			Result candidate = result(group, after.loadout);
 			candidate.prayerAmmo = after.prayerAmmo;
 			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy, specsLeft);
+			all.add(candidate);
 			if (candidate.specPlan != null && candidate.specPlan.ttk() < best.specPlan.ttk() - 1e-9)
 			{
 				candidate.pickedForSpecs = true;
 				best = candidate;
 			}
 		}
-		return best;
+		return withLightbearer(group, best, all);
+	}
+
+	/**
+	 * The fastest of these setups with a Lightbearer in the ring slot, if you own one and its faster special energy beats
+	 * the ring it replaces; otherwise {@code best}. The rest of the gear stays as it is.
+	 */
+	private Result withLightbearer(Group group, Result best, List<Result> setups)
+	{
+		Gear lightbearer = bySlot.getOrDefault(Slots.RING, new ArrayList<>()).stream()
+			.filter(g -> g.name().equals(SpecPlanner.LIGHTBEARER)).findFirst().orElse(null);
+		if (lightbearer == null || locked(Slots.RING) || best.loadout.get(Slots.RING) == lightbearer)
+		{
+			return best;
+		}
+		Result fastest = null;
+		for (Result r : setups)
+		{
+			Loadout l = r.loadout.copy();
+			l.set(Slots.RING, lightbearer);
+			Result with = result(group, l);
+			with.prayerAmmo = r.prayerAmmo;
+			with.specPlan = SpecPlanner.recommend(l, p, t, with.specs, specEnergy(), specsLeft());
+			if (with.specPlan != null && (fastest == null || with.specPlan.ttk() < fastest.specPlan.ttk()))
+			{
+				fastest = with;
+			}
+		}
+		double saves = fastest == null ? 0 : best.specPlan.ttk() - fastest.specPlan.ttk();
+		if (saves < LIGHTBEARER_SAVING)
+		{
+			return best;
+		}
+		fastest.pickedForSpecs = true;
+		fastest.lightbearerSaves = saves;
+		fastest.lightbearerReplaces = best.loadout.get(Slots.RING);
+		return fastest;
 	}
 
 	/** Tie-break values for setups with the same DPS: damage taken per second, then prayer bonus (negated). Lower wins. */

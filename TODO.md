@@ -31,12 +31,6 @@
 ## Queued for next update
 Plan from the first outside tester's feedback (2026-12-30). Batches in order; each is its own version.
 
-### Batch 2: spec energy
-- [ ] "Spec energy at the start" setting (100% default). The planner always assumes a full bar, which is wrong for the
-      Colosseum and for back-to-back slayer kills.
-- [ ] Energy regenerating during the kill (10% per 30s, Lightbearer twice as fast), so a spec that comes late is used at the HP
-      left by then. A late defence spec should lose to claws by itself.
-
 ### Batch 3: boss knowledge
 - [ ] Minions in damage taken. Sarachnis: one magic (8715) and one melee (8714) spawn at 66% and again at 33%. Balanced picks
       Torva there, the worst of the three sets against the magic spawn: 1.30 damage/s, Inquisitor's 0.95, Masori (f) 0.38.
@@ -62,6 +56,16 @@ Plan from the first outside tester's feedback (2026-12-30). Batches in order; ea
 
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.
+
+## Done in v0.3.44
+- [x] "Spec energy at the start" setting (`Optimizer.setStartEnergy`).
+- [x] Energy coming back during the kill: `SpecPlanner.extend` adds later specs to each opening, valued at the HP left by
+      then and the share of kills that last that long. Within 1% of played-out kills (`laterSpecsMatchSimulatedKills`),
+      ruby bolts and Vardorvis included. A late defence spec now loses to claws by itself.
+- [x] Lightbearer compared with the best ring (`Optimizer.withLightbearer`, Max DPS only). It loses to the Ultor and
+      Berserker ring (i) in the fights checked, and wins with weaker rings and in long ranged kills.
+- Assumed: with less than a full bar, the first 10% comes back after a full 30 / 15 seconds. Swapping the Lightbearer in and
+  out during the kill isn't modelled.
 
 ## Done in v0.3.43
 - [x] Boosts on by default (super combat, ranging potion, best owned magic boost, Auto prayers), also after Reset All.

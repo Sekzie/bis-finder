@@ -114,6 +114,8 @@ public class BisFinderPanel extends PluginPanel
 		public Optimizer.Group weaponSwitch;
 		/** The most special attacks per kill, counting the defence reduction specs entered. */
 		public int maxSpecs = SpecPlanner.MAX_SPECS;
+		/** Special energy (%) at the start of the kill. */
+		public int specEnergy = 100;
 		/** Fight phase for bosses that have them (null = the boss's default). */
 		public String phase;
 		public final Target.Reductions reductions = new Target.Reductions();
@@ -185,6 +187,7 @@ public class BisFinderPanel extends PluginPanel
 	private final JCheckBox challengeMode = new JCheckBox("CM");
 	private final JCheckBox specPlanner = new JCheckBox("Spec planner", true);
 	private final JSpinner maxSpecs = new JSpinner(new SpinnerNumberModel(SpecPlanner.MAX_SPECS, 1, SpecPlanner.MAX_SPECS, 1));
+	private final JSpinner specEnergy = new JSpinner(new SpinnerNumberModel(100, 0, 100, 5));
 	private final JPanel raidPanel = new JPanel(new GridLayout(0, 4, 4, 2));
 	private final SlotOverridePanel overrides = new SlotOverridePanel();
 	private final JSpinner dwh = spinner(0, 10);
@@ -459,6 +462,7 @@ public class BisFinderPanel extends PluginPanel
 			r.raid.coxChallengeMode = challengeMode.isSelected();
 			r.specPlanner = specPlanner.isSelected();
 			r.maxSpecs = (int) maxSpecs.getValue();
+			r.specEnergy = (int) specEnergy.getValue();
 			r.locks.putAll(overrides.locks());
 			r.freeAmmo = overrides.freeAmmo();
 			r.ammoEverywhere = overrides.ammoEverywhere();
@@ -515,11 +519,14 @@ public class BisFinderPanel extends PluginPanel
 		weaponSwitch.setToolTipText("<html>Also find the best weapon of this style to swap to in each setup's armour,<br>"
 			+ "e.g. Ranged for shooting the Abyssal Sire's tentacles before meleeing it</html>");
 		goalPanel.add(row("Weapon switch", weaponSwitch));
-		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec bar (defence specs,<br>"
+		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec energy (defence specs,<br>"
 			+ "damage specs or both), counting the chance each spec misses. With Max DPS it also picks one setup for<br>"
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
 			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
+		specEnergy.setToolTipText("<html>The special energy you usually have when a kill starts. 10% more comes back every 30 seconds<br>"
+			+ "(every 15 with a Lightbearer), and the plan uses it later in the kill. If you own a Lightbearer,<br>"
+			+ "Max DPS also checks whether wearing it kills faster than your best ring.</html>");
 		// [x] Spec planner   Max specs [4] on one line, everything centred on the same middle line; the counter shows
 		// while Spec planner is ticked
 		specPlanner.setFont(FontManager.getRunescapeSmallFont());
@@ -539,13 +546,21 @@ public class BisFinderPanel extends PluginPanel
 		plannerRow.add(maxSpecsBox);
 		plannerRow.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
 		plannerRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, plannerRow.getPreferredSize().height));
+		JPanel specEnergyRow = new JPanel(new BorderLayout(4, 0));
+		specEnergyRow.add(small("Spec energy at the start (%)"), BorderLayout.CENTER);
+		specEnergyRow.add(specEnergy, BorderLayout.EAST);
+		specEnergyRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+		specEnergyRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, specEnergyRow.getPreferredSize().height));
 		specPlanner.addItemListener(e ->
 		{
 			maxSpecsBox.setVisible(specPlanner.isSelected());
+			specEnergyRow.setVisible(specPlanner.isSelected());
 			revalidate();
 		});
 		maxSpecsBox.setVisible(specPlanner.isSelected());
+		specEnergyRow.setVisible(specPlanner.isSelected());
 		goalPanel.add(plannerRow);
+		goalPanel.add(specEnergyRow);
 		goalSection = new Collapsible("Goal", goalPanel, true);
 		goalSection.setToolTipText("What \"best\" means, and which protection prayer you'll use");
 		Runnable goalNote = () -> goalSection.setClosedNote(goalSummary());
@@ -728,10 +743,11 @@ public class BisFinderPanel extends PluginPanel
 		+ "the whole fight. Change them in the Boosts section.<br>"
 		+ "&bull; Tick Slayer task only if you're on task: it decides the slayer helm bonus.<br>"
 		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
-		+ "&bull; Spec planner (Goal section) compares every way to spend your spec bar, up to Max specs, by average kill "
+		+ "&bull; Spec planner (Goal section) compares every way to spend your spec energy, up to Max specs, by average kill "
 		+ "time, counting the chance each defence spec misses, and shows the time each spec saves. "
-		+ "It assumes a full bar at the start of each kill. With Max DPS, "
-		+ "the setup shown is the one that kills fastest on average with its plan. Untick it for the plain best setup.<br>"
+		+ "It starts each kill with the energy you set and uses the energy that comes back on longer kills. With Max DPS, "
+		+ "the setup shown is the one that kills fastest on average with its plan, wearing a Lightbearer if you own one and "
+		+ "it helps. Untick it for the plain best setup.<br>"
 		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"
@@ -1142,7 +1158,13 @@ public class BisFinderPanel extends PluginPanel
 			pathLevel.setValue(intOr(pr.getProperty("pathLevel"), 0));
 			challengeMode.setSelected(Boolean.parseBoolean(pr.getProperty("cm", "false")));
 			specPlanner.setSelected(Boolean.parseBoolean(pr.getProperty("specPlanner", "true")));
-			maxSpecs.setValue(Math.max(1, Math.min(SpecPlanner.MAX_SPECS, intOr(pr.getProperty("maxSpecs"), SpecPlanner.MAX_SPECS))));
+			int savedMax = intOr(pr.getProperty("maxSpecs"), SpecPlanner.MAX_SPECS);
+			if (savedMax == 4 && pr.getProperty("specEnergy") == null)
+			{
+				savedMax = SpecPlanner.MAX_SPECS; // 4 was the highest (and the default) before energy came back during a kill
+			}
+			maxSpecs.setValue(Math.max(1, Math.min(SpecPlanner.MAX_SPECS, savedMax)));
+			specEnergy.setValue(Math.max(0, Math.min(100, intOr(pr.getProperty("specEnergy"), 100))));
 			dwh.setValue(intOr(pr.getProperty("dwh"), 0));
 			elderMaul.setValue(intOr(pr.getProperty("elderMaul"), 0));
 			bgs.setValue(intOr(pr.getProperty("bgs"), 0));
@@ -1191,7 +1213,7 @@ public class BisFinderPanel extends PluginPanel
 		phase.addActionListener(act);
 		protect.addActionListener(act);
 		weaponSwitch.addActionListener(act);
-		for (JSpinner sp : new JSpinner[]{minDps, maxSpecs, partySize, invocation, pathLevel, dwh, elderMaul, bgs, arclight})
+		for (JSpinner sp : new JSpinner[]{minDps, maxSpecs, specEnergy, partySize, invocation, pathLevel, dwh, elderMaul, bgs, arclight})
 		{
 			sp.addChangeListener(e -> saveState());
 		}
@@ -1243,6 +1265,7 @@ public class BisFinderPanel extends PluginPanel
 		pr.setProperty("cm", String.valueOf(challengeMode.isSelected()));
 		pr.setProperty("specPlanner", String.valueOf(specPlanner.isSelected()));
 		pr.setProperty("maxSpecs", String.valueOf(maxSpecs.getValue()));
+		pr.setProperty("specEnergy", String.valueOf(specEnergy.getValue()));
 		pr.setProperty("dwh", String.valueOf(dwh.getValue()));
 		pr.setProperty("elderMaul", String.valueOf(elderMaul.getValue()));
 		pr.setProperty("bgs", String.valueOf(bgs.getValue()));
@@ -1341,6 +1364,7 @@ public class BisFinderPanel extends PluginPanel
 			challengeMode.setSelected(false);
 			specPlanner.setSelected(false);
 			maxSpecs.setValue(SpecPlanner.MAX_SPECS);
+			specEnergy.setValue(100);
 			dwh.setValue(0);
 			elderMaul.setValue(0);
 			bgs.setValue(0);

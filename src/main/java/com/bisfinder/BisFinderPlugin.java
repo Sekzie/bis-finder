@@ -506,6 +506,7 @@ public class BisFinderPlugin extends Plugin
 		o.setMinDpsFraction(req.minDpsPct / 100.0);
 		o.setSpecPlanner(req.specPlanner);
 		o.setMaxSpecs(req.maxSpecs);
+		o.setStartEnergy(req.specEnergy);
 		o.setFreeAmmoOnly(req.freeAmmo);
 		o.setAmmoEverywhere(req.ammoEverywhere);
 		o.setWeaponSwitch(req.weaponSwitch);

@@ -18,10 +18,11 @@ attack style, spell, ammo and special attacks. The damage calculations follow th
   Charge and Sunfire runes.
 - **Potions and prayers:** on from the start, with a super combat, a ranging potion, your best magic boost and the best
   prayers your account has unlocked. Change any of them in the panel.
-- **Spec planner:** compares every way to spend your special attack bar (defence specs like the DWH, Elder maul, BGS
+- **Spec planner:** compares every way to spend your special attack energy (defence specs like the DWH, Elder maul, BGS
   and Arclight, damage specs like claws, or a mix) and shows how many seconds each spec saves, counting the chance each
-  defence spec misses, up to a *Max specs* limit you choose. With Max DPS it picks one setup and spec plan together, and
-  shows the DPS after your specs land.
+  defence spec misses, up to a *Max specs* limit you choose. Set the energy you start with; on longer kills it also says
+  when to spec again as energy comes back. With Max DPS it picks one setup and spec plan together, and wears a
+  Lightbearer if you own one and it kills faster.
 - **Defence reduction:** enter specs that have already landed to get the best setup for the lowered Defence.
 - **Protection prayers:** *Auto* picks the overhead that blocks the most, and you're warned if the one you pick
   doesn't block the monster's attacks.

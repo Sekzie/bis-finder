@@ -1692,7 +1692,7 @@ public class CalcTest
 		List<Gear> claws = kit(worn);
 		claws.add(gear("Dragon claws"));
 		SpecPlanner.Recommendation c = new Optimizer(claws, zeal(), t).best(Optimizer.Group.MELEE).specPlan;
-		double sum = c.best.steps.stream().mapToDouble(s -> s.saves).sum();
+		double sum = c.best.steps.stream().mapToDouble(s -> s.saves).sum() + c.best.later.stream().mapToDouble(s -> s.saves).sum();
 		assertEquals("damage specs add up", c.saves(c.best), sum, 1e-6);
 	}
 
@@ -1732,5 +1732,169 @@ public class CalcTest
 			DefenceCalc.Protect.AUTO, true).prayer);
 		// Vorkath mixes his attacks up close
 		assertTrue(DefenceCalc.evaluate(close, p, new Target(monster("Vorkath", null), null), DefenceCalc.Protect.AUTO, true).dps > 0);
+	}
+
+	/** One random total from a damage distribution. */
+	private static int roll(double[] pmf, java.util.Random rnd)
+	{
+		double x = rnd.nextDouble();
+		for (int d = 0; d < pmf.length; d++)
+		{
+			x -= pmf[d];
+			if (x < 0)
+			{
+				return d;
+			}
+		}
+		return pmf.length - 1;
+	}
+
+	/**
+	 * Average kill time of {@code kills} fights played out attack by attack: the plan's opening, then each later spec on
+	 * the first attack once its energy is back. Only for damage specs and Elder maul / Dragon warhammer.
+	 */
+	private static double simulate(Optimizer.Result r, PlayerSetup p, Target t, int energy, int regenTicks, int kills)
+	{
+		SpecPlanner.Plan plan = r.specPlan.best;
+		Map<String, DpsCalc.Eval> evals = new HashMap<>();
+		java.util.Random rnd = new java.util.Random(7);
+		double total = 0;
+		for (int k = 0; k < kills; k++)
+		{
+			Target.Reductions red = new Target.Reductions();
+			int hp = t.hp;
+			int ticks = 0;
+			int left = energy;
+			int next = 0;
+			int regens = 0;
+			while (hp > 0)
+			{
+				while ((regens + 1) * regenTicks <= ticks)
+				{
+					regens++;
+					left = Math.min(100, left + 10);
+				}
+				Optimizer.SpecOption o = next < plan.specs.size() && left >= plan.specs.get(next).cost ? plan.specs.get(next) : null;
+				Loadout worn = o == null ? r.loadout : o.loadout;
+				int now = DpsCalc.hpDependent(worn, t) ? hp : t.hp;
+				DpsCalc.Eval e = evals.computeIfAbsent((o == null ? "main" : o.weapon.name()) + red.key() + "|" + now, x ->
+					DpsCalc.evaluate(worn, p, now == t.hp ? t.withReductions(red) : t.withReductions(red).atHp(now), o != null, true));
+				int dmg = roll(e.damagePmf, rnd);
+				hp -= dmg;
+				ticks += (int) e.speed;
+				if (o != null)
+				{
+					left -= o.cost;
+					next++;
+					red.elderMaul += dmg > 0 && o.weapon.name().equals("Elder maul") ? 1 : 0;
+					red.dwh += dmg > 0 && o.weapon.name().equals("Dragon warhammer") ? 1 : 0;
+				}
+			}
+			total += ticks * 0.6;
+		}
+		return total / kills;
+	}
+
+	@Test
+	public void laterSpecsMatchSimulatedKills()
+	{
+		String[] melee = {"Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Amulet of torture", "Infernal cape",
+			"Ferocious gloves", "Avernic defender", "Primordial boots"};
+		// ruby bolts hit for a share of the HP that's left, and Vardorvis's Defence falls with his HP
+		String[] ranged = {"Rune crossbow", "Ruby dragon bolts (e)", "Masori body (f)", "Masori chaps (f)", "Necklace of anguish"};
+		Object[][] cases = {{"Sol Heredit", 100, "Dragon claws"}, {"Sol Heredit", 50, "Dragon claws"}, {"Nex", 100, "Dragon claws"},
+			{"Nex", 100, "Elder maul"}, {"Araxxor", 0, "Dragon claws"}, {"General Graardor", 30, "Dragon warhammer"},
+			{"Vardorvis", 100, "Dragon claws"}, {"Araxxor", 100, "Zaryte crossbow"}, {"Nex", 100, "Zaryte crossbow"}};
+		for (Object[] c : cases)
+		{
+			for (boolean lightbearer : new boolean[]{false, true})
+			{
+				boolean crossbow = c[2].equals("Zaryte crossbow");
+				List<Gear> owned = kit(crossbow ? ranged : melee);
+				owned.add(gear((String) c[2]));
+				Target t = new Target(monster((String) c[0], null), null);
+				Optimizer opt = new Optimizer(owned, zeal(), t);
+				opt.setStartEnergy((int) c[1]);
+				if (lightbearer)
+				{
+					opt.lock(Slots.RING, gear("Lightbearer"));
+				}
+				Optimizer.Result r = opt.best(crossbow ? Optimizer.Group.RANGED : Optimizer.Group.MELEE);
+				SpecPlanner.Plan plan = r.specPlan.best;
+				if (plan == null)
+				{
+					System.out.printf("SIM %s %s%% %s lb=%b: no plan (%.1fs)%n", c[0], c[1], c[2], lightbearer, r.specPlan.noSpecTtk);
+					continue;
+				}
+				double played = simulate(r, zeal(), t, (int) c[1], lightbearer ? 25 : 50, 10000);
+				StringBuilder later = new StringBuilder();
+				plan.later.forEach(s -> later.append(String.format(" %s@%.0fs(%.0f%%, %.2fs)", s.spec.weapon.name(), s.at, s.chance * 100, s.saves)));
+				System.out.printf("SIM %s %s%% lb=%b: no spec %.2f, planned %.2f, simulated %.2f, opening %s%s%n", c[0], c[1], lightbearer,
+					r.specPlan.noSpecTtk, plan.ttk, played, plan.opening.isEmpty() ? "-" : plan.describe(), later);
+				assertEquals(c[0] + " " + c[1] + "% " + c[2] + " " + lightbearer, played, plan.ttk, Math.max(0.8, played * 0.006));
+			}
+		}
+	}
+
+	@Test
+	public void lightbearerIsWornOnlyWhenItKillsFaster()
+	{
+		String[] worn = {"Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Amulet of torture", "Infernal cape",
+			"Ferocious gloves", "Avernic defender", "Primordial boots", "Berserker ring", "Dragon claws", "Lightbearer"};
+		String[] without = Arrays.copyOf(worn, worn.length - 1);
+		int swaps = 0;
+		for (String name : new String[]{"Sol Heredit", "Araxxor", "Sarachnis", "Hill Giant"})
+		{
+			Target t = new Target(monster(name, null), null);
+			Optimizer.Result with = new Optimizer(kit(worn), zeal(), t).best(Optimizer.Group.MELEE);
+			Optimizer.Result ultor = new Optimizer(kit(without), zeal(), t).best(Optimizer.Group.MELEE);
+			boolean picked = with.loadout.get(Slots.RING).name().equals("Lightbearer");
+			System.out.printf("LIGHTBEARER %s: %s, %.2fs with it owned, %.2fs with the damage ring%n", name,
+				with.loadout.get(Slots.RING).name(), with.specPlan.ttk(), ultor.specPlan.ttk());
+			assertEquals(name, picked, with.lightbearerSaves > 0);
+			assertEquals(name, ultor.specPlan.ttk() - with.specPlan.ttk(), with.lightbearerSaves, 1e-6);
+			if (picked)
+			{
+				swaps++;
+				assertEquals("Berserker ring", with.lightbearerReplaces.name());
+				assertTrue(with.pickedForSpecs && with.eval.dps < ultor.eval.dps);
+			}
+		}
+		assertTrue("worth it in a long kill", swaps > 0);
+		// too short a kill for energy to come back: the damage ring stays on
+		assertEquals("Berserker ring", new Optimizer(kit(worn), zeal(), new Target(monster("Hill Giant", null), null))
+			.best(Optimizer.Group.MELEE).loadout.get(Slots.RING).name());
+		// a ring you fixed is never swapped
+		Optimizer fixed = new Optimizer(kit(worn), zeal(), new Target(monster("Nex", null), null));
+		fixed.lock(Slots.RING, gear("Berserker ring"));
+		assertEquals("Berserker ring", fixed.best(Optimizer.Group.MELEE).loadout.get(Slots.RING).name());
+	}
+
+	@Test
+	public void startingEnergyLimitsTheOpening()
+	{
+		Target t = new Target(monster("Araxxor", null), null);
+		double previous = Double.MAX_VALUE;
+		for (int energy = 0; energy <= 100; energy += 25)
+		{
+			Optimizer opt = new Optimizer(kit("Abyssal whip", "Torva platebody", "Torva platelegs", "Dragon claws", "Elder maul"), zeal(), t);
+			opt.setStartEnergy(energy);
+			SpecPlanner.Recommendation r = opt.best(Optimizer.Group.MELEE).specPlan;
+			assertTrue(r.best.cost <= energy);
+			assertEquals(r.best.specs.size(), r.best.opening.size() + r.best.later.size());
+			assertTrue("more energy is never slower", r.ttk() <= previous + 1e-6);
+			previous = r.ttk();
+			for (SpecPlanner.Step s : r.best.later)
+			{
+				// 50% takes 5 lots of 10% from empty, one every 30 seconds
+				assertTrue(s.at >= (energy == 0 ? 150 : energy == 25 ? 90 : 0));
+			}
+		}
+		// a maul pays off at the start; by the time energy is back, claws save more
+		Optimizer full = new Optimizer(kit("Abyssal whip", "Torva platebody", "Torva platelegs", "Dragon claws", "Elder maul"), zeal(), t);
+		SpecPlanner.Plan plan = full.best(Optimizer.Group.MELEE).specPlan.best;
+		assertEquals("Elder maul", plan.opening.get(0).weapon.name());
+		assertFalse(plan.later.isEmpty());
+		assertEquals("Dragon claws", plan.later.get(plan.later.size() - 1).spec.weapon.name());
 	}
 }

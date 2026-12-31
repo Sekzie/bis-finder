@@ -5,11 +5,17 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 ## Unreleased
 
 ### Added
+- *Spec energy at the start* setting (Goal section, 100% by default), for back-to-back kills or fights like the Colosseum.
+- The spec planner uses the energy that comes back during a kill (10% every 30 seconds, or 15 with a Lightbearer). It
+  says when to spec again, how many kills last that long, and the time it saves.
+- With Max DPS, a Lightbearer you own takes the ring slot when its extra specs kill faster than your best ring, and the
+  result says by how much.
 - Crimson kisten special attack. When it's within half a second of another spec, the other one stays on top and the
   kisten is listed as about the same.
 - Magic boost has an *Auto (best owned)* option: your Saturated or Imbued heart, or a magic potion if you have neither.
 
 ### Changed
+- *Max specs* goes up to 10, as long kills have energy for more than 4. If yours was at 4, the old maximum, it's now 10.
 - Potions and prayers start switched on: super combat, ranging potion, your best magic boost and your best prayers. With
   everything off, results were far too low. If you already had the plugin and never picked a boost, they're switched on
   for you once. Reset All goes back to these too.

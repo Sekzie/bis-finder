@@ -74,7 +74,7 @@ class ResultView extends JPanel
 		if (specs != null && specs.afterDps > 0)
 		{
 			addRow(table, "DPS after specs", String.format("%.3f", specs.afterDps), GOOD, false,
-				"<html>This setup's DPS once every defence spec in the recommended plan has landed<br>"
+				"<html>This setup's DPS once every defence spec at the start of the plan has landed<br>"
 					+ "(for a BGS, averaged over how hard it hits)</html>");
 		}
 		addRow(table, "Avg. TTK", time(r.ttkSeconds), Color.WHITE, true,
@@ -224,16 +224,18 @@ class ResultView extends JPanel
 		}
 		else
 		{
-			String tip = "<html>Every spec plan that fits in your bar, compared by the time it saves on an average kill.<br>"
+			String tip = "<html>Every way to spend your spec energy, compared by the time it saves on an average kill.<br>"
 				+ "Each defence spec can miss: misses are counted with their chance.<br>"
 				+ "\"If that lands\" is what the next spec adds after a hit. After a miss it saves about as much as the first.<br>"
-				+ "Assumes a full bar at the start of the kill and your main armour while speccing.<br>"
+				+ "Starts with the energy set in the Goal section. 10% comes back every 30 seconds (15 with a Lightbearer):<br>"
+				+ "later specs are used as soon as you can, and a % after the time is how many kills last that long.<br>"
+				+ "Your main armour stays on while speccing.<br>"
 				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole kill.</html>";
 			JLabel top;
 			if (plan.best != null)
 			{
 				StringBuilder details = new StringBuilder("<font color='#ffffff'>Saves " + seconds(plan.saves(plan.best)) + "</font> · kill "
-					+ clock(plan.best.ttk) + ", not " + clock(plan.noSpecTtk) + steps(plan.best)
+					+ clock(plan.best.ttk) + ", not " + clock(plan.noSpecTtk) + steps(plan.best) + later(plan.best)
 					+ "<br>Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best));
 				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
 				List<SpecPlanner.Outcome> outcomes = plan.best.outcomes;
@@ -248,7 +250,13 @@ class ResultView extends JPanel
 							o.bgs && !o.several ? "hits" : o.several ? "land" : "lands", o.chance * 100, dps));
 					}
 				}
-				if (r.pickedForSpecs)
+				if (r.lightbearerSaves > 0)
+				{
+					details.append("<br><font color='#ffd040'>Lightbearer: ").append(seconds(r.lightbearerSaves)).append(" faster than ")
+						.append(r.lightbearerReplaces == null ? "no ring" : "your " + r.lightbearerReplaces.displayName)
+						.append(", as your spec energy comes back twice as fast.</font>");
+				}
+				else if (r.pickedForSpecs)
 				{
 					details.append("<br><font color='#ffd040'>Your setup above is picked for this plan: it gives the fastest "
 						+ "average kill, misses included.</font>");
@@ -275,7 +283,8 @@ class ResultView extends JPanel
 			}
 			for (SpecPlanner.Plan other : plan.others)
 			{
-				JLabel row = planRow(other, "Also: ", styles(other, r.loadout) + " · saves " + seconds(plan.saves(other))
+				int more = other.opening.isEmpty() ? 0 : other.later.size();
+				JLabel row = planRow(other, "Also: ", styles(other, r.loadout) + (more > 0 ? " · " + more + " more later" : "") + " · saves " + seconds(plan.saves(other))
 					+ (plan.best != null && Math.abs(other.ttk - plan.best.ttk) <= SpecPlanner.NEAR_TIE ? " (about the same)" : ""), itemManager);
 				row.setToolTipText(tip);
 				add(left(row));
@@ -345,7 +354,7 @@ class ResultView extends JPanel
 	/** A spec plan with the first weapon's icon: "Best: Elder maul ×2, then Burning claws (100%)" over grey details. */
 	private static JLabel planRow(SpecPlanner.Plan plan, String prefix, String details, ItemManager itemManager)
 	{
-		JLabel row = new JLabel("<html>" + prefix + plan.describe() + " (" + plan.cost + "%)<br><font color='#a5a5a5'>"
+		JLabel row = new JLabel("<html>" + prefix + plan.describe() + (plan.opening.isEmpty() ? "" : " (" + plan.cost + "%)") + "<br><font color='#a5a5a5'>"
 			+ details + "</font></html>");
 		row.setFont(FontManager.getRunescapeSmallFont());
 		row.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
@@ -387,19 +396,19 @@ class ResultView extends JPanel
 		return line;
 	}
 
-	/** "Lands 64%, 79%, 98%": each spec's chance to deal damage. */
+	/** "Lands 64%, 79%, 98%": each opening spec's chance to deal damage (the first later one's if there's no opening). */
 	private static String lands(SpecPlanner.Plan plan)
 	{
 		List<String> parts = new ArrayList<>();
-		for (double c : plan.landChance)
+		for (int i = 0; i < Math.max(1, plan.opening.size()); i++)
 		{
-			parts.add(String.format("%.0f%%", c * 100));
+			parts.add(String.format("%.0f%%", plan.landChance[i] * 100));
 		}
 		return "Lands " + String.join(", ", parts);
 	}
 
 	/**
-	 * What each spec of a plan adds, one line per spec: "1st: 8.5s", "2nd: 4.4s more if that lands". Repeats of a damage
+	 * What each opening spec of a plan adds, one line per spec: "1st: 8.5s", "2nd: 4.4s more if that lands". Repeats of a damage
 	 * spec save the same each time, so they share a line. Empty for a single spec (the plan's total says it all).
 	 */
 	private static String steps(SpecPlanner.Plan plan)
@@ -408,7 +417,7 @@ class ResultView extends JPanel
 		{
 			return "";
 		}
-		boolean oneWeapon = plan.specs.stream().allMatch(o -> o == plan.specs.get(0));
+		boolean oneWeapon = plan.opening.stream().allMatch(o -> o == plan.opening.get(0));
 		StringBuilder out = new StringBuilder();
 		for (int i = 0; i < plan.steps.size(); )
 		{
@@ -434,6 +443,35 @@ class ResultView extends JPanel
 		return out.toString();
 	}
 
+	/**
+	 * The specs from energy that comes back, one line per weapon: "Later: Dragon claws at 1:17, 2:31 (76%): 8.0s more". The
+	 * % is how many kills last that long, left out when nearly all do.
+	 */
+	private static String later(SpecPlanner.Plan plan)
+	{
+		StringBuilder out = new StringBuilder();
+		for (int i = 0; i < plan.later.size(); )
+		{
+			SpecPlanner.Step first = plan.later.get(i);
+			List<String> times = new ArrayList<>();
+			double saves = 0;
+			int j = i;
+			for (; j < plan.later.size() && plan.later.get(j).spec == first.spec; j++)
+			{
+				SpecPlanner.Step s = plan.later.get(j);
+				times.add(clock(s.at) + (s.chance < 0.95 ? String.format(" (%.0f%%)", s.chance * 100) : ""));
+				saves += s.saves;
+			}
+			String at = times.size() > 4 ? String.join(", ", times.subList(0, 3)) + " and " + (times.size() - 3) + " more"
+				: String.join(", ", times);
+			out.append("<br>").append(plan.opening.isEmpty() && i == 0 ? "Once you have the energy: " : "Later: ")
+				.append(first.spec.weapon.displayName).append(" at ").append(at).append(": ").append(seconds(saves))
+				.append(plan.opening.isEmpty() && i == 0 ? "" : " more");
+			i = j;
+		}
+		return out.toString();
+	}
+
 	private static final String[] ORDINALS = {"1st", "2nd", "3rd", "4th"};
 
 	/** "8.2s". */
@@ -449,7 +487,7 @@ class ResultView extends JPanel
 		return String.format("%d:%02d", whole / 60, whole % 60);
 	}
 
-	/** "93.3s (1:33)", or "-" for no time. */
+	/** "93.3s (1:33)", or "-" for no time. From 10 minutes on without the decimal, so it fits. */
 	private static String time(double seconds)
 	{
 		if (seconds <= 0)
@@ -457,7 +495,7 @@ class ResultView extends JPanel
 			return "-";
 		}
 		long whole = Math.round(seconds);
-		return String.format("%.1fs (%d:%02d)", seconds, whole / 60, whole % 60);
+		return String.format(seconds < 600 ? "%.1fs (%d:%02d)" : "%.0fs (%d:%02d)", seconds, whole / 60, whole % 60);
 	}
 
 	/** A light grey label in RuneLite's small font. */
