@@ -42,7 +42,8 @@ Plan from the first outside tester's feedback (2026-12-30). Batches in order; ea
       Mokhaiotl, Glough, Skotizo, The Hueycoatl, The Mimic, Vet'ion and Calvar'ion's magic, Phosani's Nightmare.
 
 ### Batch 5: showing it off
-- [ ] README how-to: one boss from start to finish with screenshots or a GIF, and what sets the plugin apart near the top.
+- [x] README rewritten for players: what sets it apart, then a guide with Sarachnis as the example. These notes moved to docs/.
+- [ ] Pictures for it (marked in README.md as "Guide picture 1" to 6), and a new docs/screenshot.png: the current one is v0.3.28.
 
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.

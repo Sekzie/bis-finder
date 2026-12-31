@@ -1,68 +1,81 @@
 # BIS Finder (beta)
 
-A [RuneLite](https://runelite.net) plugin that finds your **best-in-slot setup against any monster, using only the
-items you own**.
+**Finds your best gear against any monster in Old School RuneScape, using only what you own.**
+A plugin for [RuneLite](https://runelite.net).
 
-It reads your bank (once you've opened it), inventory and worn gear, then recommends a full loadout: equipment,
-attack style, spell, ammo and special attacks. The damage calculations follow the
-[OSRS Wiki DPS calculator](https://tools.runescape.wiki/osrs-dps/).
+The wiki's DPS calculator can load the gear you're wearing, but I kept wondering if something else in my bank would be
+better. So this checks all of it: every weapon, every piece of armour, every special attack.
 
-<img src="docs/screenshot.png" alt="BIS Finder's side panel: a melee setup against a wyrm, with its stats, equipment grid and recommended special attack" width="240">
+<!-- Main picture. Replace docs/screenshot.png with a new one of a full result. -->
+<img src="docs/screenshot.png" alt="BIS Finder's side panel with a melee setup: its stats, the gear to wear and the special attacks to use" width="240">
 
-## Features
+## What makes it different
 
-- **Three goals:** Max DPS (fastest kill), Balanced (least damage taken per kill) or Max defence (least damage taken per second, keeping a DPS floor you choose).
-- **Every monster and boss**, with phases, raid scaling (CoX, ToB, ToA), weaknesses, immunities and special mechanics.
-  Variants with identical stats are listed once (hover to see which), with each monster's combat level.
-- **Set effects, passives and slayer/salve bonuses** worked out for you, plus the elemental fragments, Mark of Darkness,
-  Charge and Sunfire runes.
-- **Protective gear where you need it:** a mirror shield for basilisks, earmuffs for banshees, a shield that stops a wyvern's
-  breath, and so on, with a warning when you don't own any.
-- **Potions and prayers:** on from the start, with a super combat, a ranging potion, your best magic boost and the best
-  prayers your account has unlocked. Change any of them in the panel.
-- **Spec planner:** compares every way to spend your special attack energy (defence specs like the DWH, Elder maul, BGS
-  and Arclight, damage specs like claws, or a mix) and shows how many seconds each spec saves, counting the chance each
-  defence spec misses, up to a *Max specs* limit you choose. Set the energy you start with; on longer kills it also says
-  when to spec again as energy comes back. With Max DPS it picks one setup and spec plan together, and wears a
-  Lightbearer if you own one and it kills faster.
-- **Defence reduction:** enter specs that have already landed to get the best setup for the lowered Defence.
-- **Protection prayers:** *Auto* picks the overhead that blocks the most, and you're warned if the one you pick
-  doesn't block the monster's attacks.
-- **Overrides (prayer, ammo, darts):** lock chosen slots (e.g. Proselyte, or best prayer gear in one click) and
-  optimise everything else around them, or fix the ammo and blowpipe darts so rare ammo isn't assumed. Picking
-  *Free/Charged ammo* limits ranged to weapons that use nothing up, like the Bowfa, crystal bow or Craw's bow, and
-  *Wear it on every style* keeps fixed ammo on for a weapon switch. With prayers on, a free ammo slot gets your best
-  prayer blessing.
-- **Time to kill, damage taken, accuracy and max hit** shown like the wiki calculator, and what tankier (or faster) gear
-  would change per kill.
-- **Weapon switch:** for fights that need a second style (e.g. shooting the Abyssal Sire's tentacles), the best weapon
-  of that style to swap to in the same armour.
-- **Show in bank / Inventory Setups:** open a bank tab with just the setup's items, or copy the setup into the
-  Inventory Setups plugin.
+- **It uses your bank, not a wish list.** Open your bank once and it only ever suggests gear you have.
+- **It plans your special attacks.** It works out which specs to use, how many seconds each one saves, and when to spec
+  again as your energy comes back. Misses are counted.
+- **It isn't only about DPS.** Pick *Balanced* or *Max defence* when staying alive matters more. With *Max DPS*, it tells
+  you when tankier gear would save you a lot of damage.
+- **It knows what monsters call for.** It wears a mirror shield for basilisks or earmuffs for banshees, and warns you if
+  you don't own any.
 
-See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
+## How to use it
 
-## How to use
+Sarachnis is the example here, but the steps are the same for any monster.
 
-1. Open the **BIS Finder** panel and open your bank once so your items are known (they're remembered afterwards).
-2. Pick a monster, a goal and your boosts, then press **Find BIS Setup**.
+**1. Open your bank once.** Your items are remembered after that.
+<!-- Guide picture 1: the BIS Finder panel, just opened. -->
+
+**2. Pick the monster.** Type part of its name. Untick *Bosses only* to see regular monsters, and tick *Slayer task* if
+you're on one.
+<!-- Guide picture 2: Sarachnis picked. -->
+
+**3. Pick your goal.** *Max DPS* for the fastest kill, *Balanced* for the least damage taken per kill, or *Max defence*
+for the least damage per second. If you don't start kills with a full special attack bar, change the spec energy here too.
+<!-- Guide picture 3: the Goal section open. -->
+
+**4. Check your boosts.** It starts with a super combat, a ranging potion, your best magic boost and your best prayers,
+and counts them for the whole fight. Change anything you don't use.
+<!-- Guide picture 4: the Boosts section open. -->
+
+**5. Press Find BIS Setup.** You get a tab each for melee, ranged and magic.
+<!-- Guide picture 5: the full result, from DPS down to the special attack section. -->
+
+- **DPS and TTK:** your damage per second, and the average time to kill.
+- **Damage taken:** how much gets through, and which prayer to use.
+- **Special attack:** what to use, in order, and the time it saves.
+- **Active effects:** what's helping you, and anything to watch out for.
+
+**6. Get your gear.** *Show in bank* opens a bank tab with just those items (RuneLite's Bank Tags plugin has to be on).
+*Inventory Setups* copies the setup for that plugin: choose Import there and paste.
+<!-- Guide picture 6: the bank tab after pressing Show in bank. -->
+
+## More you can do
+
+- **Overrides:** fix a slot, like Proselyte for prayer or a ring you won't take off, and everything else is worked out
+  around it. You can also save rare ammo and darts.
+- **Weapon switch:** also find the best weapon of a second style, for fights that need one.
+- **Defence reduction:** enter specs that have already landed to see what's best afterwards.
+- **Raids and phases:** set your party size, raid level or the phase you're on.
 
 ## Good to know
 
-- Results assume the potions and prayers you have selected are kept up for the whole fight.
-- Damage taken counts a monster's regular attacks only (no special attacks, dodgeable mechanics or minions, apart from
-  Sarachnis's spawns).
-- Only gear you have the levels to wear is used. Uncharged items count as charged (both can be changed in the settings).
-- Items released after the last data update still work: new variants of known items use the known item's data, and new
-  armour, jewellery, capes and shields use RuneLite's own item stats (without special effects).
-- This is a beta: please report anything that looks off with the **Send Feedback** button in the panel.
+- Damage taken counts regular attacks only: no special attacks, dodgeable mechanics or minions, apart from Sarachnis's
+  spawns.
+- Only gear you have the levels for is used, and uncharged items count as charged. You can change both in the settings.
+- Brand new armour and jewellery work before the next update, without their special effects. New weapons need the update.
+- **It's a beta.** If a setup looks wrong, press *Send Feedback* in the panel and tell me what you'd wear instead.
 
-## Data and credits
+[What's new in each version](CHANGELOG.md)
 
-Item and monster data comes from the **OSRS Wiki** and the **Wiki DPS calculator**
-([osrs-dps-calc](https://github.com/weirdgloop/osrs-dps-calc)): a huge thank you to both teams. The data is bundled in
-the plugin (no network requests while you play).
+## Credits
+
+Built with Claude (AI) by an ironman who wanted to know what in his bank was actually best.
+
+The item and monster data comes from the **OSRS Wiki** and its
+[DPS calculator](https://github.com/weirdgloop/osrs-dps-calc), and the maths follows that calculator. Huge thanks to both
+teams. All of it is built into the plugin, so nothing is downloaded while you play.
 
 Code: BSD 2-Clause ([LICENSE](LICENSE)). Data: CC BY-NC-SA 3.0 ([DATA-LICENSE.md](DATA-LICENSE.md)). RuneScape is a
-trademark of Jagex Limited; this plugin is not affiliated with or endorsed by Jagex. Building it or updating the data:
+trademark of Jagex Limited; this plugin is not affiliated with or endorsed by Jagex. Building or updating it:
 [docs/MAINTAINING.md](docs/MAINTAINING.md).
