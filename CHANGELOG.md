@@ -4,9 +4,9 @@ What's changed in BIS Finder, newest first. "Unreleased" changes are on GitHub b
 
 ## 0.3.47
 
-The biggest update so far: everything since 0.3.40. Along the way the damage numbers were compared with the OSRS Wiki's DPS
-calculator on more than 100,000 random setups, and the search with trying every weapon and every swap in thousands of random
-banks.
+A full check of everything. The damage numbers were compared with the OSRS Wiki's DPS calculator on more than 100,000 random
+setups, the search with trying every weapon and every swap in thousands of random banks, and the boss rules with the wiki's
+boss pages.
 
 ### Added
 - Protective gear is worn where a monster calls for it, with a warning when you don't own any: mirror or V's shield for
@@ -14,14 +14,8 @@ banks.
   Karuulm boots until you've done the elite Kourend diary, insulated boots for killerwatts, slayer gloves for fever
   spiders, reinforced goggles for sourhogs, the tortugan shield for gryphons, a lit bug lantern for harpie bug swarms and a
   witchwood icon for cave horrors when you don't pray against melee.
-- The spec planner uses the energy that comes back during a kill (10% every 30 seconds, or 15 with a Lightbearer). It
-  says when to spec again, how many kills last that long, and the time it saves.
-- *Spec energy at the start* setting (Goal section, 100% by default), for back-to-back kills or fights like the Colosseum.
-- With Max DPS, a Lightbearer you own takes the ring slot when its extra specs kill faster than your best ring, and the
-  result says by how much.
-- Special attacks: Crimson kisten, Zorya's tome (with the boosted casts that follow it), Tonalztics of Ralos, Ursine
-  chainmace, Darklight and Dragon shortsword. The Eye of Ayak's now counts for lowering Magic defence too. When the kisten is
-  within half a second of another spec, the other one stays on top.
+- Special attacks: Zorya's tome (with the boosted casts that follow it), Tonalztics of Ralos, Ursine chainmace, Darklight and
+  Dragon shortsword. The Eye of Ayak's now counts for lowering Magic defence too.
 - A line under damage taken says what tankier gear would change with the same weapon ("45 less damage per kill, 4.4s
   slower"), or faster gear when your goal is Balanced or Max defence.
 - Blowpipes: when there are no darts in your bank, rune darts are assumed to be loaded, with a note. Pick what yours really
@@ -31,17 +25,11 @@ banks.
   of your attacks. They also stop every other ranged attack from Araxxor.
 - A charged bracelet of ethereum's 75% less damage from revenants.
 - In the Fortis Colosseum, arrows for your ranged switch go in the ammo slot instead of a blessing.
-- Magic boost has an *Auto (best owned)* option: your Saturated or Imbued heart, or a magic potion if you have neither.
 - A reminder to bring an antifire potion or shield when a monster breathes dragonfire.
 
 ### Changed
 - Much faster with a big endgame bank.
-- Potions and prayers start switched on: super combat, ranging potion, your best magic boost and your best prayers. With
-  everything off, results were far too low. If you already had the plugin and never picked a boost, they're switched on
-  for you once. Reset All goes back to these, and switches the spec planner on, like a new install.
-- *Max specs* goes up to 10, as long kills have energy for more than 4. If yours was at 4, the old maximum, it's now 10.
-- The Special attack section shows how many seconds each spec saves, instead of only the average kill time. A second
-  defence spec shows what it adds if the first one lands.
+- Reset All leaves the spec planner on, like a new install.
 - *Assume items are charged* also counts broken Barrows and Moons armour as repaired.
 - The Auto prayer assumes you switch prayers at the Alchemical Hydra, the Doom of Mokhaiotl, both Nightmares, the Hueycoatl,
   Akkha, Zebak, the Wardens, the Great Olm, Nylocas Vasilias, Verzik and demonic gorillas, as players do.
@@ -77,13 +65,39 @@ banks.
 - Yama's Glyphic Attenuation contract: ruby and diamond bolts' effects don't work, and he hits harder and faster. No enchanted
   bolt's effect works on Demonic Brutus, no Ancient Magicks on the Archive Guardian, and no spells on Xamphur.
 - The Rondache takes its 2 damage off after your prayer, as in the October update.
-- The right protection prayer when you melee monsters that only melee you up close: Sarachnis, Venenatis, Spindel,
-  Callisto, Artio, Duke Sucellus, dark beasts, night beasts, Lava Strykewyrms, Nezikchened, Tarn and the small Muttadile.
-- Protect from Magic at the Corporeal Beast and Kalphite Queen, as the wiki advises, and Protect from Melee at the Mad Angel and
-  General Graardor. Bosses that mix their attacks use each style as often as the wiki says.
+- Protect from Magic at the Corporeal Beast and Kalphite Queen, as the wiki advises, and Protect from Melee at the Mad Angel.
+  Obor and Mithril dragons use each attack as often as the wiki says.
 - Kill times with Karil's set and the Dual macuahuitl, whose second hit depends on the first.
 - Guardians in the Chambers of Xeric have the health your Mining level gives them.
-- The +10% standard-spell bonus in the effects list names the staff you're wearing.
+
+## 0.3.44
+
+### Added
+- *Spec energy at the start* setting (Goal section, 100% by default), for back-to-back kills or fights like the Colosseum.
+- The spec planner uses the energy that comes back during a kill (10% every 30 seconds, or 15 with a Lightbearer). It
+  says when to spec again, how many kills last that long, and the time it saves.
+- With Max DPS, a Lightbearer you own takes the ring slot when its extra specs kill faster than your best ring, and the
+  result says by how much.
+- Crimson kisten special attack. When it's within half a second of another spec, the other one stays on top and the
+  kisten is listed as about the same.
+- Magic boost has an *Auto (best owned)* option: your Saturated or Imbued heart, or a magic potion if you have neither.
+
+### Changed
+- *Max specs* goes up to 10, as long kills have energy for more than 4. If yours was at 4, the old maximum, it's now 10.
+- Potions and prayers start switched on: super combat, ranging potion, your best magic boost and your best prayers. With
+  everything off, results were far too low. If you already had the plugin and never picked a boost, they're switched on
+  for you once. Reset All goes back to these too.
+- The Special attack section shows how many seconds each spec saves, instead of only the average kill time. A second
+  defence spec shows what it adds if the first one lands.
+
+### Fixed
+- The right protection prayer when you melee monsters that only melee you up close: Sarachnis, Venenatis, Spindel,
+  Callisto, Artio, Duke Sucellus, dark beasts, night beasts, Lava Strykewyrms, Nezikchened, Tarn and the small Muttadile.
+- Callisto, Artio and Duke Sucellus still hurt you through Protect from Melee, and damage taken now shows it.
+- General Graardor and K'ril Tsutsaroth use melee two thirds of the time and the Corporeal Beast 40%, not half. In some
+  gear Graardor's suggested prayer was Protect from Missiles.
+- The +10% standard-spell bonus in the effects list names the staff you're wearing. It said "Smoke battlestaff" for the
+  Twinflame staff and Mystic smoke staff too.
 - The Plugin Hub list shows the version number instead of a code like "3733b525".
 
 ## 0.3.40
