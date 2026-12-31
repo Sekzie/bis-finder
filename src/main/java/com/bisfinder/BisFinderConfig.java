@@ -274,7 +274,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@ConfigItem(keyName = "assumeCharged", name = "Assume items are charged",
-		description = "Treat uncharged / inactive items (bowfa, scythe, trident, blowpipe...) as charged", position = 16, section = unlocks)
+		description = "Treat uncharged and broken items (bowfa, scythe, trident, blowpipe, Barrows...) as charged or repaired", position = 16, section = unlocks)
 	default boolean assumeCharged()
 	{
 		return true;

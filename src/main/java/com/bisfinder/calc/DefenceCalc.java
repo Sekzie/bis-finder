@@ -102,10 +102,9 @@ public final class DefenceCalc
 			return new Incoming(0, protect, false, notes == null ? Collections.emptyList() : notes, null);
 		}
 		Set<String> names = l.names();
-		if (t.name.equals("Mad Angel"))
+		if (MAGIC_IS_SPECIAL.contains(t.name))
 		{
-			// her standard attacks are melee only: the magic is a special attack you dodge or flick
-			attacks = attacks.stream().filter(a -> "melee".equals(a.p)).collect(Collectors.toList());
+			attacks = attacks.stream().filter(a -> !"magic".equals(a.p)).collect(Collectors.toList());
 		}
 		List<Monster.Attack> every = attacks;
 		attacks = picked(l, p, t, reachable(l, t, attacks));
@@ -243,7 +242,7 @@ public final class DefenceCalc
 		double least = Double.MAX_VALUE;
 		for (Protect candidate : new Protect[]{Protect.SWITCH, Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.NONE})
 		{
-			if (candidate == Protect.SWITCH && !PRAYER_SWITCH.contains(t.name))
+			if (candidate == Protect.SWITCH && !switches(t, attacks))
 			{
 				continue;
 			}
@@ -280,7 +279,7 @@ public final class DefenceCalc
 		double bestDps = dps;
 		for (Protect candidate : new Protect[]{Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.SWITCH})
 		{
-			if (candidate == Protect.SWITCH && !PRAYER_SWITCH.contains(t.name))
+			if (candidate == Protect.SWITCH && !switches(t, attacks))
 			{
 				continue;
 			}
@@ -306,12 +305,23 @@ public final class DefenceCalc
 	}
 
 	/**
-	 * Bosses whose attacks are telegraphed, so players switch protection prayers to block every regular attack.
-	 * Auto assumes switching on these.
+	 * Bosses whose attacks are telegraphed (or stay with one style for a while), so players switch protection prayers to
+	 * block every regular attack. Auto assumes switching on these.
 	 */
 	private static final Set<String> PRAYER_SWITCH = new HashSet<>(Arrays.asList(
 		"Yama", "Zulrah", "TzTok-Jad", "JalTok-Jad", "Corrupted Hunllef", "Crystalline Hunllef", "The Leviathan",
-		"Phantom Muspah"));
+		"Phantom Muspah", "Alchemical Hydra", "The Hueycoatl", "The Nightmare", "Phosani's Nightmare", "Doom of Mokhaiotl",
+		"Akkha", "Zebak", "Elidinis' Warden", "Tumeken's Warden", "Demonic gorilla", "Tormented Demon", "Great Olm",
+		"Nylocas Vasilias", "Verzik Vitur"));
+
+	/** Whether players switch prayers here: only where the attacks that reach them come in more than one style. */
+	private static boolean switches(Target t, List<Monster.Attack> attacks)
+	{
+		return PRAYER_SWITCH.contains(t.name) && attacks.stream().map(a -> a.p).distinct().count() > 1;
+	}
+
+	/** Bosses whose only magic is a special attack you dodge, flick or pray against for one hit, not part of their usual mix. */
+	private static final Set<String> MAGIC_IS_SPECIAL = new HashSet<>(Arrays.asList("Mad Angel", "Callisto", "Artio"));
 
 	/** Monsters whose attacks always hit, whatever your defence (wiki DPS calculator list). */
 	private static final Set<Integer> ALWAYS_ACCURATE_IDS = new HashSet<>(Arrays.asList(931, 4135, 7691, 12335));
@@ -377,54 +387,87 @@ public final class DefenceCalc
 	/** Bosses that pick the one style that hits you hardest instead of mixing their attacks. */
 	private static final Set<String> PICKS_BEST_STYLE = new HashSet<>(Arrays.asList("Araxxor"));
 
+	/** Whether this monster attacks where your defence is weakest, so that raising one defence can make another one count. */
+	static boolean picksWeakestDefence(Target t)
+	{
+		return PICKS_BEST_STYLE.contains(t.name);
+	}
+
 	/**
-	 * Share of damage that still gets through a protection prayer, for bosses where prayer only reduces it
-	 * (OSRS Wiki). Missing entries: the prayer blocks the style completely.
+	 * Share of damage that still gets through the right protection prayer, for bosses where it only blocks part of it
+	 * (OSRS Wiki): melee, ranged, magic. Everyone else's attacks are blocked completely, except those in {@link #prayedFraction}.
 	 */
+	private static final Map<String, double[]> THROUGH_PRAYER = new HashMap<>();
+
+	static
+	{
+		THROUGH_PRAYER.put("Abyssal Sire", new double[]{26.0 / 66, 0, 0});
+		THROUGH_PRAYER.put("Akkha", new double[]{0.25, 0.15, 0.15});
+		THROUGH_PRAYER.put("Archive Guardian", new double[]{1, 0, 0}); // the rubble around it is typeless
+		THROUGH_PRAYER.put("Artio", new double[]{0.5, 0, 0});
+		THROUGH_PRAYER.put("Bork", new double[]{8.0 / 30, 0, 0});
+		THROUGH_PRAYER.put("Callisto", new double[]{0.5, 0, 0});
+		THROUGH_PRAYER.put("Corporeal Beast", new double[]{0, 0, 2.0 / 3});
+		THROUGH_PRAYER.put("Corrupted Hunllef", new double[]{0, 0.24, 0.24}); // 12 of 50 (Crystalline) without crystal armour
+		THROUGH_PRAYER.put("Crystalline Hunllef", new double[]{0, 0.24, 0.24});
+		THROUGH_PRAYER.put("Demonic Brutus", new double[]{4.0 / 43, 0, 0});
+		THROUGH_PRAYER.put("Doom of Mokhaiotl", new double[]{0.5, 0, 0});
+		THROUGH_PRAYER.put("Duke Sucellus", new double[]{0.75, 0, 0.75}); // slam 42 of 56; his magic only "slightly less"
+		THROUGH_PRAYER.put("Dusk", new double[]{0.2, 0.5, 0});
+		THROUGH_PRAYER.put("Great Olm", new double[]{0, 0.25, 0.25});
+		THROUGH_PRAYER.put("Hespori", new double[]{0, 0.25, 3.0 / 14});
+		THROUGH_PRAYER.put("Kephri", new double[]{0, 0, 1.0 / 3});
+		THROUGH_PRAYER.put("Mad Angel", new double[]{5.0 / 31, 0, 0});
+		THROUGH_PRAYER.put("Maggot King", new double[]{35.0 / 55, 0, 0});
+		THROUGH_PRAYER.put("Muttadile", new double[]{0, 0.5, 0.5});
+		THROUGH_PRAYER.put("Nex", new double[]{0.2, 0.5, 0.5});
+		THROUGH_PRAYER.put("Nylocas Vasilias", new double[]{0, 17.0 / 70, 17.0 / 70});
+		THROUGH_PRAYER.put("Obor", new double[]{0, 0.5, 0});
+		THROUGH_PRAYER.put("Ocellus", new double[]{5.0 / 33, 0, 0});
+		THROUGH_PRAYER.put("Pestilent Bloat", new double[]{0, 0.75, 0});
+		THROUGH_PRAYER.put("Revenant maledictus", new double[]{0.5, 0.5, 0.5});
+		THROUGH_PRAYER.put("Skeletal Mystic", new double[]{0, 0, 0.5});
+		THROUGH_PRAYER.put("Sotetseg", new double[]{22.0 / 45, 0, 0});
+		THROUGH_PRAYER.put("The Hueycoatl", new double[]{2.0 / 14, 2.0 / 14, 2.0 / 14});
+		THROUGH_PRAYER.put("The Maiden of Sugadinti", new double[]{0, 0, 0.5});
+		THROUGH_PRAYER.put("The Nightmare", new double[]{0.2, 0.2, 0.2});
+		THROUGH_PRAYER.put("Vardorvis", new double[]{0.25, 0, 0});
+		// the wiki gives no figures for these, only that part of it gets through: about what others in the same raid do
+		THROUGH_PRAYER.put("Vanguard", new double[]{0.5, 0.5, 0.5});
+		THROUGH_PRAYER.put("Vasa Nistirio", new double[]{0, 0.5, 0});
+		THROUGH_PRAYER.put("Zebak", new double[]{1.0 / 3, 0, 0});
+	}
+
+	/** Share of this attack's damage that still gets through the right protection prayer (see {@link #THROUGH_PRAYER}). */
 	private static double prayedFraction(Target t, Monster.Attack a)
 	{
-		if (t.name.equals("Araxxor"))
+		boolean melee = "melee".equals(a.p);
+		boolean ranged = "ranged".equals(a.p);
+		switch (t.name)
 		{
-			switch (a.p)
-			{
-				case "melee":
-					return 5.0 / Math.max(5, a.m); // prayed melee hits up to 5
-				case "ranged":
-					return 0.55;
-				case "magic":
-					return 0.5;
-				default:
-					break;
-			}
+			case "Araxxor":
+				return melee ? 5.0 / Math.max(5, a.m) : ranged ? 0.55 : 0.5; // prayed melee hits up to 5
+			case "Yama":
+				boolean last = t.base.v != null && t.base.v.endsWith("Phase 3");
+				return melee ? (last ? 22.0 : 6.0) / 46 : last ? 3.0 / 46 : 0;
+			case "Verzik Vitur":
+				// her second form's slam ignores prayer and its blood spells are blocked completely; the rest is halved
+				boolean second = t.base.v != null && t.base.v.endsWith("Phase 2");
+				return !second || ranged ? 0.5 : melee ? 1 : 0;
+			default:
+				double[] through = THROUGH_PRAYER.get(t.name);
+				return through == null ? 0 : through[melee ? 0 : ranged ? 1 : 2];
 		}
-		if ("melee".equals(a.p))
-		{
-			switch (t.name)
-			{
-				case "Callisto":
-				case "Artio":
-					return 0.5; // Protect from Melee only halves their swipe
-				case "Duke Sucellus":
-					return 0.75; // his slam still hits up to 42 of 56
-				case "Abyssal Sire":
-					return 26.0 / 66;
-				case "Vardorvis":
-					return 0.25;
-				case "Mad Angel":
-					return 5.0 / 31;
-				default:
-					break;
-			}
-		}
-		if ("magic".equals(a.p) && t.name.equals("Corporeal Beast"))
-		{
-			return 2.0 / 3;
-		}
-		if ("ranged".equals(a.p) && t.name.equals("Obor"))
-		{
-			return 0.5;
-		}
-		return 0;
+	}
+
+	/** Attacks that always hit, whatever your defence (OSRS Wiki): the monster's name and the attack's style. */
+	private static final Set<String> ALWAYS_HIT = new HashSet<>(Arrays.asList("Kalphite Queen ranged", "Kalphite Queen magic",
+		"The Nightmare melee", "Phosani's Nightmare melee", "Duke Sucellus melee", "The Maiden of Sugadinti magic", "Sotetseg magic"));
+
+	private static boolean alwaysHits(Monster m, Monster.Attack a)
+	{
+		return ALWAYS_ACCURATE_IDS.contains(m.id) || ALWAYS_HIT.contains(m.n + " " + a.p)
+			|| (m.n.equals("Verzik Vitur") && m.v != null && m.v.endsWith("Phase 2") && "ranged".equals(a.p));
 	}
 
 	/**
@@ -489,9 +532,21 @@ public final class DefenceCalc
 		for (Monster.Attack a : attacks)
 		{
 			double factor = protect.blocks(a.p) ? prayedFraction(t, a) : 1;
+			if (t.name.equals("The Nightmare") && "melee".equals(a.p) && protect != Protect.NONE && !protect.blocks(a.p))
+			{
+				factor = 1.2; // she punishes the wrong prayer
+			}
+			boolean sure = alwaysHits(t.base, a);
+			double share = share(known, a, attacks) * boots(names, t, a, notes);
+			if (t.name.equals("Verac the Defiled"))
+			{
+				// a quarter of his attacks ignore your defence and your prayer
+				total += attackDps(l, names, p, t.base, t, a, true, 1, notes) * 0.25 * share;
+				share *= 0.75;
+			}
 			if (factor > 0)
 			{
-				total += attackDps(l, names, p, t.base, t, a, notes) * factor * share(known, a, attacks) * boots(names, t, a, notes);
+				total += attackDps(l, names, p, t.base, t, a, sure, factor, notes) * share;
 			}
 		}
 		if (t.base.minions != null)
@@ -502,7 +557,8 @@ public final class DefenceCalc
 				{
 					if (!protect.blocks(a.p))
 					{
-						total += attackDps(l, names, p, minion.monster, t, a, notes) * minion.present / minion.monster.ak.size();
+						total += attackDps(l, names, p, minion.monster, t, a, alwaysHits(minion.monster, a), 1, notes)
+							* minion.present / minion.monster.ak.size();
 					}
 				}
 			}
@@ -554,14 +610,16 @@ public final class DefenceCalc
 		}
 	}
 
-	/** Damage per second from one of the monster's attacks if it used only that attack. */
+	/**
+	 * Damage per second from one of the monster's attacks if it used only that attack.
+	 *
+	 * @param sure whether it always hits
+	 * @param through the share of its damage that your prayer lets through
+	 */
 	private static double attackDps(Loadout l, Set<String> names, PlayerSetup p, Monster m, Target t, Monster.Attack a,
-		List<String> notes)
+		boolean sure, double through, List<String> notes)
 	{
-		int idx = defenceIndex(a.d);
-		int bonus = defenceBonus(l, idx);
-		long defRoll = defenceRoll(l, p, a);
-		return damage(l, names, m, t, a, idx, bonus, defRoll, notes);
+		return damage(l, names, m, t, a, sure ? -1 : defenceRoll(l, p, a), through, notes);
 	}
 
 	/** The player's total defence bonus of one type. */
@@ -612,11 +670,11 @@ public final class DefenceCalc
 	}
 
 	/**
-	 * The monster's average damage per second with this attack: its accuracy against the player's defence roll, its
-	 * max hit, damage-reducing gear (Elysian, Justiciar, Rondache) and its attack speed.
+	 * The monster's average damage per second with this attack: its accuracy against the player's defence roll (negative: it
+	 * always hits), its max hit, damage-reducing gear (Elysian, Justiciar, Rondache), prayer and its attack speed.
 	 */
-	private static double damage(Loadout l, Set<String> names, Monster m, Target t, Monster.Attack a, int idx, int bonus,
-		long defRoll, List<String> notes)
+	private static double damage(Loadout l, Set<String> names, Monster m, Target t, Monster.Attack a, long defRoll,
+		double through, List<String> notes)
 	{
 		int skill;
 		int offBonus;
@@ -636,8 +694,7 @@ public final class DefenceCalc
 				break;
 		}
 		long atkRoll = (long) (9 + skill) * (offBonus + 64);
-		boolean sure = ALWAYS_ACCURATE_IDS.contains(m.id) || (m.n.equals("Kalphite Queen") && !"melee".equals(a.r));
-		double acc = sure ? 1 : DpsCalc.normalAccuracy(atkRoll, defRoll);
+		double acc = defRoll < 0 ? 1 : DpsCalc.normalAccuracy(atkRoll, defRoll);
 		int max = a.m;
 		if (TROLL_THROWERS.contains(m.n) && names.contains("Neitiznot shield"))
 		{
@@ -653,21 +710,29 @@ public final class DefenceCalc
 		}
 		if (names.contains("Justiciar faceguard") && names.contains("Justiciar chestguard") && names.contains("Justiciar legguards"))
 		{
-			final double reduction = 1 - bonus / 3000.0;
+			final double reduction = 1 - defenceBonus(l, defenceIndex(a.d)) / 3000.0;
 			dist = dist.map(d -> (int) (d * reduction), false);
 			note(notes, "Justiciar set: damage reduced by defence bonus / 30 %");
 		}
+		double taken = through;
 		if (names.contains("Rondache"))
 		{
-			dist = dist.map(d -> d - 2, true);
+			// comes last, after what a prayer lets through
+			dist = dist.map(d -> (int) (d * through) - 2, true);
+			taken = 1;
 			note(notes, "Rondache: -2 damage per hit");
+		}
+		if (m.n.startsWith("Revenant") && names.contains("Bracelet of ethereum") && "Charged".equals(l.get(Slots.HANDS).stats.version()))
+		{
+			taken *= 0.25;
+			note(notes, "Bracelet of ethereum: -75% damage from revenants");
 		}
 		int speed = m.spd > 0 ? m.spd : 4;
 		if (m.id == 13668 && t.phase("Enraged"))
 		{
 			speed = 4; // enraged Araxxor attacks every 4 ticks
 		}
-		return dist.expected() / (speed * SECONDS_PER_TICK);
+		return taken * dist.expected() / (speed * SECONDS_PER_TICK);
 	}
 
 	/** Adds a line to the notes once (when they're being collected). */

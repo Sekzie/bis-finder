@@ -1,6 +1,7 @@
 package com.bisfinder.ui;
 
 import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.Slots;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -37,7 +38,8 @@ class SlotOverridePanel extends JPanel
 		{Slots.AMMO, "Ammo", "<html>Arrows or bolts to fire: used by every weapon that can fire them, others keep their best ammo.<br>"
 			+ "Free/Charged ammo: only ranged weapons that use no arrows, bolts or darts (Bowfa, crystal bow, Craw's bow, "
 			+ "Webweaver, ...)</html>"},
-		{Slots.DARTS, "Darts", "Darts loaded in a blowpipe (Auto uses your best owned darts)"},
+		{Slots.DARTS, "Darts", "<html>Darts loaded in a blowpipe. Auto uses the best darts in your bank or inventory. With none there it<br>"
+			+ "assumes rune darts: if yours are all in the blowpipe, pick what it's loaded with here.</html>"},
 		{Slots.WEAPON, "Weapon", null}, {Slots.BODY, "Body", null}, {Slots.SHIELD, "Shield", null}, {Slots.LEGS, "Legs", null},
 		{Slots.HANDS, "Hands", null}, {Slots.FEET, "Feet", null}, {Slots.RING, "Ring", null},
 	};
@@ -75,6 +77,10 @@ class SlotOverridePanel extends JPanel
 			if (gear == null)
 			{
 				return "Auto (best DPS)";
+			}
+			if (gear.maybeLoaded)
+			{
+				return gear.displayName + " (if loaded)";
 			}
 			int pray = gear.stats.prayer();
 			return pray > 0 ? gear.displayName + "  (+" + pray + " pray)" : gear.displayName;
@@ -188,8 +194,11 @@ class SlotOverridePanel extends JPanel
 		Map<Integer, List<Gear>> bySlot = new HashMap<>();
 		for (Gear g : owned)
 		{
-			bySlot.computeIfAbsent(g.slot, k -> new ArrayList<>()).add(g);
-			if (g.slot == Slots.WEAPON && g.name().endsWith(" dart"))
+			if (!g.maybeLoaded)
+			{
+				bySlot.computeIfAbsent(g.slot, k -> new ArrayList<>()).add(g);
+			}
+			if (Optimizer.fitsBlowpipes(g))
 			{
 				bySlot.computeIfAbsent(Slots.DARTS, k -> new ArrayList<>()).add(g);
 			}

@@ -61,9 +61,9 @@ public final class SpecPlanner
 	/** What a special attack does to the monster's Defence. */
 	enum Kind
 	{
-		DAMAGE, DWH, ELDER_MAUL, BGS, ARCLIGHT, EMBERLIGHT, ACCURSED, RALOS;
+		DAMAGE, DWH, ELDER_MAUL, BGS, ARCLIGHT, EMBERLIGHT, ACCURSED, RALOS, AYAK;
 
-		/** True for every spec except plain damage specs. */
+		/** True for every spec except plain damage specs (the Eye of Ayak lowers the Magic defence bonus). */
 		boolean lowersDefence()
 		{
 			return this != DAMAGE;
@@ -206,7 +206,7 @@ public final class SpecPlanner
 		public final String landed;
 		/** True when more than one spec landed, for "land" vs "lands". */
 		public final boolean several;
-		/** True when a BGS is involved: its drain depends on the damage, so the DPS is a range. */
+		/** True when a BGS or Eye of Ayak is involved: their drain depends on the damage, so the DPS is a range. */
 		public final boolean bgs;
 		public final double chance;
 		public final double minDps;
@@ -273,6 +273,8 @@ public final class SpecPlanner
 	private final Map<String, double[]> savings = new HashMap<>();
 	/** A small number per spec option, for the {@link #specEvals} cache keys. */
 	private final Map<Optimizer.SpecOption, Integer> index = new HashMap<>();
+	/** The spec options whose damage depends on the monster's HP. */
+	private final Set<Optimizer.SpecOption> hpDependent = new HashSet<>();
 	/** The most specs a plan may use (the player's limit, at most {@link #MAX_SPECS}). */
 	private final int maxSpecs;
 	/** Ticks for 10% of energy to come back with the main setup's ring. */
@@ -326,7 +328,7 @@ public final class SpecPlanner
 		{
 			return Kind.BGS;
 		}
-		if (n.equals("Arclight"))
+		if (n.equals("Arclight") || n.equals("Darklight"))
 		{
 			return Kind.ARCLIGHT;
 		}
@@ -337,6 +339,10 @@ public final class SpecPlanner
 		if (n.equals("Tonalztics of Ralos"))
 		{
 			return Kind.RALOS;
+		}
+		if (n.equals("Eye of Ayak") && t.magicDefenceDrains())
+		{
+			return Kind.AYAK;
 		}
 		if (n.startsWith("Accursed sceptre") && !t.reductions().accursed)
 		{
@@ -372,17 +378,24 @@ public final class SpecPlanner
 		for (Optimizer.SpecOption o : options)
 		{
 			index.put(o, index.size());
+			if (DpsCalc.hpDependent(o.loadout, t))
+			{
+				hpDependent.add(o);
+			}
 			(kind(o.weapon, t).lowersDefence() ? reducers : damage).add(o);
 		}
 		// percentage drains first (biggest first), flat drains after, so each spec lowers Defence the most
 		reducers.sort(Comparator.comparingInt(o -> order(kind(o.weapon, t))));
+		// of weapons with the same effect (Arclight and Darklight), only the one that lands most often is worth using
+		Target.Reductions start = t.reductions();
+		reducers.removeIf(o -> reducers.stream().anyMatch(other -> other != o && kind(other.weapon, t) == kind(o.weapon, t)
+			&& landChance(specEval(other, start, t.hp)) > landChance(specEval(o, start, t.hp))));
 		damage.sort(Comparator.comparingDouble((Optimizer.SpecOption o) -> -o.perFullBar()));
 		if (damage.size() > DAMAGE_OPTIONS)
 		{
 			damage = damage.subList(0, DAMAGE_OPTIONS);
 		}
 
-		Target.Reductions start = t.reductions();
 		double noSpec = main(start).time(t.hp);
 
 		List<List<Optimizer.SpecOption>> sequences = new ArrayList<>();
@@ -668,6 +681,8 @@ public final class SpecPlanner
 		final double extra;
 		/** True when a defence spec missed. */
 		final boolean missed;
+		/** The main setup against that Defence (looked up when it's first needed). */
+		private MainSetup then;
 
 		Branch(double prob, Target.Reductions r, double damage, double[] pmf, double extra, boolean missed)
 		{
@@ -704,7 +719,7 @@ public final class SpecPlanner
 			double[] total = landed;
 			for (int i = 0; i < DpsCalc.ZORYA_CASTS; i++)
 			{
-				total = add(total, e.damagePmf);
+				total = HitDist.add(total, e.damagePmf);
 			}
 			total[0] += 1 - e.accuracy;
 			out.add(new Branch(1, from, e.expected * (1 + DpsCalc.extraCasts(o.weapon, e)), total, 0, false));
@@ -745,13 +760,20 @@ public final class SpecPlanner
 			miss.bgsDamage += 10;
 		}
 		out.add(new Branch(1 - hit, miss, 0, null, 0, true));
-		if (kind == Kind.BGS)
+		if (kind == Kind.BGS || kind == Kind.AYAK)
 		{
 			// the drain equals the damage dealt: follow a few damage ranges
-			for (double[] bucket : bgsBuckets(e))
+			for (double[] bucket : drainBuckets(e))
 			{
 				Target.Reductions r = from.copy();
-				r.bgsDamage += (int) Math.round(bucket[1]);
+				if (kind == Kind.BGS)
+				{
+					r.bgsDamage += (int) Math.round(bucket[1]);
+				}
+				else
+				{
+					r.ayak += (int) Math.round(bucket[1]);
+				}
 				out.add(new Branch(bucket[0], r, bucket[1], null, 0, false));
 			}
 			return out;
@@ -786,20 +808,6 @@ public final class SpecPlanner
 			}
 		}
 		out.add(new Branch(hit, r, (e.expected + burn) / hit, landed, burn / hit, false));
-		return out;
-	}
-
-	/** The chance of each total of two amounts of damage. */
-	private static double[] add(double[] a, double[] b)
-	{
-		double[] out = new double[a.length + b.length - 1];
-		for (int i = 0; i < a.length; i++)
-		{
-			for (int k = 0; a[i] > 0 && k < b.length; k++)
-			{
-				out[i + k] += a[i] * b[k];
-			}
-		}
 		return out;
 	}
 
@@ -957,6 +965,32 @@ public final class SpecPlanner
 		return later.isEmpty() ? opening : new Plan(opening, later);
 	}
 
+	/** The ways a spec can go against one Defence state, looked up again only when the HP makes a difference. */
+	private final class ByHp
+	{
+		private final Optimizer.SpecOption o;
+		private final Target.Reductions r;
+		private int level = -1;
+		private List<Branch> ways;
+
+		ByHp(Optimizer.SpecOption o, Target.Reductions r)
+		{
+			this.o = o;
+			this.r = r;
+		}
+
+		List<Branch> at(double hp)
+		{
+			int now = level(o, hp);
+			if (now != level)
+			{
+				level = now;
+				ways = branches(o, r, hp);
+			}
+			return ways;
+		}
+	}
+
 	/** Seconds this spec saves when used at each HP point, against the Defence these reductions leave (cached). */
 	private double[] savings(Optimizer.SpecOption o, Target.Reductions r)
 	{
@@ -967,21 +1001,28 @@ public final class SpecPlanner
 			out = new double[points + 1];
 			MainSetup now = main(r);
 			double seconds = ticks(o, specEval(o, r, t.hp)) * SECONDS_PER_TICK;
+			ByHp ways = new ByHp(o, r);
 			for (int i = 1; i <= points; i++)
 			{
 				double hp = i * pointHp;
 				double left = 0;
-				for (Branch b : branches(o, r, hp))
+				for (Branch b : ways.at(hp))
 				{
-					MainSetup then = main(b.r);
+					if (b.then == null)
+					{
+						b.then = main(b.r);
+					}
 					if (b.pmf == null)
 					{
-						left += b.prob * then.time(hp - b.damage);
+						left += b.prob * b.then.time(hp - b.damage);
 						continue;
 					}
 					for (int d = 0; d < b.pmf.length && d + b.extra < hp; d++)
 					{
-						left += b.prob * b.pmf[d] * then.time(hp - d - b.extra);
+						if (b.pmf[d] > 0)
+						{
+							left += b.prob * b.pmf[d] * b.then.time(hp - d - b.extra);
+						}
 					}
 				}
 				out[i] = now.time(hp) - seconds - left;
@@ -997,20 +1038,27 @@ public final class SpecPlanner
 		private final Map<String, double[]> chance = new LinkedHashMap<>();
 		private final Map<String, Target.Reductions> states = new HashMap<>();
 
-		/** Adds a chance to be at this HP, shared between the two nearest HP points. */
+		/** Adds a chance to be at this HP in this Defence state. */
 		void add(Target.Reductions r, double hp, double prob)
+		{
+			share(at(r), hp, prob);
+		}
+
+		/** The chance of each HP point in this Defence state (a new state starts with none). */
+		private double[] at(Target.Reductions r)
+		{
+			String key = r.key();
+			states.putIfAbsent(key, r);
+			return chance.computeIfAbsent(key, k -> new double[points + 1]);
+		}
+
+		/** Adds a chance to be at this HP, shared between the two nearest HP points. Dead isn't kept. */
+		private void share(double[] at, double hp, double prob)
 		{
 			if (hp <= 0 || prob <= 0)
 			{
 				return;
 			}
-			String key = r.key();
-			states.putIfAbsent(key, r);
-			share(chance.computeIfAbsent(key, k -> new double[points + 1]), hp, prob);
-		}
-
-		private void share(double[] at, double hp, double prob)
-		{
 			double x = Math.max(1, Math.min(points, hp / pointHp));
 			int lo = (int) x;
 			at[lo] += prob * (lo + 1 - x);
@@ -1052,11 +1100,18 @@ public final class SpecPlanner
 			double total = 0;
 			for (Map.Entry<String, double[]> e : chance.entrySet())
 			{
+				double lands = 0;
+				int level = -1;
 				for (int i = 1; i <= points; i++)
 				{
 					if (e.getValue()[i] > 0)
 					{
-						total += e.getValue()[i] * landChance(specEval(o, states.get(e.getKey()), i * pointHp));
+						if (level(o, i * pointHp) != level)
+						{
+							level = level(o, i * pointHp);
+							lands = landChance(specEval(o, states.get(e.getKey()), i * pointHp));
+						}
+						total += e.getValue()[i] * lands;
 					}
 				}
 			}
@@ -1105,6 +1160,8 @@ public final class SpecPlanner
 			Fights all = new Fights();
 			chance.forEach((key, at) ->
 			{
+				ByHp ways = new ByHp(o, states.get(key));
+				Map<Branch, double[]> next = new HashMap<>();
 				for (int i = 1; i <= points; i++)
 				{
 					if (at[i] < 1e-9)
@@ -1112,21 +1169,22 @@ public final class SpecPlanner
 						continue;
 					}
 					double hp = i * pointHp;
-					for (Branch b : branches(o, states.get(key), hp))
+					for (Branch b : ways.at(hp))
 					{
 						double prob = at[i] * b.prob;
 						if (prob < 1e-9)
 						{
 							continue;
 						}
+						double[] to = next.computeIfAbsent(b, k -> all.at(k.r));
 						if (b.pmf == null)
 						{
-							all.add(b.r, hp - b.damage, prob);
+							share(to, hp - b.damage, prob);
 							continue;
 						}
 						for (int d = 0; d < b.pmf.length; d++)
 						{
-							all.add(b.r, hp - d - b.extra, prob * b.pmf[d]);
+							share(to, hp - d - b.extra, prob * b.pmf[d]);
 						}
 					}
 				}
@@ -1162,8 +1220,8 @@ public final class SpecPlanner
 		return e.damagePmf != null && e.damagePmf.length > 0 ? 1 - e.damagePmf[0] : e.accuracy;
 	}
 
-	/** BGS hits split into up to four equally likely damage ranges: {probability, average damage}. */
-	private static List<double[]> bgsBuckets(DpsCalc.Eval e)
+	/** Hits that drain what they deal, split into up to four equally likely damage ranges: {probability, average damage}. */
+	private static List<double[]> drainBuckets(DpsCalc.Eval e)
 	{
 		List<double[]> out = new ArrayList<>();
 		double[] pmf = e.damagePmf;
@@ -1196,7 +1254,7 @@ public final class SpecPlanner
 	/** Which of the {@link #HP_LEVELS} this HP is in, for specs whose damage depends on it (0: it doesn't, or full HP). */
 	private int level(Optimizer.SpecOption o, double hp)
 	{
-		return hp >= t.hp || !DpsCalc.hpDependent(o.loadout, t) ? 0 : Math.max(1, (int) Math.ceil(hp * HP_LEVELS / t.hp));
+		return hp >= t.hp || !hpDependent.contains(o) ? 0 : Math.max(1, (int) Math.ceil(hp * HP_LEVELS / t.hp));
 	}
 
 	/** The spec's damage and accuracy at this HP, against the Defence these reductions leave (cached). */
@@ -1231,7 +1289,9 @@ public final class SpecPlanner
 		}
 		planned[Kind.DAMAGE.ordinal()] = 0;
 		planned[Kind.RALOS.ordinal()] *= 2; // two hits each
-		planned[Kind.BGS.ordinal()] = Math.min(1, planned[Kind.BGS.ordinal()]); // outcomes only say whether a BGS hit
+		// outcomes only say whether a BGS or Eye of Ayak hit
+		planned[Kind.BGS.ordinal()] = Math.min(1, planned[Kind.BGS.ordinal()]);
+		planned[Kind.AYAK.ordinal()] = Math.min(1, planned[Kind.AYAK.ordinal()]);
 		if (Arrays.stream(planned).sum() == 0)
 		{
 			return;
@@ -1247,6 +1307,7 @@ public final class SpecPlanner
 			landed[Kind.EMBERLIGHT.ordinal()] = s.r.emberlight - start.emberlight;
 			landed[Kind.RALOS.ordinal()] = s.r.ralos - start.ralos;
 			landed[Kind.ACCURSED.ordinal()] = s.r.accursed && !start.accursed ? 1 : 0;
+			landed[Kind.AYAK.ordinal()] = s.r.ayak > start.ayak ? 1 : 0;
 			// a missed BGS on Tekton still drains 10, but that's not a landed spec
 			landed[Kind.BGS.ordinal()] = s.r.bgsDamage - start.bgsDamage > (t.name.startsWith("Tekton") ? 10 : 0) ? 1 : 0;
 			if (Arrays.stream(landed).sum() == 0)
@@ -1264,6 +1325,7 @@ public final class SpecPlanner
 		}
 		List<Outcome> list = new ArrayList<>();
 		String all = Arrays.toString(planned);
+		String light = plan.opening.stream().anyMatch(o -> o.weapon.name().equals("Darklight")) ? "Darklight" : "Arclight";
 		for (Map.Entry<String, double[]> e : groups.entrySet())
 		{
 			int[] landed = landedBy.get(e.getKey());
@@ -1271,12 +1333,13 @@ public final class SpecPlanner
 			List<String> parts = new ArrayList<>();
 			int count = landedPart(parts, "Elder maul", landed[Kind.ELDER_MAUL.ordinal()])
 				+ landedPart(parts, "Dragon warhammer", landed[Kind.DWH.ordinal()])
-				+ landedPart(parts, "Arclight", landed[Kind.ARCLIGHT.ordinal()])
+				+ landedPart(parts, light, landed[Kind.ARCLIGHT.ordinal()])
 				+ landedPart(parts, "Emberlight", landed[Kind.EMBERLIGHT.ordinal()])
 				+ landedPart(parts, "Accursed sceptre", landed[Kind.ACCURSED.ordinal()])
 				+ landedPart(parts, "Tonalztics hit", landed[Kind.RALOS.ordinal()])
+				+ landedPart(parts, "Eye of Ayak", landed[Kind.AYAK.ordinal()])
 				+ landedPart(parts, "BGS", landed[Kind.BGS.ordinal()]);
-			boolean bgs = landed[Kind.BGS.ordinal()] > 0;
+			boolean bgs = landed[Kind.BGS.ordinal()] > 0 || landed[Kind.AYAK.ordinal()] > 0;
 			list.add(new Outcome(String.join(" + ", parts), count > 1, bgs, g[0], g[2], g[3], g[1] / g[0]));
 			if (e.getKey().equals(all))
 			{

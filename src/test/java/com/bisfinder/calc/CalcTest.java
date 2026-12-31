@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -601,18 +602,25 @@ public class CalcTest
 		assertTrue(r.eval.dps >= Math.max(ds, dh) - 1e-9);
 	}
 
-	@Test
-	public void realisticBankIsFast()
+	/** Every item, once: variants that charge (or repair) into the same thing count as one, as in the plugin. */
+	private static List<Gear> everyItem()
 	{
-		List<Gear> all = new ArrayList<>();
+		Map<Integer, Gear> all = new java.util.LinkedHashMap<>();
 		for (int id = 0; id < 40000; id++)
 		{
 			Equip e = data.item(id);
 			if (e != null && e.id == id && Slots.fromWiki(e.s) >= 0)
 			{
-				all.add(new Gear(id, e.n, data.charged(e)));
+				all.putIfAbsent(data.charged(e).id, new Gear(id, e.n, data.charged(e)));
 			}
 		}
+		return new ArrayList<>(all.values());
+	}
+
+	@Test
+	public void realisticBankIsFast()
+	{
+		List<Gear> all = everyItem();
 		java.util.Collections.shuffle(all, new java.util.Random(42));
 		List<Gear> owned = all.subList(0, 400);
 		Target t = new Target(monster("Vorkath", "Post-quest"), null);
@@ -631,19 +639,12 @@ public class CalcTest
 	public void bigBankWithSpecWeaponsIsFast() throws Exception
 	{
 		// worst case for the spec planner: a big bank plus every defence and damage spec weapon, on long kills
-		List<Gear> all = new ArrayList<>();
-		for (int id = 0; id < 40000; id++)
-		{
-			Equip e = data.item(id);
-			if (e != null && e.id == id && Slots.fromWiki(e.s) >= 0)
-			{
-				all.add(new Gear(id, e.n, data.charged(e)));
-			}
-		}
+		List<Gear> all = everyItem();
 		java.util.Collections.shuffle(all, new java.util.Random(7));
 		List<Gear> owned = new ArrayList<>(all.subList(0, 1000));
 		for (String n : new String[]{"Elder maul", "Dragon warhammer", "Bandos godsword", "Arclight", "Dragon claws", "Burning claws",
-			"Abyssal dagger", "Voidwaker", "Inquisitor's mace", "Abyssal whip", "Zaryte crossbow", "Accursed sceptre"})
+			"Abyssal dagger", "Voidwaker", "Inquisitor's mace", "Abyssal whip", "Zaryte crossbow", "Accursed sceptre", "Emberlight",
+			"Darklight", "Crimson kisten", "Eye of Ayak", "Zorya's tome", "Tonalztics of Ralos", "Dual macuahuitl", "Lightbearer"})
 		{
 			owned.add(gear(n));
 		}
@@ -2211,6 +2212,195 @@ public class CalcTest
 	}
 
 	@Test
+	public void lanternsIconsAndEthereum()
+	{
+		PlayerSetup p = zeal();
+		// nothing hurts harpie bugs without a lit lantern in the shield slot, so no two-handers either
+		Target bugs = new Target(monster("Harpie Bug Swarm", null), null);
+		Optimizer.Result r = new Optimizer(kit("Abyssal whip", "Scythe of Vitur", "Avernic defender", "Bug lantern"), p, bugs).best(Optimizer.Group.MELEE);
+		assertEquals("Bug lantern", r.loadout.get(Slots.SHIELD).name());
+		assertNotNull(new Optimizer(kit("Abyssal whip", "Avernic defender"), p, bugs).best(Optimizer.Group.MELEE).protectionMissing);
+		// Protect from Melee stops a cave horror's howl, so the icon is only for going without it
+		Target horror = new Target(monster("Cave horror", null), null);
+		for (DefenceCalc.Protect prayer : new DefenceCalc.Protect[]{DefenceCalc.Protect.AUTO, DefenceCalc.Protect.NONE})
+		{
+			Optimizer opt = new Optimizer(kit("Abyssal whip", "Amulet of torture", "Witchwood icon"), p, horror);
+			opt.setGoal(Optimizer.Goal.MAX_DPS, prayer);
+			assertEquals(prayer == DefenceCalc.Protect.AUTO ? "Amulet of torture" : "Witchwood icon", opt.best(Optimizer.Group.MELEE).loadout.get(Slots.NECK).name());
+		}
+		// a charged bracelet of ethereum stops three quarters of a revenant's damage: the tank's gloves, not the fastest ones
+		p.inWilderness = true;
+		Target rev = new Target(monster("Revenant dragon", null), null);
+		Loadout l = wear("Lash", "Abyssal whip", "Barrows gloves");
+		double bare = DefenceCalc.evaluate(wear("Lash", "Abyssal whip"), p, rev, DefenceCalc.Protect.NONE, false).dps;
+		assertEquals(bare / 4, DefenceCalc.evaluate(wear("Lash", "Abyssal whip", "Bracelet of ethereum"), p, rev, DefenceCalc.Protect.NONE, true).dps, 1e-9);
+		assertTrue(DefenceCalc.evaluate(l, p, rev, DefenceCalc.Protect.NONE, false).dps > bare / 2);
+		for (Optimizer.Goal goal : Optimizer.Goal.values())
+		{
+			Optimizer opt = new Optimizer(kit("Abyssal whip", "Barrows gloves", "Bracelet of ethereum"), p, rev);
+			opt.setGoal(goal, DefenceCalc.Protect.AUTO);
+			assertEquals(goal == Optimizer.Goal.MAX_DPS ? "Barrows gloves" : "Bracelet of ethereum", opt.best(Optimizer.Group.MELEE).loadout.get(Slots.HANDS).name());
+		}
+	}
+
+	@Test
+	public void switchingPrayersBlocksWhatTheWikiSays()
+	{
+		PlayerSetup p = zeal();
+		Loadout melee = wear("Lash", "Abyssal whip", "Rune platebody");
+		Loadout bow = wear("Rapid", "Magic shortbow (i)", "Amethyst arrow", "Rune platebody");
+		// what gets through the right prayer: nothing at the Hydra and Phosani's, some at the others
+		Object[][] cases = {{"Alchemical Hydra", "Extinguished", 0.0}, {"Phosani's Nightmare", null, 0.0},
+			{"The Nightmare", null, 0.2}, {"The Hueycoatl", "Normal", 2.0 / 14}, {"Great Olm", "Head (Normal)", 0.25},
+			{"Verzik Vitur", "Normal mode, Phase 3", 0.5}};
+		for (Object[] c : cases)
+		{
+			Target t = new Target(monster((String) c[0], (String) c[1]), null);
+			DefenceCalc.Incoming auto = DefenceCalc.evaluate(melee, p, t, DefenceCalc.Protect.AUTO, true);
+			assertEquals((String) c[0], DefenceCalc.Protect.SWITCH, auto.prayer);
+			assertEquals((String) c[0], (double) c[2] * DefenceCalc.evaluate(melee, p, t, DefenceCalc.Protect.NONE, false).dps, auto.dps, 1e-9);
+		}
+		// Yama: up to 46 without prayer; melee still does 6 through it, and 22 in his last phase (3 for the others)
+		Target yama = new Target(monster("Yama", "Normal"), null);
+		assertTrue(yama.base.ak.stream().allMatch(a -> a.m == 46));
+		double normal = DefenceCalc.evaluate(melee, p, yama, DefenceCalc.Protect.AUTO, false).dps;
+		double last = DefenceCalc.evaluate(melee, p, new Target(monster("Yama", "Phase 3"), null), DefenceCalc.Protect.AUTO, false).dps;
+		assertTrue(normal > 0 && last > normal * 3);
+		// Callisto's magic is a rare orb: from a distance it's all ranged, and one prayer stops it
+		DefenceCalc.Incoming callisto = DefenceCalc.evaluate(bow, p, new Target(monster("Callisto", null), null), DefenceCalc.Protect.AUTO, true);
+		assertEquals(DefenceCalc.Protect.RANGED, callisto.prayer);
+		assertEquals(0, callisto.dps, 1e-9);
+		// a single style needs no switching
+		assertEquals(DefenceCalc.Protect.MELEE, DefenceCalc.evaluate(melee, p, new Target(monster("Sarachnis", null), null), DefenceCalc.Protect.AUTO, true).prayer);
+	}
+
+	@Test
+	public void partOfTheDamageGetsThroughPrayer()
+	{
+		PlayerSetup p = zeal();
+		Loadout melee = wear("Lash", "Abyssal whip", "Rune platebody");
+		Loadout bow = wear("Rapid", "Magic shortbow (i)", "Amethyst arrow", "Rune platebody");
+		// bosses with one attack style, and how much of it the right prayer lets through
+		Object[][] cases = {{"Kephri", "Shielded", 1.0 / 3}, {"The Maiden of Sugadinti", "Normal", 0.5}, {"Vardorvis", "Post-quest", 0.25},
+			{"Demonic Brutus", "Brutus", 4.0 / 43}, {"Bork", null, 8.0 / 30}, {"Pestilent Bloat", "Normal", 0.75}, {"Dusk", "First form", 0.2},
+			{"Verzik Vitur", "Normal mode, Phase 1", 0.5}, {"Giant Mole", null, 0.0}};
+		for (Object[] c : cases)
+		{
+			Target t = new Target(monster((String) c[0], (String) c[1]), null);
+			double none = DefenceCalc.evaluate(melee, p, t, DefenceCalc.Protect.NONE, false).dps;
+			assertTrue((String) c[0], none > 0);
+			assertEquals((String) c[0], (double) c[2] * none, DefenceCalc.evaluate(melee, p, t, DefenceCalc.Protect.AUTO, false).dps, 1e-9);
+		}
+		// Doom: only his tongue gets through, and only up close
+		Target doom = new Target(monster("Doom of Mokhaiotl", "Delve 1"), null);
+		assertEquals(0, DefenceCalc.evaluate(bow, p, doom, DefenceCalc.Protect.AUTO, false).dps, 1e-9);
+		assertTrue(DefenceCalc.evaluate(melee, p, doom, DefenceCalc.Protect.AUTO, false).dps > 0);
+		// The Nightmare's melee hits harder through the wrong prayer
+		Target nightmare = new Target(monster("The Nightmare", null), null);
+		double none = DefenceCalc.evaluate(melee, p, nightmare, DefenceCalc.Protect.NONE, false).dps;
+		double magic = DefenceCalc.evaluate(melee, p, nightmare, DefenceCalc.Protect.MAGIC, false).dps;
+		double ranged = DefenceCalc.evaluate(melee, p, nightmare, DefenceCalc.Protect.RANGED, false).dps;
+		double right = DefenceCalc.evaluate(melee, p, nightmare, DefenceCalc.Protect.MELEE, false).dps;
+		assertTrue(right < magic && right < ranged);
+		double meleePart = (none - right) / 0.8;
+		// (what's saved on the prayed style is 80% of it, what's added is 20% of the melee: together they give the whole back)
+		assertEquals(none, (none - magic + 0.2 * meleePart) / 0.8 + (none - ranged + 0.2 * meleePart) / 0.8 + meleePart, 1e-9);
+		// the Rondache takes 2 off what's left after the prayer, not before: a quarter of Vardorvis' 38 is 9 at most
+		Target vardorvis = new Target(monster("Vardorvis", "Post-quest"), null);
+		DefenceCalc.Incoming bare = DefenceCalc.evaluate(wear("Lash", "Abyssal whip"), p, vardorvis, DefenceCalc.Protect.MELEE, false);
+		DefenceCalc.Incoming rondache = DefenceCalc.evaluate(wear("Lash", "Abyssal whip", "Rondache"), p, vardorvis, DefenceCalc.Protect.MELEE, false);
+		assertTrue(rondache.dps > 0 && rondache.dps < bare.dps * 0.7);
+		// a quarter of Verac's attacks ignore both prayer and defence: 11.5 on average, every 5 ticks
+		Target verac = new Target(monster("Verac the Defiled", null), null);
+		assertEquals(0.25 * 11.5 / 3, DefenceCalc.evaluate(melee, p, verac, DefenceCalc.Protect.MELEE, false).dps, 1e-9);
+		assertTrue(DefenceCalc.evaluate(melee, p, verac, DefenceCalc.Protect.NONE, false).dps > 0.25 * 11.5 / 3);
+	}
+
+	@Test
+	public void someAttacksAlwaysHit()
+	{
+		PlayerSetup p = zeal();
+		Loadout bare = wear("Lash", "Abyssal whip");
+		Loadout tank = wear("Lash", "Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Avernic defender");
+		for (String[] boss : new String[][]{{"Duke Sucellus", "Post-quest, Awake"}, {"Phosani's Nightmare", null}})
+		{
+			Target t = new Target(monster(boss[0], boss[1]), null);
+			t.base.ak.stream().filter(a -> "melee".equals(a.p)).forEach(a -> assertTrue(a.m > 0));
+			// their melee on its own: armour makes no difference, whichever way the rest is blocked
+			double a = DefenceCalc.evaluate(bare, p, t, DefenceCalc.Protect.NONE, false).dps - DefenceCalc.evaluate(bare, p, t, DefenceCalc.Protect.MELEE, false).dps;
+			double b = DefenceCalc.evaluate(tank, p, t, DefenceCalc.Protect.NONE, false).dps - DefenceCalc.evaluate(tank, p, t, DefenceCalc.Protect.MELEE, false).dps;
+			assertTrue(boss[0], a > 0);
+			assertEquals(boss[0], a, b, 1e-9);
+		}
+		Target graardor = new Target(monster("General Graardor", null), null);
+		assertTrue("others do miss", DefenceCalc.evaluate(tank, p, graardor, DefenceCalc.Protect.NONE, false).dps
+			< DefenceCalc.evaluate(bare, p, graardor, DefenceCalc.Protect.NONE, false).dps * 0.9);
+	}
+
+	@Test
+	public void someBossesCannotBeDrained()
+	{
+		Target.Reductions r = new Target.Reductions();
+		r.dwh = 1;
+		r.accursed = true;
+		r.ayak = 40;
+		String[][] immune = {{"Duke Sucellus", "Awakened, Awake"}, {"The Leviathan", "Awakened"}, {"The Whisperer", "Awakened"}, {"Vardorvis", "Awakened"},
+			{"Yama", "Glyphic Attenuation"}, {"Yama", "Glyphic Attenuation, Phase 3"}, {"Demonic Brutus", "Brutus"}, {"Blood Moon", null},
+			{"Blue Moon", null}, {"Eclipse Moon", "Regular"}, {"Verzik Vitur", "Normal mode, Phase 3"}};
+		for (String[] boss : immune)
+		{
+			Target before = new Target(monster(boss[0], boss[1]), null);
+			Target after = new Target(monster(boss[0], boss[1]), r);
+			assertEquals(boss[0], before.defence, after.defence);
+			assertEquals(boss[0], before.magicLevel, after.magicLevel);
+			assertArrayEquals(boss[0], before.defBonus, after.defBonus);
+		}
+		for (String[] boss : new String[][]{{"Duke Sucellus", "Post-quest, Awake"}, {"The Leviathan", "Post-quest"}, {"The Whisperer", "Post-quest"}, {"Yama", "Normal"}})
+		{
+			assertTrue(boss[0], new Target(monster(boss[0], boss[1]), r).defence < new Target(monster(boss[0], boss[1]), null).defence);
+		}
+		// so the planner leaves the warhammer at home there, and brings it to the ones it works on
+		assertFalse(uses(specPlanFor("Blood Moon", null, "Dragon warhammer", "Dragon claws").best, "Dragon warhammer"));
+		assertFalse(uses(specPlanFor("Duke Sucellus", "Awakened, Awake", "Dragon warhammer", "Dragon claws").best, "Dragon warhammer"));
+		assertTrue(uses(specPlanFor("The Whisperer", "Post-quest", "Elder maul", "Dragon claws").best, "Elder maul"));
+	}
+
+	@Test
+	public void bossesThatStopBoltsAndSpells()
+	{
+		PlayerSetup p = zeal();
+		Target yama = new Target(monster("Yama", "Normal"), null);
+		Target contract = new Target(monster("Yama", "Glyphic Attenuation"), null);
+		Target brutus = new Target(monster("Demonic Brutus", "Brutus"), null);
+		for (String gem : new String[]{"Ruby", "Diamond", "Onyx", "Opal", "Pearl", "Dragonstone"})
+		{
+			Loadout with = wear("Rapid", "Armadyl crossbow", gem + " dragon bolts (e)");
+			Loadout plain = wear("Rapid", "Armadyl crossbow", "Dragon bolts");
+			assertTrue(gem, dps(with, p, yama) > dps(plain, p, yama) * 1.01);
+			assertEquals(gem, dps(plain, p, brutus), dps(with, p, brutus), 1e-9);
+			boolean stopped = gem.equals("Ruby") || gem.equals("Diamond");
+			assertEquals(gem, !stopped, dps(with, p, contract) > dps(plain, p, contract) * 1.01);
+			assertEquals(gem, gem.equals("Ruby"), DpsCalc.hpDependent(with, yama));
+			assertFalse(gem, DpsCalc.hpDependent(with, contract) || DpsCalc.hpDependent(with, brutus));
+		}
+		// his contracts also make him faster and stronger
+		assertEquals(7, contract.base.spd);
+		assertTrue(contract.base.ak.stream().allMatch(a -> a.m == 53));
+		// the Archive Guardian shrugs off Ancient Magicks, Xamphur every spell
+		Target guardian = new Target(monster("Archive Guardian", "Grounded"), null);
+		assertEquals(0, cast("Kodai wand", Spell.ICE_BARRAGE, p, "Archive Guardian", "Grounded").dps, 0);
+		assertTrue(cast("Kodai wand", Spell.FIRE_SURGE, p, "Archive Guardian", "Grounded").dps > 0);
+		assertEquals(0, cast("Kodai wand", Spell.FIRE_SURGE, p, "Xamphur", null).dps, 0);
+		Optimizer.Result mage = new Optimizer(kit("Kodai wand", "Ancestral robe top"), p, guardian).best(Optimizer.Group.MAGIC);
+		assertEquals("fire", mage.loadout.spell.element);
+	}
+
+	private static double dps(Loadout l, PlayerSetup p, Target t)
+	{
+		return DpsCalc.evaluate(l, p, t, false, false).dps;
+	}
+
+	@Test
 	public void slotsAreNotLeftEmptyWhenSomethingCanGoThere()
 	{
 		Target t = new Target(monster("General Graardor", null), null);
@@ -2306,5 +2496,446 @@ public class CalcTest
 		SpecPlanner.Recommendation r = new Optimizer(kit("Abyssal whip", "Elder maul", "Dragon warhammer", "Dragon claws", "Torva platebody"), zeal(),
 			new Target(monster("Maggot King", "Far"), null)).best(Optimizer.Group.MELEE).specPlan;
 		assertEquals("Dragon claws", r.best.specs.get(0).weapon.name());
+	}
+
+	@Test
+	public void atlatlIsBoostedByRangedPrayersOnly()
+	{
+		// OSRS Wiki: Strength level and bonus, but "it does not benefit from melee prayers. Ranged prayers boost both"
+		Loadout l = wear("Rapid", "Eclipse atlatl", "Atlatl dart", "Amulet of strength");
+		Target t = new Target(monster("General Graardor", null), null);
+		PlayerSetup p = maxed(false);
+		int none = DpsCalc.evaluate(l, p, t, false, false).maxHit;
+		p.meleeStrengthPct = 128;
+		assertEquals(none, DpsCalc.evaluate(l, p, t, false, false).maxHit);
+		p.rangedStrengthPct = 123;
+		assertTrue(DpsCalc.evaluate(l, p, t, false, false).maxHit > none);
+	}
+
+	@Test
+	public void armadylCrossbowSpecDoublesBoltEffects()
+	{
+		assertEquals(50, (int) DpsCalc.SPEC_COSTS.get("Armadyl crossbow"));
+		Loadout l = wear("Rapid", "Armadyl crossbow", "Diamond dragon bolts (e)");
+		Target t = new Target(monster("General Graardor", null), null);
+		for (boolean diary : new boolean[]{false, true})
+		{
+			PlayerSetup p = maxed(true);
+			p.kandarinDiary = diary;
+			for (boolean spec : new boolean[]{false, true})
+			{
+				DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, spec, true);
+				// 10% (20% with the special), and the diary's extra 1% isn't doubled; the effect ignores accuracy
+				double chance = (spec ? 0.2 : 0.1) + (diary ? 0.01 : 0);
+				int bolts = e.maxHit;
+				int max = 0;
+				while (max * 115 / 100 < bolts)
+				{
+					max++;
+				}
+				double normal = (max * (max + 1) / 2.0 + 1) / (max + 1); // a 0 that lands is raised to 1
+				double effect = (bolts * (bolts + 1) / 2.0 + 1) / (bolts + 1);
+				assertEquals(spec + " " + diary, (1 - chance) * e.accuracy * normal + chance * effect, e.expected, 0.03);
+			}
+		}
+	}
+
+	@Test
+	public void clawsTakeMonsterRulesOnEachHit()
+	{
+		PlayerSetup p = maxed(true);
+		for (String claws : new String[]{"Dragon claws", "Burning claws"})
+		{
+			Loadout l = wear("Slash", claws);
+			Monster knight = monster("Elite Black Knight", null);
+			assertEquals(7, knight.fa);
+			Monster bare = copy(knight);
+			bare.fa = 0;
+			DpsCalc.Eval with = DpsCalc.evaluate(l, p, new Target(knight, null), true, true);
+			DpsCalc.Eval without = DpsCalc.evaluate(l, p, new Target(bare, null), true, true);
+			// played out: every hitsplat that lands loses 7 damage
+			java.util.Random rnd = new java.util.Random(5);
+			int max = DpsCalc.evaluate(l, p, new Target(bare, null), false, false).maxHit;
+			double flat = 0;
+			double armoured = 0;
+			int tries = 400000;
+			for (int i = 0; i < tries; i++)
+			{
+				for (int hit : claws.equals("Dragon claws") ? dragonClaws(rnd, with.accuracy, max) : burningClaws(rnd, with.accuracy, max))
+				{
+					flat += Math.abs(hit);
+					armoured += hit > 0 ? Math.max(0, hit - 7) : -hit;
+				}
+			}
+			assertEquals(claws, flat / tries, without.expected, 0.12);
+			assertEquals(claws + " against flat armour", armoured / tries, with.expected, 0.12);
+			assertTrue(with.expected < without.expected - 7);
+		}
+		// Blue Moon takes 5 more from every hit
+		Monster moon = monster("Blue Moon", null);
+		Monster bare = copy(moon);
+		bare.fa = 0;
+		Loadout l = wear("Slash", "Dragon claws");
+		double more = DpsCalc.evaluate(l, p, new Target(moon, null), true, false).expected - DpsCalc.evaluate(l, p, new Target(bare, null), true, false).expected;
+		assertTrue("up to 4 hits: " + more, more > 8);
+	}
+
+	/** One use of the dragon claws' special (OSRS Wiki); a miss that still does 1 damage is negative. */
+	private static int[] dragonClaws(java.util.Random rnd, double acc, int max)
+	{
+		for (int roll = 0; roll < 4; roll++)
+		{
+			if (rnd.nextDouble() < acc)
+			{
+				int low = max * (4 - roll) / 4;
+				int d = low + rnd.nextInt(max);
+				return roll == 0 ? new int[]{d / 2, d / 4, d / 8, d / 8 + 1} : roll == 1 ? new int[]{d / 2, d / 4, d / 4 + 1}
+					: roll == 2 ? new int[]{d / 2, d / 2 + 1} : new int[]{d + 1};
+			}
+		}
+		return rnd.nextInt(3) < 2 ? new int[]{-1, -1} : new int[0];
+	}
+
+	private static int[] burningClaws(java.util.Random rnd, double acc, int max)
+	{
+		for (int roll = 0; roll < 3; roll++)
+		{
+			if (rnd.nextDouble() < acc)
+			{
+				int low = max * (3 - roll) / 4;
+				int d = low + rnd.nextInt(max + 1);
+				return roll == 0 ? new int[]{d / 2, d / 4, d / 4} : roll == 1 ? new int[]{Math.max(0, d / 2 - 1), Math.max(0, d / 2 - 1), 2}
+					: new int[]{Math.max(0, d - 2), 1, 1};
+			}
+		}
+		int r = rnd.nextInt(5);
+		return r == 0 ? new int[0] : r < 3 ? new int[]{-1} : new int[]{-1, -1};
+	}
+
+	@Test
+	public void voidwakerSpecDealsMagicDamage()
+	{
+		PlayerSetup p = maxed(true);
+		Loadout l = wear("Slash", "Voidwaker");
+		Monster knight = monster("Elite Black Knight", null);
+		Monster bare = copy(knight);
+		bare.fa = 0;
+		assertEquals("flat armour doesn't stop it", DpsCalc.evaluate(l, p, new Target(bare, null), true, false).expected,
+			DpsCalc.evaluate(l, p, new Target(knight, null), true, false).expected, 1e-9);
+		// the Great Olm's head takes a third of magic damage, Dusk none at all
+		Target olm = new Target(monster("Great Olm", "Head (Normal)"), null);
+		assertTrue(DpsCalc.evaluate(l, p, olm, true, false).maxHit * 2 < DpsCalc.evaluate(l, p, new Target(bare, null), true, false).maxHit);
+		assertEquals(0, DpsCalc.evaluate(l, p, new Target(monster("Dusk", "First form"), null), true, false).maxHit);
+		assertTrue(DpsCalc.evaluate(l, p, new Target(monster("Dusk", "First form"), null), false, false).maxHit > 0);
+	}
+
+	@Test
+	public void hitsThatNeedTheFirstOneToLand()
+	{
+		PlayerSetup p = maxed(true);
+		Target t = new Target(monster("General Graardor", null), null);
+		Loadout l = wear("Lunge", "Abyssal dagger");
+		DpsCalc.Eval dagger = DpsCalc.evaluate(l, p, t, true, true);
+		assertEquals("one roll for both hits", 1 - dagger.accuracy, dagger.damagePmf[0], 1e-9);
+		l = wear("Pound", "Dual macuahuitl");
+		DpsCalc.Eval club = DpsCalc.evaluate(l, p, t, false, true);
+		assertEquals("a miss with the first hit is a miss with both", 1 - club.accuracy, club.damagePmf[0], 1e-9);
+		double total = 0;
+		for (int i = 0; i < club.damagePmf.length; i++)
+		{
+			total += i * club.damagePmf[i];
+		}
+		assertEquals(total, club.expected, 1e-9);
+		// Karil's second hit is half the first one, so an odd total like max + 0 can't come up with it
+		l = wear("Rapid", "Karil's crossbow", "Bolt rack", "Karil's coif", "Karil's leathertop", "Karil's leatherskirt", "Amulet of the Damned");
+		DpsCalc.Eval karil = DpsCalc.evaluate(l, p, t, false, true);
+		int max = karil.maxHit * 2 / 3 + (karil.maxHit * 2 % 3 == 0 ? 0 : 1);
+		assertEquals(max + max / 2, karil.maxHit);
+		assertEquals("the biggest total needs the biggest hit", 0.25 * karil.accuracy / (max + 1), karil.damagePmf[karil.maxHit], 1e-9);
+		// a miss does 1 damage to the Hueycoatl's tail when crush is your best bonus, the second hit's too
+		l = wear("Pound", "Dual macuahuitl");
+		assertEquals(0, DpsCalc.evaluate(l, p, new Target(monster("The Hueycoatl", "Tail"), null), false, true).damagePmf[1], 1e-12);
+	}
+
+	@Test
+	public void lockedAndBrokenItemsCountAsUsable()
+	{
+		Target t = new Target(monster("General Graardor", null), null);
+		double[] dps = new double[3];
+		String[] versions = {"Charged", "Locked + Charged", "Locked + Uncharged"};
+		for (int i = 0; i < 3; i++)
+		{
+			Loadout l = wear("Rapid", "Rune crossbow", "Broad bolts");
+			l.set(Slots.CAPE, gear("Dizana's quiver", versions[i]));
+			dps[i] = DpsCalc.evaluate(l, maxed(true), t, false, false).dps;
+		}
+		assertEquals(dps[0], dps[1], 1e-9);
+		assertEquals(dps[0], dps[2], 1e-9);
+		assertEquals("Undamaged", gear("Dharok's platebody", "0").stats.v);
+		assertEquals("New", gear("Blood Moon helm", "Broken").stats.v);
+		assertEquals("Uncharged", gear("Amulet of glory", "Uncharged").stats.v);
+	}
+
+	@Test
+	public void godswordDrainsMagicOnceDefenceIsGone()
+	{
+		Monster crab = monster("Rock Crab", "Active");
+		Target.Reductions r = new Target.Reductions();
+		r.bgsDamage = 200;
+		assertEquals(0, new Target(crab, r).magicLevel);
+		Monster zulrah = monster("Zulrah", "Serpentine");
+		r.bgsDamage = zulrah.def + zulrah.str + zulrah.atk + 20;
+		assertEquals(zulrah.mag - 20, new Target(zulrah, r).magicLevel);
+		r.bgsDamage = zulrah.def - 1;
+		assertEquals(zulrah.mag, new Target(zulrah, r).magicLevel);
+		// Ocellus: a minimum in phases 1 and 3, none for the Blade in phase 2
+		r.bgsDamage = 1000;
+		assertEquals(129, new Target(monster("Ocellus", "Phase 1"), r).defence);
+		assertEquals(0, new Target(monster("Ocellus", "Phase 2"), r).defence);
+		assertEquals(150, new Target(monster("Ocellus", "Phase 3"), r).defence);
+	}
+
+	@Test
+	public void eyeOfAyakSpecLowersMagicDefence()
+	{
+		Monster araxxor = monster("Araxxor", null);
+		Target.Reductions r = new Target.Reductions();
+		r.ayak = 10;
+		Target t = new Target(araxxor, null);
+		assertEquals(Math.max(0, t.defBonus[3] - 10), new Target(araxxor, r).defBonus[3]);
+		r.ayak = 10000;
+		assertEquals(0, new Target(araxxor, r).defBonus[3]);
+		Monster guardian = monster("Archive Guardian", null);
+		assertEquals("its Magic defence can't be lowered", new Target(guardian, null).defBonus[3], new Target(guardian, r).defBonus[3]);
+		// against a boss with lots of Magic defence, two specials at the start speed up every cast after them
+		PlayerSetup p = maxed(true);
+		Target sarachnis = new Target(monster("Sarachnis", null), null);
+		assertEquals(150, sarachnis.defBonus[3]);
+		Optimizer.Result with = new Optimizer(kit("Eye of Ayak", "Ancestral robe top", "Ancestral robe bottom", "Occult necklace"), p, sarachnis)
+			.best(Optimizer.Group.MAGIC);
+		assertTrue(uses(with.specPlan.best, "Eye of Ayak"));
+		assertTrue(with.specPlan.best.afterDps > with.eval.dps * 1.02);
+		assertTrue(with.specPlan.best.outcomes.stream().anyMatch(o -> o.landed.equals("Eye of Ayak")));
+	}
+
+	@Test
+	public void darklightSpecWorksLikeArclights()
+	{
+		Target t = new Target(monster("K'ril Tsutsaroth", null), null);
+		SpecPlanner.Recommendation dark = new Optimizer(kit("Abyssal whip", "Darklight", "Rune platebody"), zeal(), t).best(Optimizer.Group.MELEE).specPlan;
+		assertNotNull(dark);
+		assertEquals(SpecPlanner.Kind.ARCLIGHT, SpecPlanner.kind(gear("Darklight"), t));
+		if (dark.best != null && uses(dark.best, "Darklight"))
+		{
+			assertTrue(dark.best.outcomes.stream().allMatch(o -> o.landed.startsWith("Darklight")));
+		}
+	}
+
+	@Test
+	public void demonbaneStrengthOfUnusualDemons()
+	{
+		assertEquals(200, new Target(monster("Void Flare", null), null).demonbaneVulnerability());
+		assertEquals(25, new Target(monster("Jelly (Dreadnoth)", null), null).demonbaneVulnerability());
+		assertEquals(100, new Target(monster("Black demon", null), null).demonbaneVulnerability());
+	}
+
+	@Test
+	public void raidMonstersAlwaysHaveHealthAndGuardiansFollowMining()
+	{
+		for (Monster m : data.getMonsters())
+		{
+			assertTrue(m.displayName(), m.hp <= 0 || new Target(m, null).hp >= 1);
+		}
+		Target.Raid raid = new Target.Raid();
+		raid.mining = 60;
+		Monster guardian = monster("Guardian (Chambers of Xeric)", "Normal");
+		assertEquals(151 + 60, new Target(guardian, null, raid).hp);
+		assertEquals(151 + 99, new Target(guardian, null).hp);
+	}
+
+	@Test
+	public void spellsFitTheStaffAndGear()
+	{
+		PlayerSetup p = maxed(true);
+		// the Twinflame staff only hits twice below surges
+		Target zilyana = new Target(monster("Commander Zilyana", null), null);
+		Optimizer.Result r = new Optimizer(kit("Twinflame staff", "Occult necklace", "Ahrim's robetop"), p, zilyana).best(Optimizer.Group.MAGIC);
+		assertTrue(String.valueOf(r.loadout.spell), r.loadout.spell.displayName.endsWith(" Wave"));
+		// chaos gauntlets lift bolts (12 + 3) past the first blasts (13)
+		p.magic = p.baseMagic = 45;
+		r = new Optimizer(kit("Staff of fire", "Chaos gauntlets"), p, zilyana).best(Optimizer.Group.MAGIC);
+		assertTrue(String.valueOf(r.loadout.spell), r.loadout.spell.displayName.endsWith(" Bolt"));
+		r = new Optimizer(kit("Staff of fire", "Leather gloves"), p, zilyana).best(Optimizer.Group.MAGIC);
+		assertTrue(String.valueOf(r.loadout.spell), r.loadout.spell.displayName.endsWith(" Blast"));
+		// a tome, its amulet and its spell only pay off together: found among weapons that do more without them
+		p = maxed(true);
+		p.magic = p.baseMagic = 62;
+		Target nylo = new Target(monster("Nylocas Prinkipas", "Ranged"), null);
+		String[] owned = {"Zorya's tome", "Volatile Nightmare staff", "Ancestral hat", "Virtus mask", "Imbued Guthix cape", "Occult necklace",
+			"Elemental amulet", "Ahrim's robetop", "Twisted ancestral robe bottom", "Tome of Fire", "Arcane spirit shield", "Bloodbark gauntlets", "Brimstone ring"};
+		Optimizer.Result best = new Optimizer(kit(owned), p, nylo).best(Optimizer.Group.MAGIC);
+		for (String weapon : new String[]{"Zorya's tome", "Volatile Nightmare staff"})
+		{
+			Optimizer opt = new Optimizer(kit(owned), p, nylo);
+			opt.lock(Slots.WEAPON, gear(weapon));
+			assertTrue(weapon, opt.best(Optimizer.Group.MAGIC).eval.dps <= best.eval.dps + 1e-9);
+		}
+	}
+
+	/** An endgame bank is the hard case for the search: hundreds of items that could all be the best one somewhere. */
+	@Test
+	public void richBankIsFast() throws Exception
+	{
+		Map<Integer, List<Gear>> bySlot = new HashMap<>();
+		for (Gear g : everyItem())
+		{
+			if (!g.stats.pvpOnly())
+			{
+				bySlot.computeIfAbsent(g.slot, k -> new ArrayList<>()).add(g);
+			}
+		}
+		java.util.Set<Gear> bank = new java.util.LinkedHashSet<>();
+		for (List<Gear> slot : bySlot.values())
+		{
+			// the best 14 for each kind of attack and for defence
+			for (int kind = 0; kind < 4; kind++)
+			{
+				final int k = kind;
+				slot.sort(java.util.Comparator.comparingInt((Gear g) -> -(k == 0 ? g.stats.str() * 3 + Math.max(g.stats.stab(), Math.max(g.stats.slash(), g.stats.crush()))
+					: k == 1 ? g.stats.rangedStr() * 3 + g.stats.ranged() : k == 2 ? g.stats.magicDmg() + g.stats.magic()
+					: g.stats.defence(0) + g.stats.defence(1) + g.stats.defence(2) + g.stats.defence(3) + g.stats.defence(4))));
+				bank.addAll(slot.subList(0, Math.min(14, slot.size())));
+			}
+		}
+		DpsCalc.SPEC_COSTS.keySet().forEach(n -> bank.add(gear(n)));
+		List<Gear> owned = new ArrayList<>(bank);
+		java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+		try
+		{
+			for (String[] m : new String[][]{{"The Maiden of Sugadinti", "Normal"}, {"Yama", "Glyphic Attenuation"}, {"Sarachnis", null}})
+			{
+				Target t = new Target(monster(m[0], m[1]), null);
+				long start = System.currentTimeMillis();
+				List<java.util.concurrent.Future<Optimizer.Result>> running = new ArrayList<>();
+				for (Optimizer.Group g : Optimizer.Group.values())
+				{
+					running.add(pool.submit(() -> new Optimizer(owned, maxed(true), t).best(g)));
+				}
+				for (java.util.concurrent.Future<Optimizer.Result> f : running)
+				{
+					assertNotNull(f.get());
+				}
+				long ms = System.currentTimeMillis() - start;
+				System.out.println(owned.size() + " GOOD ITEMS vs " + m[0] + " took " + ms + " ms (3 threads)");
+				assertTrue("too slow: " + ms + " ms", ms < 15000);
+			}
+		}
+		finally
+		{
+			pool.shutdownNow();
+		}
+	}
+
+	@Test
+	public void blowpipesOnlyTakeDartsThatFit()
+	{
+		Target t = new Target(monster("General Graardor", null), null);
+		Gear dragonP = gear("Dragon dart", "Poison++");
+		Object[][] cases = {
+			{"Toxic blowpipe", new String[]{"Dragon dart", "Rune dart"}, "Dragon dart"},
+			{"Rosewood blowpipe", new String[]{"Dragon dart", "Amethyst dart", "Rune dart", "Mithril dart"}, "Rune dart"},
+			{"Ironwood blowpipe", new String[]{"Rune dart", "Adamant dart", "Black dart"}, "Adamant dart"},
+			{"Camphor blowpipe", new String[]{"Dragon dart", "Iron dart"}, "Iron dart"}};
+		for (Object[] c : cases)
+		{
+			List<Gear> owned = new ArrayList<>();
+			owned.add(gear((String) c[0]));
+			owned.add(dragonP);
+			for (String dart : (String[]) c[1])
+			{
+				owned.add(gear(dart, "Unpoisoned"));
+			}
+			Optimizer opt = new Optimizer(owned, maxed(true), t);
+			opt.lock(Slots.WEAPON, owned.get(0));
+			assertEquals(c[2], opt.best(Optimizer.Group.RANGED).loadout.loadedDart().displayName);
+		}
+		// no darts to be seen: they're in the blowpipe, so rune ones are assumed (and said so) unless another kind is picked
+		List<Gear> owned = kit("Toxic blowpipe", "Rosewood blowpipe", "Ironwood blowpipe");
+		data.blowpipeDarts().forEach(d -> owned.add(Gear.maybeLoaded(d)));
+		assertEquals(9, data.blowpipeDarts().size());
+		for (int i = 0; i < 3; i++)
+		{
+			Optimizer opt = new Optimizer(owned, maxed(true), t);
+			opt.lock(Slots.WEAPON, owned.get(i));
+			Optimizer.Result r = opt.best(Optimizer.Group.RANGED);
+			assertEquals(i < 2 ? "Rune dart" : "Adamant dart", r.loadout.loadedDart().displayName);
+			assertTrue(r.eval.notes.toString(), r.eval.notes.stream().anyMatch(n -> n.startsWith("No darts in your bank")));
+			assertTrue("only what the bank shows", r.allItems().stream().noneMatch(g -> g.displayName.endsWith(" dart")));
+		}
+		Optimizer opt = new Optimizer(owned, maxed(true), t);
+		Gear dragon = Gear.maybeLoaded(gear("Dragon dart", "Unpoisoned").stats);
+		opt.lock(Slots.DARTS, dragon);
+		Optimizer.Result r = opt.best(Optimizer.Group.RANGED);
+		assertEquals("Toxic blowpipe", r.loadout.weapon().name());
+		assertEquals(dragon, r.loadout.loadedDart());
+		assertTrue(r.eval.notes.stream().noneMatch(n -> n.startsWith("No darts in your bank")));
+		// and they're never thrown or worn: they may not exist
+		List<Gear> only = kit("Toxic blowpipe");
+		data.blowpipeDarts().forEach(d -> only.add(Gear.maybeLoaded(d)));
+		assertTrue(new Optimizer(only, maxed(true), t).best(Optimizer.Group.RANGED).specs.stream().noneMatch(o -> o.weapon.name().endsWith(" dart")));
+	}
+
+	/** Items and monsters get renamed now and then: every name the rules look for has to exist in the data. */
+	@Test
+	public void namesInTheRulesExist() throws Exception
+	{
+		java.util.Set<String> items = new java.util.HashSet<>();
+		for (int id = 0; id < 40000; id++)
+		{
+			Equip e = data.item(id);
+			if (e != null)
+			{
+				items.add(e.n);
+				items.add(e.name());
+			}
+		}
+		java.util.Set<String> monsters = new java.util.HashSet<>();
+		data.getMonsters().forEach(m -> monsters.add(m.n));
+		for (String weapon : DpsCalc.SPEC_COSTS.keySet())
+		{
+			assertTrue("special attack weapon " + weapon, items.contains(weapon));
+		}
+		java.util.Set<String> unknown = new java.util.TreeSet<>();
+		String name = "\"((?:[^\"\\\\]|\\\\.)+)\"";
+		for (String file : new String[]{"DpsCalc", "Target", "DefenceCalc", "Protection", "Optimizer", "SpecPlanner"})
+		{
+			String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/java/com/bisfinder/calc/" + file + ".java")),
+				java.nio.charset.StandardCharsets.UTF_8);
+			java.util.regex.Matcher worn = java.util.regex.Pattern.compile("wearing(?:All)?\\(([^;{}]*?)\\)(?:\\)|;| |$)").matcher(src);
+			while (worn.find())
+			{
+				java.util.regex.Matcher m = java.util.regex.Pattern.compile(name).matcher(worn.group(1));
+				while (m.find())
+				{
+					if (!items.contains(m.group(1)) && m.group(1).trim().equals(m.group(1)))
+					{
+						unknown.add(file + ": item " + m.group(1));
+					}
+				}
+			}
+			java.util.regex.Matcher target = java.util.regex.Pattern.compile("(?:t\\.name|m\\.n|t\\.base\\.n)\\.equals\\(" + name + "\\)").matcher(src);
+			while (target.find())
+			{
+				if (!monsters.contains(target.group(1)))
+				{
+					unknown.add(file + ": monster " + target.group(1));
+				}
+			}
+		}
+		// not in the calculator's data (yet), so harmless
+		unknown.remove("DpsCalc: item Bone claws");
+		unknown.remove("DpsCalc: item Silverlight (dyed)");
+		unknown.remove("DpsCalc: item Emerald sickle");
+		assertEquals(new java.util.TreeSet<String>(), unknown);
 	}
 }

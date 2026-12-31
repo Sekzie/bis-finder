@@ -115,7 +115,7 @@ public final class Monster
 	/** Monsters found both in and out of the Wilderness. */
 	private static final Set<String> WILDERNESS_SOMETIMES = new HashSet<>(Arrays.asList(
 		"Chaos druid", "Ice warrior", "Ice giant", "Green dragon", "Black dragon", "Blue dragon", "Skeleton Hellhound",
-		"Hill giant", "Moss giant", "Black demon", "Greater demon", "Lesser demon", "Hellhound", "Earth warrior",
+		"Hill Giant", "Moss giant", "Black demon", "Greater demon", "Lesser demon", "Hellhound", "Earth warrior",
 		"Bandit", "Dark warrior", "Giant spider", "Poison spider", "Scorpion", "Skeleton", "Bear", "Grizzly bear"));
 
 	/** Always fought in the Wilderness (so Wilderness weapon bonuses apply by default). */

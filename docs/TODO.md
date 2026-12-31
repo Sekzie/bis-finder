@@ -3,8 +3,7 @@
 ## Plugin Hub roadmap (in order of importance)
 1. Licensing: DONE. Code is BSD-2 (LICENSE); bundled data stays CC BY-NC-SA 3.0 (DATA-LICENSE.md). Weird Gloop
    contacted via the wiki's Special:Contact page (waiting for a reply; not strictly required, see findings below).
-2. Git + GitHub: DONE. Private repo https://github.com/Sekzie/bis-finder (commits use the GitHub noreply email).
-   Make it public (Settings > General > Danger Zone) only when ready to submit to the Hub.
+2. Git + GitHub: DONE. Public repo https://github.com/Sekzie/bis-finder (commits use the GitHub noreply email).
 3. Hub files: DONE (README, LICENSE BSD-2 by Sekzie, DATA-LICENSE.md, icon.png 48x48, runelite-plugin.properties).
    The test launcher in src/test is the Hub template's own, so it stays. runelite-plugin.properties matches the official
    example plugin; with build=standard the Hub builds with its own build.gradle, so nothing the plugin needs may depend
@@ -14,10 +13,9 @@
 5. Weekly GitHub Action: DONE (.github/workflows/data-refresh.yml, Mondays 06:00 UTC + manual run). Data PR with a
    summary and tests; formula-change issue (scripts/check_formulas.py, baseline scripts/upstream-formulas.json).
    Permissions set and a manual test run passed (green, 28s) on 2026-12-20.
-6. NEXT, after Weird Gloop replies (or about a week with no reply): make the repo public, then submit the Plugin Hub
-   pull request; later releases = merge data PR, bump the version in src/main/resources/com/bisfinder/version.properties
-   and runelite-plugin.properties (they must match),
-   update the commit in the Hub list.
+6. Plugin Hub: DONE, live since v0.3.40. Later releases: merge the data PR if there is one, bump the version in
+   src/main/resources/com/bisfinder/version.properties and runelite-plugin.properties (they must match), then update the
+   commit in the Hub list. One Hub update per run of batches, not one per batch.
 
 ### Licensing findings (not legal advice)
 - osrs-dps-calc code is GPL-3.0; its data (cdn/json) has no licence of its own and is described as wiki data.
@@ -31,15 +29,23 @@
 ## Queued for next update
 Plan from the first outside tester's feedback (2026-12-30). Batches in order; each is its own version.
 
-### Found during batches 3 and 4, not started
+### Ideas, not started
 - [ ] Maggot King from a distance: each fire spell hit burns him (5 damage) and lowers his magic defence by 20, stacking. The
       harmonised staff is already our pick there, as on the wiki, but its lead is bigger than we show.
 - [ ] The Nightmare and Phosani's Nightmare win back drained Defence during the fight (about 20 a minute); Bloat at each stomp.
 - [ ] Nylocas Vasilias heals from the wrong style: the tabs for the other two styles should say so.
-- [ ] Dragon battleaxe (a boost, not a hit) isn't a special attack we plan.
+- [ ] Specials that aren't planned: granite maul (an extra hit that takes no time), dragon thrownaxe (next tick), dragon crossbow
+      (+20%, no bolt effects), dragon battleaxe (a boost, not a hit), Seercull lowering Magic.
+- [ ] Set effects of Eclipse and Blue Moon armour (the wiki calculator leaves them out too).
+- [ ] Forgotten and ancient brews in the Magic boost list.
 - [ ] God Wars bodyguards in damage taken (most solo players fight the boss with them alive). Needs a decision on what to assume.
-- [ ] Bosses the wiki lists with one max hit for several styles, still on the calculator's formula: Akkha, Ba-Ba's ranged, Doom of
-      Mokhaiotl, Glough, Skotizo, The Hueycoatl, The Mimic, Vet'ion and Calvar'ion's magic, Phosani's Nightmare.
+- [ ] Bosses whose wiki page gives one max hit for several styles, still partly on the calculator's formula: Akkha, Ba-Ba's ranged,
+      Glough, Skotizo's and The Mimic's magic, Vet'ion's and Calvar'ion's magic, Flambeed, Ezekiel, Bork.
+- [ ] No attacks in the data, so no damage taken: The Whisperer (melee 42 twice, ranged 40, magic 36), Kraken, the Moons, Sol Heredit,
+      TzKal-Zuk, Xarpus, Vespula. Missing a style: Sotetseg's ranged, Verzik's last melee, the Archive Guardian's rocks.
+- [ ] The Archive Guardian's Defence falls and Magic rises after each time it's grounded; the Eye of Ayak can lower its Magic defence
+      with a big enough hit.
+- [ ] Reading a blowpipe's darts from the "Check" message, instead of assuming rune darts when none are in the bank.
 
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.
@@ -49,6 +55,28 @@ judge whether a switch is worth its slot.
 - [ ] A new main picture, docs/screenshot.png: a full result. The current one is v0.3.28.
 - [ ] Guide pictures, or a GIF or video instead. Their places are marked in README.md as "Guide picture 1" to 6: the panel just
       opened, Sarachnis picked, the Goal section, the Boosts section, the full result, and the bank after Show in bank.
+
+## Done in v0.3.47
+The last full check before the Hub update.
+- [x] The damage formula against the wiki calculator's own code, run in its web page (BIS/tools/wiki-compare/maths.js): about 110,000
+      random setups, the last 14,000 with the finished code. What's left differs on purpose: exact kill times where damage depends on
+      HP (theirs is a shortcut; stepping theirs through every HP gives our number), Defence floors and party scaling from the wiki's
+      pages, and variants their page doesn't recognise. 315 setups are kept as a test (`WikiCalculatorTest`).
+- [x] Damage taken the same way: 6,230 setups, 18 differences, all meant (enraged Araxxor's speed, the Kalphite Queen always hits).
+- [x] Every item and monster stat equals the live calculator's. `namesInTheRulesExist` checks the names in the rules, as the game
+      renames things (Dragon sword is now Dragon shortsword).
+- [x] Hits that depend on each other (claws, Karil's set, macuahuitl, abyssal dagger, Twinflame): monster rules on every hitsplat.
+- [x] The search with thousands of random but realistic banks (BIS/tools/wiki-compare/stress.sh): every swap of one or two items and
+      every other weapon, over 100,000 weapon comparisons. Found: spells that only win with their own gear, waves for the
+      Twinflame staff, bolts for chaos gauntlets.
+- [x] Speed: `pairSwaps` took 80% of the time with good gear in the bank, which random items never showed. The `Combiner` drops
+      part-built setups that can't win any more. A rich bank went from 3.6 s to 0.2 s per style, Yama's Glyphic phase from 15 s to 1 s.
+- [x] Special attack costs and effects against the wiki's Special attacks page: Armadyl crossbow, Darklight, Eye of Ayak.
+- [x] Max hits of all 291 boss entries against their info boxes: 23 more in `boss_hits.json`. Bosses where players switch prayers.
+- [x] The wiki's Slayer equipment page against `Protection`: bug lantern, witchwood icon (only without Protect from Melee).
+- [x] Patch notes and rule sentences of about 200 boss pages and 220 item pages, for rules the calculator leaves out. Stats that
+      can't be drained (`Target.drainImmune`), how much a prayer lets through (`DefenceCalc.THROUGH_PRAYER`), attacks that always
+      hit, bolt effects and spells some bosses stop, Yama's contract. Worth doing again after big game updates.
 
 ## Done after v0.3.46
 - [x] README rewritten for players: what sets it apart, then a guide with Sarachnis as the example. These notes moved to docs/.

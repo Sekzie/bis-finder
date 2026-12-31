@@ -60,9 +60,13 @@ and counts them for the whole fight. Change anything you don't use.
 
 ## Good to know
 
+- **The maths is checked:** on 30,000 random setups its numbers match the OSRS Wiki's DPS calculator, apart from a few details
+  the wiki's own pages describe differently.
 - Damage taken counts regular attacks only: no special attacks, dodgeable mechanics or minions, apart from Sarachnis's
   spawns.
-- Only gear you have the levels for is used, and uncharged items count as charged. You can change both in the settings.
+- Only gear you have the levels for is used, and uncharged or broken items count as charged or repaired. You can change
+  both in the settings.
+- Darts inside a blowpipe can't be seen. With none in your bank, rune darts are assumed: pick what's loaded in *Overrides*.
 - Brand new armour and jewellery work before the next update, without their special effects. New weapons need the update.
 - **It's a beta.** If a setup looks wrong, press *Send Feedback* in the panel and tell me what you'd wear instead.
 
@@ -70,7 +74,7 @@ and counts them for the whole fight. Change anything you don't use.
 
 ## Credits
 
-Built with Claude (AI) by an ironman who wanted to know what in his bank was actually best.
+Built with Claude (AI) by an ironman who wanted to know what in their bank was actually best.
 
 The item and monster data comes from the **OSRS Wiki** and its
 [DPS calculator](https://github.com/weirdgloop/osrs-dps-calc), and the maths follows that calculator. Huge thanks to both

@@ -10,14 +10,28 @@ public final class Gear
 	public final String displayName;
 	public final Equip stats;
 	public final int slot;
+	/** Darts the player may have, but only inside a blowpipe: the game doesn't show what one is loaded with. */
+	public final boolean maybeLoaded;
 
 	/** An owned item: the player's own id and name for display, and the stats to calculate with. */
 	public Gear(int displayId, String displayName, Equip stats)
+	{
+		this(displayId, displayName, stats, false);
+	}
+
+	private Gear(int displayId, String displayName, Equip stats, boolean maybeLoaded)
 	{
 		this.displayId = displayId;
 		this.displayName = displayName;
 		this.stats = stats;
 		this.slot = Slots.fromWiki(stats.s);
+		this.maybeLoaded = maybeLoaded;
+	}
+
+	/** Darts that aren't in the bank but could be loaded in the player's blowpipe. */
+	public static Gear maybeLoaded(Equip dart)
+	{
+		return new Gear(dart.id, dart.n, dart, true);
 	}
 
 	/** Canonical name used for set effects and passives. */

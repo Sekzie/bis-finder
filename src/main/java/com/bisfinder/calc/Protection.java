@@ -49,6 +49,7 @@ final class Protection
 		add(new Protection(Slots.HEAD, "a spiny helmet or Slayer helmet", "it grabs you without one", "Spiny helmet", helm, imbued), "Wall beast");
 		add(new Protection(Slots.HEAD, "reinforced goggles or a Slayer helmet", "you can't kill it without them", "Reinforced goggles", helm, imbued),
 			"Sourhog");
+		add(new Protection(Slots.SHIELD, "a lit bug lantern", "nothing hurts these bugs without one", "Bug lantern"), "Harpie Bug Swarm");
 		add(new Protection(Slots.FEET, "insulated boots", "its shocks hit much harder without them", "Insulated boots"), "Killerwatt");
 		add(new Protection(Slots.HANDS, "slayer gloves", "it diseases and damages you without them", "Slayer gloves"), "Fever spider");
 		add(new Protection(Slots.CAPE, "a tortugan shield", "its attacks are devastating without one", "Tortugan shield"), "Shellbane gryphon",
@@ -62,6 +63,10 @@ final class Protection
 	private static final List<String> KARUULM = Arrays.asList("Wyrm", "Shadow Wyrm", "Drake", "Guardian Drake", "Hydra", "Colossal Hydra",
 		"Alchemical Hydra");
 
+	/** Cave horrors' howl always takes a tenth of your health, unless you wear this or pray against melee. */
+	private static final Protection HOWL = new Protection(Slots.NECK, "a witchwood icon (or Protect from Melee)",
+		"its howl hits you every time", "Witchwood icon");
+
 	private static void add(Protection p, String... monsters)
 	{
 		for (String m : monsters)
@@ -71,11 +76,15 @@ final class Protection
 	}
 
 	/**
-	 * What this player needs to wear against this monster, or null. Skeletal Wyverns' breath only reaches you up close: the
+	 * What this player needs to wear against this monster with this overhead prayer, or null. Skeletal Wyverns' breath only reaches you up close: the
 	 * wiki's ranged and magic setups for them go without a shield.
 	 */
-	static Protection against(Target t, PlayerSetup p, Optimizer.Group group)
+	static Protection against(Target t, PlayerSetup p, Optimizer.Group group, DefenceCalc.Protect prayer)
 	{
+		if (t.name.equals("Cave horror") || t.name.equals("Cave abomination"))
+		{
+			return prayer == DefenceCalc.Protect.AUTO || prayer == DefenceCalc.Protect.MELEE ? null : HOWL;
+		}
 		if (t.name.equals("Skeletal Wyvern") && group != Optimizer.Group.MELEE)
 		{
 			return null;

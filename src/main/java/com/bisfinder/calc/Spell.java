@@ -1,6 +1,7 @@
 package com.bisfinder.calc;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Damaging combat spells that can be autocast. */
@@ -119,8 +120,32 @@ public enum Spell
 		return best;
 	}
 
+	/** For each element, the strongest spell of these tiers ("Bolt", "Wave", ...) the player can cast. */
+	static List<Spell> strongestOf(int magicLevel, String... tiers)
+	{
+		List<Spell> out = new ArrayList<>();
+		for (String element : new String[]{"air", "water", "earth", "fire"})
+		{
+			Spell best = null;
+			for (Spell s : values())
+			{
+				if (element.equals(s.element) && s.level <= magicLevel && (best == null || s.level > best.level)
+					&& Arrays.stream(tiers).anyMatch(tier -> s.displayName.endsWith(" " + tier)))
+				{
+					best = s;
+				}
+			}
+			if (best != null)
+			{
+				out.add(best);
+			}
+		}
+		return out;
+	}
+
 	/**
-	 * Spells worth trying: for each element / spell family, the strongest one the player can cast.
+	 * Spells worth trying: for each element / spell family, the strongest one the player can cast. (Weaker ones are only
+	 * better with the Twinflame staff and Chaos gauntlets: see {@link #strongestOf}.)
 	 */
 	public static List<Spell> candidates(int magicLevel, boolean ancients, boolean arceuus)
 	{

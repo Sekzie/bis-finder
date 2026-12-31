@@ -49,6 +49,60 @@ final class HitDist
 		return d;
 	}
 
+	/** A miss that still does {@code dmg} damage (0 for most). */
+	static HitDist missed(int dmg)
+	{
+		HitDist d = new HitDist(dmg + 1);
+		d.miss[dmg] = 1.0;
+		return d;
+	}
+
+	/** A total whose chance of each amount of damage is known. */
+	static HitDist of(double[] damage)
+	{
+		HitDist d = new HitDist(damage.length);
+		d.acc = damage;
+		return d;
+	}
+
+	/** The chance of each total of two amounts of damage. */
+	static double[] add(double[] a, double[] b)
+	{
+		double[] out = new double[a.length + b.length - 1];
+		for (int i = 0; i < a.length; i++)
+		{
+			for (int k = 0; a[i] > 0 && k < b.length; k++)
+			{
+				out[i + k] += a[i] * b[k];
+			}
+		}
+		return out;
+	}
+
+	/** The chance of each amount of damage, landed or not. */
+	double[] damage()
+	{
+		double[] out = acc.clone();
+		for (int i = 0; i < out.length; i++)
+		{
+			out[i] += miss[i];
+		}
+		return out;
+	}
+
+	/** The chance of each total of this hit and a second one: {@code landed} if this one lands, {@code missed} if it doesn't. */
+	double[] followedBy(HitDist landed, HitDist missed)
+	{
+		double[] a = add(acc, landed.damage());
+		double[] b = add(miss, missed.damage());
+		double[] out = Arrays.copyOf(a, Math.max(a.length, b.length));
+		for (int i = 0; i < b.length; i++)
+		{
+			out[i] += b[i];
+		}
+		return out;
+	}
+
 	/** A change to a hit's damage, e.g. halving it or subtracting flat armour. */
 	interface DamageMap
 	{

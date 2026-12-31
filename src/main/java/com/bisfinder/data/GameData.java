@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.Getter;
 
 /** Loads the bundled monster and equipment data. */
@@ -219,6 +220,12 @@ public final class GameData
 		{
 			throw new IllegalStateException("Couldn't load " + file, e);
 		}
+	}
+
+	/** Every kind of dart a blowpipe can be loaded with (poisoned ones can't). */
+	public List<Equip> blowpipeDarts()
+	{
+		return equipment.values().stream().filter(e -> e.n.endsWith(" dart") && "Unpoisoned".equals(e.v)).collect(Collectors.toList());
 	}
 
 	/** Stats for an item id, falling back to its base item for cosmetic variants. Null if not equipment. */

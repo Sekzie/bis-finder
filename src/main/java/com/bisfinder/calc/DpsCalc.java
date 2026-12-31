@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Player-vs-monster DPS using the standard OSRS formulas, following the OSRS Wiki DPS calculator's
@@ -32,12 +33,12 @@ public final class DpsCalc
 				"Osmumten's fang (or)", "Dual macuahuitl", "Dragon knife", "Rosewood blowpipe"},
 			{"30", "Dragon halberd", "Crystal halberd", "Arkan blade"},
 			{"35", "Burning claws", "Magic longbow", "Magic comp bow"},
-			{"40", "Dragon sword", "Armadyl crossbow"},
+			{"40", "Dragon shortsword"},
 			{"50", "Elder maul", "Dragon warhammer", "Bandos godsword", "Saradomin godsword", "Accursed sceptre",
-				"Accursed sceptre (a)", "Arclight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
+				"Accursed sceptre (a)", "Arclight", "Darklight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
 				"Blazing blowpipe", "Webweaver bow", "Magic shortbow (i)", "Ancient godsword", "Armadyl godsword",
 				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak",
-				"Crimson kisten", "Zorya's tome", "Ursine chainmace", "Tonalztics of Ralos"},
+				"Crimson kisten", "Zorya's tome", "Ursine chainmace", "Tonalztics of Ralos", "Armadyl crossbow"},
 			{"55", "Magic shortbow", "Dark bow", "Eldritch Nightmare staff", "Volatile Nightmare staff", "Dragon scimitar"},
 			{"60", "Granite hammer"},
 			{"65", "Heavy ballista", "Light ballista", "Saradomin's blessed sword"},
@@ -140,6 +141,8 @@ public final class DpsCalc
 	// Equipment totals
 	private int aStab, aSlash, aCrush, aMagic, aRanged, str, rstr, mdmg, prayerBonus;
 	private boolean ammoInvalid;
+	/** Set when the second of two hits only lands if the first one did (it's then listed as if it had). */
+	private boolean secondNeedsFirst;
 
 	private DpsCalc(Loadout l, PlayerSetup p, Target t, boolean spec, boolean explain)
 	{
@@ -394,7 +397,7 @@ public final class DpsCalc
 
 	private boolean silverWeapon()
 	{
-		if (type == Type.RANGED && wearing("Silver bolts", "Blisterwood stake"))
+		if (type == Type.RANGED && (wearing("Blisterwood stake") || (wearing("Silver bolts") && ammoState() == 2)))
 		{
 			return true;
 		}
@@ -742,7 +745,7 @@ public final class DpsCalc
 		{
 			String cn = cape.name();
 			if (cn.equals("Dizana's max cape") || cn.equals("Blessed Dizana's quiver")
-				|| (cn.equals("Dizana's quiver") && "Charged".equals(cape.stats.version())))
+				|| (cn.equals("Dizana's quiver") && cape.stats.version().endsWith("Charged")))
 			{
 				aRanged += 10;
 				rstr += 1;
@@ -817,7 +820,7 @@ public final class DpsCalc
 			{
 				return Type.SLASH;
 			}
-			if (wearing("Arclight", "Emberlight", "Dragon sword"))
+			if (wearing("Arclight", "Darklight", "Emberlight", "Dragon shortsword"))
 			{
 				return Type.STAB;
 			}
@@ -831,6 +834,12 @@ public final class DpsCalc
 			}
 		}
 		return type;
+	}
+
+	/** What kind of damage the attack does, for the monster's resistances: the Voidwaker's special deals magic damage. */
+	private Type damageType()
+	{
+		return spec && wearing("Voidwaker") ? Type.MAGIC : type;
 	}
 
 	/** "stab", "crush", "ranged (heavy)" and so on, as shown in the results. */
@@ -1020,7 +1029,7 @@ public final class DpsCalc
 			{
 				roll = roll * 3 / 2;
 			}
-			else if (wearing("Elder maul", "Dragon mace", "Dragon sword", "Dragon scimitar", "Abyssal whip", "Abyssal dagger"))
+			else if (wearing("Elder maul", "Dragon mace", "Dragon shortsword", "Dragon scimitar", "Abyssal whip", "Abyssal dagger"))
 			{
 				roll = roll * 5 / 4;
 			}
@@ -1179,7 +1188,7 @@ public final class DpsCalc
 			{
 				max = max * 11 / 10;
 			}
-			else if (wearing("Armadyl godsword", "Dragon sword", "Dragon longsword", "Saradomin's blessed sword"))
+			else if (wearing("Armadyl godsword", "Dragon shortsword", "Dragon longsword", "Saradomin's blessed sword"))
 			{
 				max = max * 5 / 4;
 			}
@@ -1361,7 +1370,7 @@ public final class DpsCalc
 			return new int[]{0, ((lvl + 10) * (ammoStr + 64) + 320) / 640};
 		}
 
-		int eff = strScaling ? lvl * p.meleeStrengthPct / 100 : lvl * p.rangedStrengthPct / 100;
+		int eff = lvl * p.rangedStrengthPct / 100; // (melee prayers do nothing for the atlatl either)
 		if (stance == Stance.ACCURATE)
 		{
 			eff += 3;
@@ -2019,7 +2028,12 @@ public final class DpsCalc
 		{
 			return !(t.name.equals("Zulrah") && category.equals("Polearm"));
 		}
-		if (type == Type.MAGIC && (DUSK_IDS.contains(t.id) || CYCLOPES_IDS.contains(t.id)))
+		Type damage = damageType();
+		if (damage == Type.MAGIC && magicImmune())
+		{
+			return true;
+		}
+		if (type == Type.MAGIC && l.spell != null && l.spell.book == Spell.Book.ANCIENT && t.name.equals("Archive Guardian"))
 		{
 			return true;
 		}
@@ -2043,7 +2057,7 @@ public final class DpsCalc
 		if (t.name.equals("Fareed"))
 		{
 			Gear ammo = l.get(Slots.AMMO);
-			if ((type == Type.MAGIC && (l.spell == null || !"water".equals(l.spell.element)))
+			if ((damage == Type.MAGIC && (l.spell == null || !"water".equals(l.spell.element)))
 				|| (type == Type.RANGED && (ammo == null || !ammo.name().contains("arrow"))))
 			{
 				return true;
@@ -2082,6 +2096,12 @@ public final class DpsCalc
 			return true;
 		}
 		return !t.has("rat") && ratBoneWeapon();
+	}
+
+	/** Dusk, the Warriors' Guild cyclopes and Xamphur (who prays against it) take no magic damage. */
+	private boolean magicImmune()
+	{
+		return DUSK_IDS.contains(t.id) || CYCLOPES_IDS.contains(t.id) || t.name.equals("Xamphur");
 	}
 
 	// ---------------------------------------------------------------- distribution
@@ -2141,6 +2161,7 @@ public final class DpsCalc
 		}
 
 		List<HitDist> splats;
+		List<Way> ways = null;
 		if (ONE_HIT_IDS.contains(t.id))
 		{
 			splats = new ArrayList<>(Collections.singletonList(HitDist.single(1.0, t.hp)));
@@ -2149,14 +2170,28 @@ public final class DpsCalc
 		{
 			splats = new ArrayList<>(Collections.singletonList(HitDist.single(acc, t.hp)));
 		}
+		else if (araxyteMaxHit())
+		{
+			splats = new ArrayList<>(Collections.singletonList(HitDist.single(1.0, max)));
+			note("This monster always takes your max hit");
+		}
 		else
 		{
-			// his lowered defence only helps the first hit of a weapon that hits more than once
-			double restAcc = maggotPunish ? hitChance(atk, def) : acc;
-			splats = buildSplats(acc, restAcc, min, max, atk);
-			splats = phaseSplats(splats, maggotPunish);
-			splats = applyTargetEffects(splats);
-			if (alwaysMax() || araxyteMaxHit())
+			ways = linkedHits(acc, min, max);
+			if (ways != null)
+			{
+				splats = Collections.singletonList(linkedDamage(firstHitAlwaysLands() ? landed(ways) : ways, h -> afterEffects(h, max)));
+			}
+			else
+			{
+				// his lowered defence only helps the first hit of a weapon that hits more than once
+				double restAcc = maggotPunish ? hitChance(atk, def) : acc;
+				splats = buildSplats(acc, restAcc, min, max, atk);
+				splats = phaseSplats(splats, maggotPunish);
+				splats = twinflameSecondHit() ? Collections.singletonList(linkedDamage(withSecondHit(splats.get(0)), this::afterTarget))
+					: applyTargetEffects(splats);
+			}
+			if (alwaysMax())
 			{
 				int top = 0;
 				for (HitDist h : splats)
@@ -2164,7 +2199,7 @@ public final class DpsCalc
 					top += h.max();
 				}
 				HitDist always = HitDist.single(1.0, top);
-				if (!araxyteMaxHit() && wearing("Sanguinesti staff", "Holy sanguinesti staff"))
+				if (wearing("Sanguinesti staff", "Holy sanguinesti staff"))
 				{
 					// the staff's +8 still only comes up one time in five
 					always = HitDist.mix(new double[]{0.8, 0.2}, HitDist.single(1.0, top - 8), always);
@@ -2176,10 +2211,24 @@ public final class DpsCalc
 
 		double expected = 0;
 		int maxHit = 0;
-		for (HitDist h : splats)
+		double[] damage = null;
+		if (secondNeedsFirst && splats.size() == 2)
 		{
-			expected += h.expected();
-			maxHit += h.max();
+			// when the first hit misses, so does the second (a miss still does 1 damage to the Hueycoatl's tail)
+			damage = splats.get(0).followedBy(splats.get(1), afterEffects(HitDist.missed(0), max));
+			for (int i = 0; i < damage.length; i++)
+			{
+				expected += i * damage[i];
+			}
+			maxHit = splats.get(0).max() + splats.get(1).max();
+		}
+		else
+		{
+			for (HitDist h : splats)
+			{
+				expected += h.expected();
+				maxHit += h.max();
+			}
 		}
 
 		if (tdUnshieldedBonus())
@@ -2205,7 +2254,7 @@ public final class DpsCalc
 		result.attackType = attackTypeLabel();
 		if (notes != null)
 		{
-			result.damagePmf = totalDamage(splats);
+			result.damagePmf = damage != null ? damage : totalDamage(splats);
 		}
 		return result;
 	}
@@ -2220,7 +2269,7 @@ public final class DpsCalc
 		HitDist std = HitDist.linear(acc, min, max);
 		List<HitDist> splats = new ArrayList<>();
 		splats.add(std);
-		boolean raiseZero = true;
+		secondNeedsFirst = false;
 
 		if (type == Type.RANGED && wearing("Tonalztics of Ralos") && weapon != null && "Charged".equals(weapon.stats.version()))
 		{
@@ -2237,18 +2286,6 @@ public final class DpsCalc
 			}
 			splats.add(one);
 			splats.add(one);
-		}
-		if (spec && wearing("Dragon claws"))
-		{
-			raiseZero = false;
-			splats.clear();
-			splats.add(clawSpec(acc, max));
-		}
-		if (spec && wearing("Burning claws"))
-		{
-			raiseZero = false;
-			splats.clear();
-			splats.add(burningClawSpec(acc, max));
 		}
 		if (spec && wearing("Crimson kisten"))
 		{
@@ -2276,11 +2313,14 @@ public final class DpsCalc
 		}
 		if (spec && wearing("Abyssal dagger"))
 		{
-			splats.add(HitDist.linear(1.0, min, max).scale(acc));
+			// one roll for both hits
+			splats.add(HitDist.linear(1.0, min, max));
+			secondNeedsFirst = true;
 		}
-		if (spec && wearing("Saradomin sword"))
+		if (spec && wearing("Saradomin sword") && !magicImmune())
 		{
-			splats.add(HitDist.linear(1.0, 1, 16).scale(acc));
+			splats.add(HitDist.linear(1.0, 1, 16));
+			secondNeedsFirst = true;
 		}
 		if (spec && wearing("Granite hammer"))
 		{
@@ -2290,11 +2330,6 @@ public final class DpsCalc
 		{
 			splats.set(0, HitDist.mix(new double[]{0.75, 0.25}, std, HitDist.linear(1.0, 1, max + 1)));
 			note("Verac's set: 25% chance to ignore defence");
-		}
-		if (type == Type.RANGED && wearingAll("Karil's coif", "Karil's leathertop", "Karil's leatherskirt",
-			"Karil's crossbow", "Amulet of the Damned"))
-		{
-			splats.add(HitDist.mix(new double[]{0.25, 0.75}, std.map(d -> d / 2, false), HitDist.zero()));
 		}
 		if (melee() && scythe())
 		{
@@ -2312,9 +2347,9 @@ public final class DpsCalc
 			int first = max / 2;
 			int second = max - first;
 			splats.add(HitDist.linear(acc, min, Math.max(min, first)));
-			HitDist two = HitDist.linear(restAcc, min, Math.max(min, second));
-			// the second hit needs the first to land (which it always does in the Mad Angel's phases)
-			splats.add((spec && bloodMoonSet()) || firstHitAlwaysLands() ? two : two.scale(acc));
+			splats.add(HitDist.linear(restAcc, min, Math.max(min, second)));
+			// the second hit needs the first to land, except with the special attack
+			secondNeedsFirst = !(spec && bloodMoonSet());
 		}
 		if (melee() && TWO_HIT_WEAPONS.contains(wn))
 		{
@@ -2327,6 +2362,12 @@ public final class DpsCalc
 		{
 			splats.set(0, HitDist.mix(new double[]{50.0 / 51, 1.0 / 51}, std, std.map(d -> d * 3, false)));
 		}
+		return hitEffects(splats, std, max);
+	}
+
+	/** What your gear and spell add to each hit, whichever weapon made it. */
+	private List<HitDist> hitEffects(List<HitDist> splats, HitDist std, int max)
+	{
 		if (obligator())
 		{
 			// re-rolls a hit up to 1-3 extra times, keeping the highest (more re-rolls vs low crush defence)
@@ -2428,15 +2469,9 @@ public final class DpsCalc
 			splats.replaceAll(h -> h.map(d -> Math.max(d, 3), true));
 			note("Seeking arrows: minimum hit 3");
 		}
-		if (raiseZero)
+		if (!clawSpecial())
 		{
 			splats.replaceAll(HitDist::raiseAccurateZero);
-		}
-		if (type == Type.MAGIC && wn.equals("Twinflame staff") && l.spell != null && l.spell.book == Spell.Book.STANDARD
-			&& (l.spell.displayName.contains("Bolt") || l.spell.displayName.contains("Blast") || l.spell.displayName.contains("Wave")))
-		{
-			splats.replaceAll(h -> h.map(d -> d + d * 4 / 10, false));
-			note("Twinflame staff: second hitsplat of 40% (bolt, blast and wave spells)");
 		}
 		// Corp halves hits first: ruby bolts' effect still does its full damage to it
 		if (t.name.equals("Corporeal Beast") && !corpbane())
@@ -2444,7 +2479,7 @@ public final class DpsCalc
 			splats.replaceAll(h -> h.map(d -> d / 2, false));
 			note("Corporeal Beast: damage halved (use a stab spear/halberd or magic)");
 		}
-		if (type == Type.RANGED && category.equals("Crossbow") && wearing("Ruby bolts (e)", "Ruby dragon bolts (e)"))
+		if (type == Type.RANGED && category.equals("Crossbow") && rubyBolts(l, t))
 		{
 			splats.replaceAll(this::applyRubyBolts);
 		}
@@ -2487,9 +2522,13 @@ public final class DpsCalc
 	 */
 	private HitDist applyBolts(HitDist h, int max)
 	{
+		if (stopsBoltEffects(t))
+		{
+			return h;
+		}
 		boolean zcb = wearing("Zaryte crossbow");
 		boolean certain = zcb && spec;
-		double kand = p.kandarinDiary ? 1.1 : 1.0;
+		double kand = boltChance();
 		double ascension = wearing("Ascension crossbows") ? 0.5 : 1.0;
 		int lvl = p.ranged;
 		if (wearing("Opal bolts (e)", "Opal dragon bolts (e)"))
@@ -2504,7 +2543,7 @@ public final class DpsCalc
 			int div = t.has("fiery") ? 15 : 20;
 			return h.withBonusProc(certain ? 1 : chance, chance, lvl / (zcb ? div - 2 : div));
 		}
-		if (wearing("Diamond bolts (e)", "Diamond dragon bolts (e)", "Diamond ascension bolts (e)"))
+		if (wearing("Diamond bolts (e)", "Diamond dragon bolts (e)", "Diamond ascension bolts (e)") && !prayerScaled(t))
 		{
 			double chance = 0.1 * kand * ascension;
 			note("Diamond bolts (e): Armour Piercing");
@@ -2521,11 +2560,26 @@ public final class DpsCalc
 		return h;
 	}
 
+	/** Whether no enchanted bolt's effect works on this monster (Yama's Glyphic Attenuation only stops ruby and diamond). */
+	private static boolean stopsBoltEffects(Target t)
+	{
+		return t.name.equals("Demonic Brutus");
+	}
+
+	/**
+	 * How much likelier enchanted bolts' effects are than their base chance: the Kandarin hard diary adds a tenth of it, and
+	 * the Armadyl crossbow's special attack all of it again (the diary's part isn't doubled).
+	 */
+	private double boltChance()
+	{
+		return (p.kandarinDiary ? 1.1 : 1.0) + (spec && wearing("Armadyl crossbow") ? 1 : 0);
+	}
+
 	/** Ruby bolts (e): a share of the monster's current health, capped (lower for the Gemstone Crab). */
 	private HitDist applyRubyBolts(HitDist h)
 	{
 		boolean zcb = wearing("Zaryte crossbow");
-		double chance = 0.06 * (p.kandarinDiary ? 1.1 : 1.0);
+		double chance = 0.06 * boltChance();
 		int cap = t.id == GEMSTONE_CRAB_ID ? (zcb ? 66 : 60) : (zcb ? 110 : 100);
 		int dmg = Math.min(cap, t.currentHp * (zcb ? 22 : 20) / 100);
 		note("Ruby bolts (e): Blood Forfeit (" + dmg + " damage at full HP)");
@@ -2536,6 +2590,7 @@ public final class DpsCalc
 	private List<HitDist> applyTargetEffects(List<HitDist> splats)
 	{
 		List<HitDist> out = new ArrayList<>(splats.size());
+		Type damage = damageType();
 		for (HitDist h : splats)
 		{
 			HitDist d = h;
@@ -2548,12 +2603,12 @@ public final class DpsCalc
 				d = d.multiply(1, 7, 1);
 			}
 			d = monsterRules(d);
-			if (t.magicResistance > 0 && type == Type.MAGIC)
+			if (t.magicResistance > 0 && damage == Type.MAGIC)
 			{
 				final int mr = t.magicResistance;
 				d = d.map(x -> x - mr, true);
 			}
-			if (t.flatArmour != 0 && type != Type.MAGIC)
+			if (t.flatArmour != 0 && damage != Type.MAGIC)
 			{
 				// negative flat armour (gargoyles, naguas, Moons of Peril, ...) adds damage to every hit that lands
 				final int fa = t.flatArmour;
@@ -2639,6 +2694,7 @@ public final class DpsCalc
 	/** Monster-specific damage rules from the wiki calculator (limits, resistances, phase-less defaults). */
 	private HitDist monsterRules(HitDist d)
 	{
+		boolean magic = damageType() == Type.MAGIC;
 		if (t.name.equals("Fragment of Seren"))
 		{
 			d = d.linearLimit(2, 22, false, false);
@@ -2648,16 +2704,16 @@ public final class DpsCalc
 			d = d.linearLimit(melee() ? 10 : 3, 0, false, false);
 			note("Verzik (P1): hits are capped unless you use the Dawnbringer");
 		}
-		if (TEKTON_IDS.contains(t.id) && type == Type.MAGIC)
+		if (TEKTON_IDS.contains(t.id) && magic)
 		{
 			d = d.multiply(1, 5, 1);
 			note("Tekton: magic damage divided by 5");
 		}
-		if (GLOWING_CRYSTAL_IDS.contains(t.id) && type == Type.MAGIC)
+		if (GLOWING_CRYSTAL_IDS.contains(t.id) && magic)
 		{
 			d = d.multiply(1, 3, 0);
 		}
-		if ((OLM_MELEE_HAND_IDS.contains(t.id) || OLM_HEAD_IDS.contains(t.id)) && type == Type.MAGIC)
+		if ((OLM_MELEE_HAND_IDS.contains(t.id) || OLM_HEAD_IDS.contains(t.id)) && magic)
 		{
 			d = d.multiply(1, 3, 0);
 			note("Great Olm: this part takes a third of magic damage");
@@ -2677,7 +2733,7 @@ public final class DpsCalc
 			d = d.multiply(1, 3, 0);
 			note("Slagilith: a third of the damage unless you use a pickaxe");
 		}
-		if (NIGHTMARE_TOTEM_IDS.contains(t.id) && type == Type.MAGIC)
+		if (NIGHTMARE_TOTEM_IDS.contains(t.id) && magic)
 		{
 			d = d.multiply(2, 1, 0);
 		}
@@ -2740,30 +2796,13 @@ public final class DpsCalc
 		return d;
 	}
 
-	/** Distribution of the total damage of one attack (hitsplats treated as independent). */
+	/** The chance of each total of an attack's hits, when none depends on another. */
 	private static double[] totalDamage(List<HitDist> splats)
 	{
 		double[] total = {1.0};
 		for (HitDist h : splats)
 		{
-			double[] pmf = new double[h.acc.length];
-			for (int i = 0; i < pmf.length; i++)
-			{
-				pmf[i] = h.acc[i] + h.miss[i];
-			}
-			double[] next = new double[total.length + pmf.length - 1];
-			for (int a = 0; a < total.length; a++)
-			{
-				if (total[a] == 0)
-				{
-					continue;
-				}
-				for (int b = 0; b < pmf.length; b++)
-				{
-					next[a + b] += total[a] * pmf[b];
-				}
-			}
-			total = next;
+			total = HitDist.add(total, h.damage());
 		}
 		return total;
 	}
@@ -2830,13 +2869,15 @@ public final class DpsCalc
 	/** Whether this setup's damage changes with the monster's HP: Vardorvis, ruby bolts or a Keris partisan of the sun. */
 	static boolean hpDependent(Loadout l, Target t)
 	{
-		return t.hpDependent() || rubyBolts(l) || kerisOfTheSun(l, t);
+		return t.hpDependent() || rubyBolts(l, t) || kerisOfTheSun(l, t);
 	}
 
-	private static boolean rubyBolts(Loadout l)
+	/** Whether ruby bolts' effect can happen: it takes a crossbow, and a monster it works on. */
+	private static boolean rubyBolts(Loadout l, Target t)
 	{
 		return l.style.type == Type.RANGED && l.weapon() != null && "Crossbow".equals(l.weapon().stats.category())
-			&& (l.names().contains("Ruby bolts (e)") || l.names().contains("Ruby dragon bolts (e)"));
+			&& (l.names().contains("Ruby bolts (e)") || l.names().contains("Ruby dragon bolts (e)"))
+			&& !stopsBoltEffects(t) && !prayerScaled(t);
 	}
 
 	private static boolean kerisOfTheSun(Loadout l, Target t)
@@ -2851,7 +2892,7 @@ public final class DpsCalc
 	 */
 	static double[] hitsToKill(Loadout l, PlayerSetup p, Target t, Eval e)
 	{
-		boolean ruby = rubyBolts(l);
+		boolean ruby = rubyBolts(l, t);
 		boolean keris = kerisOfTheSun(l, t);
 		if (!hpDependent(l, t))
 		{
@@ -2914,7 +2955,8 @@ public final class DpsCalc
 		Target.Reductions r = t.reductions();
 		r.ralos++;
 		DpsCalc after = new DpsCalc(l, p, t.withReductions(r), true, false);
-		return first * after.hitChance(after.attackRoll(), after.defenceRoll()) + (1 - first) * first;
+		double lands = firstHitAlwaysLands() ? 1 : first;
+		return lands * after.hitChance(after.attackRoll(), after.defenceRoll()) + (1 - lands) * first;
 	}
 
 	/** Boosted casts a landed Zorya's tome special adds, and the ticks each takes. They roll like the special itself. */
@@ -2961,77 +3003,240 @@ public final class DpsCalc
 		return total;
 	}
 
-	/** Dragon claws special: expected total folded into one hitsplat-equivalent distribution. */
-	private static HitDist clawSpec(double acc, int max)
+	/**
+	 * One way an attack whose hits hang together can go: its chance, and each hitsplat's damage before your gear and the
+	 * monster change it. A miss is -1 minus its damage (claws can do 1 damage when every roll fails).
+	 */
+	private static final class Way
 	{
-		// Sum of the four hitsplats for each accuracy outcome, as on the OSRS Wiki.
-		Map<Integer, Double> totals = new HashMap<>();
+		final double chance;
+		final int[] hits;
+
+		Way(double chance, int... hits)
+		{
+			this.chance = chance;
+			this.hits = hits;
+		}
+
+		int total()
+		{
+			int sum = 0;
+			for (int hit : hits)
+			{
+				sum += hit < 0 ? -1 - hit : hit;
+			}
+			return sum;
+		}
+	}
+
+	private static final int MISS = -1;
+	private static final int MISS_FOR_ONE = -2;
+
+	/** Every way the attack can go when its hits follow from one another (claws' specials, Karil's set), otherwise null. */
+	private List<Way> linkedHits(double acc, int min, int max)
+	{
+		if (clawSpecial())
+		{
+			return wearing("Dragon claws") ? clawSpec(acc, max) : burningClawSpec(acc, max);
+		}
+		if (type != Type.RANGED || !wearingAll("Karil's coif", "Karil's leathertop", "Karil's leatherskirt", "Karil's crossbow",
+			"Amulet of the Damned"))
+		{
+			return null;
+		}
+		note("Karil's set + amulet of the damned: 25% chance of a second hit for half the damage");
+		List<Way> ways = new ArrayList<>();
+		ways.add(new Way(1 - acc, MISS));
+		double each = acc / (max - min + 1);
+		for (int dmg = min; dmg <= max; dmg++)
+		{
+			ways.add(new Way(0.75 * each, dmg));
+			ways.add(new Way(0.25 * each, dmg, dmg / 2));
+		}
+		return ways;
+	}
+
+	/** Dragon or Burning claws' special attack: a 0 from it isn't raised to 1. */
+	private boolean clawSpecial()
+	{
+		return spec && wearing("Dragon claws", "Burning claws");
+	}
+
+	/** Whether the Twinflame staff adds its second hit: with standard bolt, blast and wave spells. */
+	private boolean twinflameSecondHit()
+	{
+		return type == Type.MAGIC && wn.equals("Twinflame staff") && l.spell != null && l.spell.book == Spell.Book.STANDARD
+			&& (l.spell.displayName.contains("Bolt") || l.spell.displayName.contains("Blast") || l.spell.displayName.contains("Wave"));
+	}
+
+	/** The Twinflame staff's second hit does 40% of the first. */
+	private List<Way> withSecondHit(HitDist first)
+	{
+		note("Twinflame staff: second hitsplat of 40% (bolt, blast and wave spells)");
+		List<Way> ways = new ArrayList<>();
+		for (int dmg = 0; dmg < first.acc.length; dmg++)
+		{
+			int second = dmg * 4 / 10;
+			ways.add(new Way(first.acc[dmg], dmg, second > 0 ? second : MISS));
+			ways.add(new Way(first.miss[dmg], -1 - dmg, MISS));
+		}
+		return ways;
+	}
+
+	/** Puts each hitsplat through what changes a hit here, and adds up the chance of every total. */
+	private static HitDist linkedDamage(List<Way> ways, UnaryOperator<HitDist> changes)
+	{
+		int biggest = 0;
+		int most = 0;
+		for (Way way : ways)
+		{
+			most = Math.max(most, way.total());
+			for (int hit : way.hits)
+			{
+				biggest = Math.max(biggest, hit);
+			}
+		}
+		Map<Integer, double[]> changed = new HashMap<>();
+		boolean same = true;
+		for (int hit : new int[]{biggest, 1, 0, MISS, MISS_FOR_ONE})
+		{
+			double[] damage = changed.computeIfAbsent(hit, h -> changedHit(h, changes));
+			int dealt = hit < 0 ? -1 - hit : hit;
+			same &= dealt < damage.length && damage[dealt] == 1;
+		}
+		double[] total = new double[most + 1];
+		for (Way way : ways)
+		{
+			if (same)
+			{
+				// nothing here changes hits (what would, changes the biggest one or one of these small ones)
+				total[way.total()] += way.chance;
+				continue;
+			}
+			double[] sum = {way.chance};
+			for (int hit : way.hits)
+			{
+				sum = HitDist.add(sum, changed.computeIfAbsent(hit, h -> changedHit(h, changes)));
+			}
+			total = Arrays.copyOf(total, Math.max(total.length, sum.length));
+			for (int i = 0; i < sum.length; i++)
+			{
+				total[i] += sum[i];
+			}
+		}
+		return HitDist.of(total);
+	}
+
+	/** The chance of each amount of damage from one hitsplat of a {@link Way}, after what changes it. */
+	private static double[] changedHit(int hit, UnaryOperator<HitDist> changes)
+	{
+		return changes.apply(hit < 0 ? HitDist.missed(-1 - hit) : HitDist.single(1.0, hit)).damage();
+	}
+
+	/** One hitsplat after everything that changes it: your gear and spell, then the monster's rules. */
+	private HitDist afterEffects(HitDist hit, int max)
+	{
+		return afterTarget(hitEffects(new ArrayList<>(Collections.singletonList(hit)), hit, max).get(0));
+	}
+
+	/** One hitsplat after the monster's rules. */
+	private HitDist afterTarget(HitDist hit)
+	{
+		return applyTargetEffects(Collections.singletonList(hit)).get(0);
+	}
+
+	/** Linked hits in the Mad Angel's punish phases: the first always lands, for its max or for at least half of the attack's. */
+	private List<Way> landed(List<Way> ways)
+	{
+		double chance = 0;
+		int best = 0;
+		int top = 0;
+		for (Way way : ways)
+		{
+			if (way.hits[0] >= 0)
+			{
+				chance += way.chance;
+				best = Math.max(best, way.hits[0]);
+				top = Math.max(top, way.total());
+			}
+		}
+		List<Way> out = new ArrayList<>();
+		for (Way way : ways)
+		{
+			if (way.hits[0] >= 0 && way.chance > 0)
+			{
+				int[] hits = way.hits.clone();
+				hits[0] = t.phase("Perfect Lightning") ? best : hits[0] + Math.max(0, top / 2 - way.total());
+				out.add(new Way(way.chance / chance, hits));
+			}
+		}
+		return out;
+	}
+
+	/** Dragon claws' special (OSRS Wiki): up to four accuracy rolls, and the first that passes decides all four hits. */
+	private static List<Way> clawSpec(double acc, int max)
+	{
+		List<Way> ways = new ArrayList<>();
 		for (int roll = 0; roll < 4; roll++)
 		{
 			int low = max * (4 - roll) / 4;
 			int high = max + low - 1;
-			double pass = Math.pow(1 - acc, roll) * acc;
-			double each = pass / (high - low + 1);
+			double each = Math.pow(1 - acc, roll) * acc / (high - low + 1);
 			for (int dmg = low; dmg <= high; dmg++)
 			{
-				int total;
 				switch (roll)
 				{
 					case 0:
-						total = dmg / 2 + dmg / 4 + dmg / 8 + dmg / 8 + 1;
+						ways.add(new Way(each, dmg / 2, dmg / 4, dmg / 8, dmg / 8 + 1));
 						break;
 					case 1:
-						total = dmg / 2 + dmg / 4 + dmg / 4 + 1;
+						ways.add(new Way(each, dmg / 2, dmg / 4, dmg / 4 + 1, MISS));
 						break;
 					case 2:
-						total = dmg / 2 + dmg / 2 + 1;
+						ways.add(new Way(each, dmg / 2, dmg / 2 + 1, MISS, MISS));
 						break;
 					default:
-						total = dmg + 1;
+						ways.add(new Way(each, dmg + 1, MISS, MISS, MISS));
 						break;
 				}
-				totals.merge(total, each, Double::sum);
 			}
 		}
 		double fail = Math.pow(1 - acc, 4);
-		totals.merge(2, fail * 2 / 3, Double::sum);
-		totals.merge(0, fail / 3, Double::sum);
-		return fromTotals(totals);
+		ways.add(new Way(fail * 2 / 3, MISS_FOR_ONE, MISS_FOR_ONE, MISS, MISS));
+		ways.add(new Way(fail / 3, MISS, MISS, MISS, MISS));
+		return ways;
 	}
 
-	/** Burning claws' spec: three accuracy rolls, each with a lower damage range (burn not included). */
-	private static HitDist burningClawSpec(double acc, int max)
+	/** Burning claws' special: three accuracy rolls, each with a lower damage range (the burn isn't included). */
+	private static List<Way> burningClawSpec(double acc, int max)
 	{
-		Map<Integer, Double> totals = new HashMap<>();
+		List<Way> ways = new ArrayList<>();
 		for (int roll = 0; roll < 3; roll++)
 		{
 			int low = max * (3 - roll) / 4;
 			int high = max + low;
-			double pass = Math.pow(1 - acc, roll) * acc;
-			double each = pass / (high - low + 1);
+			double each = Math.pow(1 - acc, roll) * acc / (high - low + 1);
 			for (int dmg = low; dmg <= high; dmg++)
 			{
-				int total;
 				switch (roll)
 				{
 					case 0:
-						total = dmg / 2 + dmg / 4 + dmg / 4;
+						ways.add(new Way(each, dmg / 2, dmg / 4, dmg / 4));
 						break;
 					case 1:
-						total = (dmg / 2 - 1) * 2 + 2;
+						ways.add(new Way(each, Math.max(0, dmg / 2 - 1), Math.max(0, dmg / 2 - 1), 2));
 						break;
 					default:
-						total = dmg - 2 + 2;
+						ways.add(new Way(each, Math.max(0, dmg - 2), 1, 1));
 						break;
 				}
-				totals.merge(Math.max(0, total), each, Double::sum);
 			}
 		}
 		double fail = Math.pow(1 - acc, 3);
-		totals.merge(0, fail / 5, Double::sum);
-		totals.merge(1, fail * 2 / 5, Double::sum);
-		totals.merge(2, fail * 2 / 5, Double::sum);
-		return fromTotals(totals);
+		ways.add(new Way(fail / 5, MISS, MISS, MISS));
+		ways.add(new Way(fail * 2 / 5, MISS_FOR_ONE, MISS, MISS));
+		ways.add(new Way(fail * 2 / 5, MISS_FOR_ONE, MISS_FOR_ONE, MISS));
+		return ways;
 	}
 
 	/**

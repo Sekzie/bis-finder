@@ -22,8 +22,17 @@ OUT = Path(__file__).resolve().parent.parent / "src/main/resources/com/bisfinder
 # Max hits checked by hand on the wiki, for bosses the calculator's data gets wrong
 BOSS_HITS = json.loads((Path(__file__).resolve().parent / "boss_hits.json").read_text(encoding="utf-8"))
 
-CHARGEABLE_FROM = {"Uncharged", "Inactive", "Empty"}
-CHARGED_TO = ["Charged", "Active", "Activated", "New"]
+# What an uncharged, inactive or worn-out item turns into once it's charged or repaired (the first version that exists)
+CHARGED = ["Charged", "Active", "Activated", "New"]
+CHARGED_TO = {
+    "Uncharged": CHARGED,
+    "Inactive": CHARGED,
+    "Empty": CHARGED,
+    "Locked + Uncharged": ["Locked + Charged"],
+    "0": ["Undamaged"],
+}
+# Broken items mostly keep their stats in the calculator's data. The ones without any (Moons armour) count as repaired too
+REPAIRED_TO = ["New", "Normal"]
 
 
 def fetch(url):
@@ -184,7 +193,7 @@ def apply_boss_hits(name, version, attacks):
             if int(low):
                 row["n"] = int(low)
             out.append(row)
-    missing = set(BOSS_HITS[key]) - styles
+    missing = set(BOSS_HITS[key]) - styles - {"speed"}
     if missing:
         raise SystemExit(f"boss_hits.json: {key} has no {', '.join(sorted(missing))} attack")
     return out, key
@@ -207,12 +216,12 @@ def main():
     by_id = {e["id"]: e for e in equipment}
     charged = {}
     for e in equipment:
-        if e["version"] in CHARGEABLE_FROM:
-            for v in CHARGED_TO:
-                match = next((x for x in equipment if x["name"] == e["name"] and x["version"] == v), None)
-                if match:
-                    charged[e["id"]] = match["id"]
-                    break
+        no_stats = not any([*e["offensive"].values(), *e["defensive"].values(), *e["bonuses"].values()])
+        for v in CHARGED_TO.get(e["version"], REPAIRED_TO if e["version"] == "Broken" and no_stats else []):
+            match = next((x for x in equipment if x["name"] == e["name"] and x["version"] == v), None)
+            if match:
+                charged[e["id"]] = match["id"]
+                break
 
     eq_out = []
     for e in equipment:
@@ -255,7 +264,7 @@ def main():
         hits_used.add(key)
         if attacks:
             row["ak"] = attacks
-            row["spd"] = m.get("speed") or 4
+            row["spd"] = BOSS_HITS.get(key, {}).get("speed") or m.get("speed") or 4
             row["ob"] = [off.get("atk", 0), off.get("ranged", 0), off.get("magic", 0)]
         if unmodelled:
             row["um"] = unmodelled

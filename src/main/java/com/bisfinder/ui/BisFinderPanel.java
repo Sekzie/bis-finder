@@ -762,7 +762,7 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Show in bank opens a bank tab with just the setup's items. Inventory Setups copies the setup for that "
 		+ "plugin: choose Import there and paste.<br>"
 		+ "&bull; Monster variants with identical stats are listed once (e.g. a wyrm idle or attacking).<br>"
-		+ "&bull; Uncharged items are treated as charged unless you turn that off in the settings.<br>"
+		+ "&bull; Uncharged and broken items count as charged or repaired unless you turn that off in the settings.<br>"
 		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions "
 		+ "(apart from Sarachnis's) aren't included.<br>"
 		+ "&bull; DPS after specs and TTK with specs show what the spec plan adds; the other numbers are without specs, "
@@ -866,9 +866,9 @@ public class BisFinderPanel extends PluginPanel
 	};
 
 	private static final String RESET_WARNING = "<html><div style='width:220px'>"
-		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spec planner, spell and "
-		+ "buffs, raid settings, defence reductions and overrides. Potions and prayers go back to the best you can use. "
-		+ "Your results will be cleared too.<br><br>"
+		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spell and buffs, raid "
+		+ "settings, defence reductions and overrides. The spec planner goes back on, and potions and prayers back to the best "
+		+ "you can use. Your results will be cleared too.<br><br>"
 		+ "Your saved bank items are kept.<br><br>Reset everything?</div></html>";
 
 	/** Solid-coloured button with white text that lightens on hover. */
@@ -1365,7 +1365,7 @@ public class BisFinderPanel extends PluginPanel
 			invocation.setValue(300);
 			pathLevel.setValue(0);
 			challengeMode.setSelected(false);
-			specPlanner.setSelected(false);
+			specPlanner.setSelected(true);
 			maxSpecs.setValue(SpecPlanner.MAX_SPECS);
 			specEnergy.setValue(100);
 			dwh.setValue(0);

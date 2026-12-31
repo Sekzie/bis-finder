@@ -21,6 +21,9 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
 - It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
   those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
 
+`WikiCalculatorTest` compares damage numbers with ones taken from the wiki's calculator, for a few hundred setups. A setup is
+skipped once the game changes its items or monster, and the test asks for new ones when fewer than 150 are left.
+
 ## Releasing
 
 1. Merge the data pull request, if there is one.

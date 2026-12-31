@@ -44,9 +44,9 @@ public final class Target
 		public int dwh;
 		/** Landed Elder maul specs: -35% of current Defence each. */
 		public int elderMaul;
-		/** Total damage of landed BGS specs: Defence drops by that much. */
+		/** Total damage of landed BGS specs: Defence drops by that much, then Strength, Attack and Magic once it's at 0. */
 		public int bgsDamage;
-		/** Landed Arclight specs: -(5% of base Defence + 1) each, 10% against demons. */
+		/** Landed Arclight (or Darklight) specs: -(5% of base Defence + 1) each, 10% against demons. */
 		public int arclight;
 		/** Emberlight specs: like Arclight, but 15% (not 10%) of base Defence against demons. */
 		public int emberlight;
@@ -54,6 +54,8 @@ public final class Target
 		public int tektonMisses;
 		/** Hits landed by Tonalztics of Ralos specs (two each): Defence -1/8 of the Magic level per hit. */
 		public int ralos;
+		/** Total damage of landed Eye of Ayak specs: the Magic defence bonus drops by that much, down to 0. */
+		public int ayak;
 		/** Accursed sceptre spec landed: Defence and Magic -15% (doesn't stack). */
 		public boolean accursed;
 
@@ -69,6 +71,7 @@ public final class Target
 			r.tektonMisses = tektonMisses;
 			r.accursed = accursed;
 			r.ralos = ralos;
+			r.ayak = ayak;
 			return r;
 		}
 
@@ -87,7 +90,8 @@ public final class Target
 		/** Equal for equal reductions: used as a cache key. */
 		String key()
 		{
-			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed + "/" + ralos;
+			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed + "/" + ralos
+				+ "/" + ayak;
 		}
 	}
 
@@ -103,6 +107,8 @@ public final class Target
 		/** Chambers of Xeric scales monsters to the party's highest combat level and hitpoints. */
 		public int partyMaxCombat = 126;
 		public int partyMaxHp = 99;
+		/** The party's average Mining level (the Guardians' health depends on it). */
+		public int mining = 99;
 	}
 
 	/** A monster at full HP, outside a raid, in its default phase. */
@@ -238,7 +244,7 @@ public final class Target
 		defBonus = m.d == null ? new int[7] : m.d.clone();
 		int fa = m.fa;
 		int mr = 0;
-		if ("Yama".equals(m.n) && !"Phase 3".equals(m.v))
+		if (m.id == 14176 && !"Phase 3".equals(m.v))
 		{
 			// Yama's magic defence is 60 while the tank uses magic (-30 otherwise), as in the wiki calculator.
 			defBonus[3] = "Tank not using magic".equals(this.phase) ? -30 : 60;
@@ -264,6 +270,10 @@ public final class Target
 			defBonus[4] = 100;
 			defBonus[5] = 100;
 			defBonus[6] = 100;
+		}
+		if (r != null && r.ayak > 0 && magicDefenceDrains())
+		{
+			defBonus[3] = Math.max(0, defBonus[3] - r.ayak);
 		}
 		flatArmour = fa;
 		magicResistance = mr;
@@ -292,7 +302,7 @@ public final class Target
 			skills = coxScaling(m, skills, raid);
 		}
 		int hpScaled = tobScaling(m, skills[5], raid);
-		hpScaled = toaHp(m, hpScaled, raid);
+		hpScaled = Math.max(1, toaHp(m, hpScaled, raid));
 		toaInvocation = m.tagged("toa") && !m.tagged("kephriOverlord") ? Math.max(0, raid.toaInvocation) : 0;
 		hp = hpScaled;
 		this.currentHp = currentHp < 0 ? hp : Math.min(hp, currentHp);
@@ -314,7 +324,7 @@ public final class Target
 		// a floor only stops drains: it never raises a Defence that's already below it
 		int floor = Math.min(def, defenceFloor(m, def));
 		int baseDef = def;
-		if (r != null)
+		if (r != null && !drainImmune(m))
 		{
 			if (r.accursed)
 			{
@@ -333,30 +343,36 @@ public final class Target
 			{
 				def = Math.max(floor, def - def * 5 / 100);
 			}
-			int arcPct = attrs.contains("demon") ? 2 : 1;
-			for (int i = 0; i < r.arclight; i++)
-			{
-				def = Math.max(floor, def - (arcPct * baseDef / 20 + 1));
-			}
-			int emberPct = attrs.contains("demon") ? 3 : 1;
-			for (int i = 0; i < r.emberlight; i++)
-			{
-				def = Math.max(floor, def - (emberPct * baseDef / 20 + 1));
-			}
+			boolean demon = attrs.contains("demon");
+			def = afterLight(def, baseDef, floor, r, demon);
 			for (int i = 0; i < r.ralos; i++)
 			{
 				def = Math.max(floor, def - mag / 8);
 			}
+			// a stat has to reach 0 before a Bandos godsword drains the next one (Prayer comes in between, and is 0 for monsters)
+			int left = r.bgsDamage - def;
 			def = Math.max(floor, def - r.bgsDamage);
+			if (left > 0 && def == 0)
+			{
+				left -= afterLight(skills[1], skills[1], 0, r, demon) + afterLight(skills[0], skills[0], 0, r, demon);
+				mag = Math.max(0, mag - Math.max(0, left));
+			}
 		}
 		defence = def;
 		magicLevel = mag;
 	}
 
+	/** A level after Arclight (or Darklight) and Emberlight specs: each takes a share of the undrained level, plus 1. */
+	private static int afterLight(int level, int undrained, int floor, Reductions r, boolean demon)
+	{
+		return Math.max(floor, level - r.arclight * ((demon ? 2 : 1) * undrained / 20 + 1)
+			- r.emberlight * ((demon ? 3 : 1) * undrained / 20 + 1));
+	}
+
 	/** Integer linear interpolation of {@code curr} from one range to another (the wiki calculator's lerp). */
 	private static int lerp(int curr, int srcStart, int srcEnd, int dstStart, int dstEnd)
 	{
-		return (int) ((long) (curr - srcStart) * (dstEnd - dstStart) / (srcEnd - srcStart) + dstStart);
+		return (int) Math.floorDiv((long) (curr - srcStart) * (dstEnd - dstStart), (long) (srcEnd - srcStart)) + dstStart;
 	}
 
 	/** Tombs of Amascut monster (any room). */
@@ -371,6 +387,35 @@ public final class Target
 		return attrs.contains(attribute);
 	}
 
+	/** Whether the Eye of Ayak's special can lower this monster's Magic defence bonus (not below 0, and not the Archive Guardian's). */
+	boolean magicDefenceDrains()
+	{
+		return defBonus[3] > 0 && !name.equals("Archive Guardian") && !drainImmune(base);
+	}
+
+	/** Monsters whose stats can't be drained at all (OSRS Wiki: Temporary skill drain, and the bosses' own pages). */
+	private static boolean drainImmune(Monster m)
+	{
+		switch (m.n)
+		{
+			case "Verzik Vitur":
+			case "Demonic Brutus":
+			case "Blood Moon":
+			case "Blue Moon":
+			case "Eclipse Moon":
+				return true;
+			case "Duke Sucellus":
+			case "The Leviathan":
+			case "The Whisperer":
+			case "Vardorvis":
+				return m.v != null && m.v.startsWith("Awakened");
+			case "Yama":
+				return m.v != null && m.v.contains("Glyphic"); // any of his contracts
+			default:
+				return false;
+		}
+	}
+
 	/** How strongly demonbane effects work on this demon, in percent (from the wiki DPS calculator). */
 	public int demonbaneVulnerability()
 	{
@@ -382,10 +427,11 @@ public final class Target
 			case "Xarth":
 				return 80;
 			case "Dreadnoth the Jellied":
+			case "Jelly (Dreadnoth)":
 				return 25;
 			case "Yama":
 				return 120;
-			case "Void flare":
+			case "Void Flare":
 				return 200;
 			case "Ice demon":
 				return 115;
@@ -428,7 +474,7 @@ public final class Target
 				baseDef = Math.max(baseDef, s[i]);
 			}
 		}
-		int baseHp = m.tagged("guardian") ? 151 + 99 : s[5];
+		int baseHp = m.tagged("guardian") ? 151 + raid.mining : s[5];
 		int off;
 		int def;
 		int hp;
@@ -573,11 +619,11 @@ public final class Target
 		}
 		switch (m.n)
 		{
-			case "Verzik Vitur":
 			case "Vardorvis":
-				return def; // can't be drained at all
+				return def; // goes down with his HP instead
 			case "Maggot King":
-				return def; // he gets it back after every screech, so a drain doesn't last
+			case "Vanguard":
+				return def; // he gets it back after every screech, they do in their shells: a drain doesn't last
 			case "Doom of Mokhaiotl":
 				return 60;
 			case "Phantom Muspah":
@@ -587,8 +633,9 @@ public final class Target
 			case "Ezekiel":
 			case "Moia":
 			case "Xarth":
-			case "Ocellus":
 				return def * 6 / 10;
+			case "Ocellus":
+				return "Phase 2".equals(m.v) ? 0 : def * 6 / 10; // the Blade itself can be drained completely
 			case "Sotetseg":
 				return 100;
 			case "The Nightmare":

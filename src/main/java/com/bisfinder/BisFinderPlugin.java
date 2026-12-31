@@ -44,6 +44,7 @@ import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -436,6 +437,7 @@ public class BisFinderPlugin extends Plugin
 				req.raid.partyMaxCombat = client.getLocalPlayer().getCombatLevel();
 			}
 			req.raid.partyMaxHp = client.getRealSkillLevel(Skill.HITPOINTS);
+			req.raid.mining = client.getRealSkillLevel(Skill.MINING);
 			Target target = new Target(req.monster, req.reductions, req.raid, req.phase);
 			boolean bankKnown = !bankIds.isEmpty();
 
@@ -932,6 +934,12 @@ public class BisFinderPlugin extends Plugin
 		Set<Integer> ids = new LinkedHashSet<>(bankIds);
 		ids.addAll(idsOf(client.getItemContainer(InventoryID.INV)));
 		ids.addAll(idsOf(client.getItemContainer(InventoryID.WORN)));
+		// arrows or bolts kept inside Dizana's quiver are in none of those
+		int quiverAmmo = client.getVarpValue(VarPlayerID.DIZANAS_QUIVER_TEMP_AMMO);
+		if (quiverAmmo > 0)
+		{
+			ids.add(quiverAmmo);
+		}
 
 		boolean charge = config.assumeCharged();
 		boolean onlyWearable = config.onlyWearable();
@@ -975,6 +983,14 @@ public class BisFinderPlugin extends Plugin
 		}
 		lastSkipped = skipped;
 		lastFromRuneLite = fromRuneLite;
+		if (byStats.values().stream().anyMatch(g -> g.name().contains("blowpipe")))
+		{
+			// darts kept in a blowpipe don't show up anywhere, so offer every kind
+			for (Equip dart : data.blowpipeDarts())
+			{
+				byStats.putIfAbsent(dart.id, Gear.maybeLoaded(dart));
+			}
+		}
 		return new ArrayList<>(byStats.values());
 	}
 
