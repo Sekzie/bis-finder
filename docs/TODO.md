@@ -41,12 +41,17 @@ Plan from the first outside tester's feedback (2026-12-30). Batches in order; ea
 - [ ] Bosses the wiki lists with one max hit for several styles, still on the calculator's formula: Akkha, Ba-Ba's ranged, Doom of
       Mokhaiotl, Glough, Skotizo, The Hueycoatl, The Mimic, Vet'ion and Calvar'ion's magic, Phosani's Nightmare.
 
-### Batch 5: showing it off
-- [x] README rewritten for players: what sets it apart, then a guide with Sarachnis as the example. These notes moved to docs/.
-- [ ] Pictures for it (marked in README.md as "Guide picture 1" to 6), and a new docs/screenshot.png: the current one is v0.3.28.
-
 Not planned: kills per hour with banking, inventory space for switches, speedrun routing. Showing seconds saved lets players
 judge whether a switch is worth its slot.
+
+## Later: finishing the README (not needed for the next Hub update)
+- [ ] Reword the intro in the author's own words. What's there now is a draft.
+- [ ] A new main picture, docs/screenshot.png: a full result. The current one is v0.3.28.
+- [ ] Guide pictures, or a GIF or video instead. Their places are marked in README.md as "Guide picture 1" to 6: the panel just
+      opened, Sarachnis picked, the Goal section, the Boosts section, the full result, and the bank after Show in bank.
+
+## Done after v0.3.46
+- [x] README rewritten for players: what sets it apart, then a guide with Sarachnis as the example. These notes moved to docs/.
 
 ## Done in v0.3.46
 Compared with the wiki's gear tables: 365 comparisons from 350 of its 508 tables. Left out: skilling, free-to-play and pure guides, and setups for several targets at once.
