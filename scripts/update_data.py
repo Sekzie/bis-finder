@@ -278,7 +278,7 @@ def main():
                 raise SystemExit(f"boss_phases.json: {phase_key} has no {', '.join(sorted(missing))} attack")
             attacks = [a for a in attacks if a["p"] in phase["attacks"]]
         unmodelled = phase.get("other", unmodelled)
-        for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("boss", "bo")):
+        for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("skips", "sk"), ("boss", "bo")):
             if field in phase:
                 row[name] = phase[field]
         if attacks:

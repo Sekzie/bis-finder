@@ -1,5 +1,5 @@
 {
-  "_about": "How boss entries that are one part of a longer fight differ, which the wiki calculator's data leaves out (it gives each the boss's full HP and every attack). Checked by hand on the OSRS Wiki's boss and strategy pages, 2027-01-01. Key: name|version, or just the name. hp: [from, to], in % of full HP. picked: the same for a choice in the Fight phase box. attacks: the only styles used there ([] for none). other: what it does instead (shown as not modelled). note: shown with the results. no_kill: it can't be killed there, so no kill time or spec plan is shown. boss: list it with the bosses. part_of: can't be damaged like this, so it isn't listed apart from that version. Left out on purpose: bosses whose entries have HP of their own (Kalphite Queen, Vet'ion, Kephri, Verzik's normal mode, ...), and Maiden's, which already give the HP she has left.",
+  "_about": "How boss entries that are one part of a longer fight differ, which the wiki calculator's data leaves out (it gives each the boss's full HP and every attack). Checked by hand on the OSRS Wiki's boss and strategy pages, 2027-01-01. Key: name|version, or just the name. hp: [from, to], in % of full HP. skips: a mechanic takes this % of full HP off at each of these points, so you don't have to. picked: the same for a choice in the Fight phase box. attacks: the only styles used there ([] for none). other: what it does instead (shown as not modelled). note: shown with the results. no_kill: it can't be killed there, so no kill time or spec plan is shown. boss: list it with the bosses. part_of: can't be damaged like this, so it isn't listed apart from that version. Left out on purpose: bosses whose entries have HP of their own (Kalphite Queen, Vet'ion, Kephri, Verzik's normal mode, ...), and Maiden's, which already give the HP she has left.",
 
   "Abyssal Sire|Phase 1": {"no_kill": true, "attacks": [], "other": ["Tentacles", "Miasma pools", "Spawns"],
     "note": "The Sire can't be killed in this phase: he's healed when it ends. Destroy the four respiratory systems instead (pick Respiratory system for the best gear)."},
@@ -19,10 +19,12 @@
   "Dusk|First form": {"hp": [100, 50]},
   "Dusk|Second form": {"hp": [50, 0]},
 
-  "Elidinis' Warden|Damaged": {"hp": [100, 5]},
+  "Elidinis' Warden|Damaged": {"hp": [100, 5], "skips": {"at": [80, 60, 40, 20], "takes": 5.3},
+    "note": "Counts all four skull sets as cleared: each takes about 5% off the Warden."},
   "Elidinis' Warden|Enraged": {"hp": [25, 0], "note": "Starts at 25% health: the Warden heals 20% when it enrages at 5%."},
   "Elidinis' Warden|Invulnerable": {"part_of": "Damaged"},
-  "Tumeken's Warden|Damaged": {"hp": [100, 5]},
+  "Tumeken's Warden|Damaged": {"hp": [100, 5], "skips": {"at": [80, 60, 40, 20], "takes": 5.3},
+    "note": "Counts all four skull sets as cleared: each takes about 5% off the Warden."},
   "Tumeken's Warden|Enraged": {"hp": [25, 0], "note": "Starts at 25% health: the Warden heals 20% when it enrages at 5%."},
   "Tumeken's Warden|Invulnerable": {"part_of": "Damaged"},
 

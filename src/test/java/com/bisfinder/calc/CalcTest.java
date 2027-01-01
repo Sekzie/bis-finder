@@ -1275,7 +1275,18 @@ public class CalcTest
 		assertEquals(580, phaseHp("Zebak", "Normal", null) + phaseHp("Zebak", "Enraged", null));
 		assertEquals(5250, phaseHp("Ocellus", "Phase 3", "Phase 3") + phaseHp("Ocellus", "Phase 3", "Phase 4 Standard"));
 		// bosses whose health comes back: the Wardens by 20% and hard mode Verzik by 30%, both at 5%
-		assertEquals(836 + 220, phaseHp("Tumeken's Warden", "Damaged", null) + phaseHp("Tumeken's Warden", "Enraged", null));
+		assertEquals(220, phaseHp("Tumeken's Warden", "Enraged", null));
+		// each of the Wardens' four skull sets takes 5.3% (46) off before that
+		for (String warden : new String[]{"Tumeken's Warden", "Elidinis' Warden"})
+		{
+			assertEquals(836 - 4 * 46, phaseHp(warden, "Damaged", null));
+		}
+		Target damaged = new Target(monster("Tumeken's Warden", "Damaged"), null);
+		assertEquals(880, damaged.healthNow());
+		assertEquals("just before the first set", 705, damaged.atHp(damaged.hp - 175).healthNow());
+		assertEquals("and after it", 704 - 46, damaged.atHp(damaged.hp - 176).healthNow());
+		assertEquals("after the last one", 176 - 46, damaged.atHp(176 - 46 - 44).healthNow());
+		assertEquals(45, damaged.atHp(1).healthNow());
 		// (her HP is scaled down to 2,625 for a solo raid)
 		assertEquals(2625, phaseHp("Verzik Vitur", "Normal mode, Phase 3", null));
 		assertEquals(2625 * 130 / 100, phaseHp("Verzik Vitur", "Hard mode, Phase 3", null));

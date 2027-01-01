@@ -89,7 +89,19 @@ public final class Monster
 	public int ws;
 	/** The HP this phase of a fight covers, from and to, in % of full HP. Null for all of it. */
 	public int[] ph;
-	/** The same for each choice in the Fight phase box that covers part of the kill. */
+	/** Parts of this phase's HP that one of the fight's mechanics takes off for you (null for none). */
+	public Skips sk;
+
+	/** HP that goes without you dealing it: the Wardens' skull sets. */
+	public static final class Skips
+	{
+		/** When it happens, in % of full HP, highest first. */
+		public int[] at;
+		/** How much goes each time, in % of full HP. */
+		public double takes;
+	}
+
+	/** The same as {@link #ph} for each choice in the Fight phase box that covers part of the kill. */
 	public Map<String, int[]> pp;
 	/** Something to know about this phase, shown with the results. */
 	public String nt;

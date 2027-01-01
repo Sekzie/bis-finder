@@ -36,6 +36,9 @@ public final class Target
 	public final int fullHp;
 	/** HP the monster still has when this phase ends (0 when it dies). */
 	public final int hpAfter;
+	/** The HP at which a mechanic takes {@link #skipHp} off, highest first (empty for none). */
+	private final int[] skips;
+	private final int skipHp;
 	private final Reductions reductions;
 	private final Raid raid;
 
@@ -140,10 +143,18 @@ public final class Target
 		return hp != fullHp;
 	}
 
-	/** The monster's own HP right now: what's left of this phase, and what it has after it. */
+	/** The monster's own HP right now: what's left of this phase to deal, what it loses by itself, and what it has after it. */
 	int healthNow()
 	{
-		return currentHp + hpAfter;
+		int health = currentHp + hpAfter;
+		for (int i = skips.length - 1; i >= 0; i--)
+		{
+			if (health > skips[i] - skipHp)
+			{
+				health += skipHp; // it hasn't happened yet
+			}
+		}
+		return health;
 	}
 
 	/** The same monster with this much HP left to deal (stats that change during the fight, e.g. Vardorvis, are rescaled). */
@@ -324,7 +335,9 @@ public final class Target
 		fullHp = hpScaled;
 		int[] range = m.pp != null && m.pp.containsKey(this.phase) ? m.pp.get(this.phase) : m.ph;
 		hpAfter = range == null ? 0 : (int) ((long) fullHp * range[1] / 100);
-		hp = range == null ? fullHp : Math.max(1, (int) ((long) fullHp * range[0] / 100) - hpAfter);
+		skips = range == null || m.sk == null ? new int[0] : Arrays.stream(m.sk.at).map(at -> (int) ((long) fullHp * at / 100)).toArray();
+		skipHp = skips.length == 0 ? 0 : (int) (fullHp * m.sk.takes / 100);
+		hp = range == null ? fullHp : Math.max(1, (int) ((long) fullHp * range[0] / 100) - hpAfter - skips.length * skipHp);
 		this.currentHp = currentHp < 0 ? hp : Math.min(hp, currentHp);
 
 		if ("Vardorvis".equals(m.n))
