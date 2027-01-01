@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The Melee prayer setting shows its name again in the settings window
+
 ## 0.3.47
 
 ### Added

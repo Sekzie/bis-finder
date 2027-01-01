@@ -78,6 +78,23 @@ public class BisFinderConfigTest
 			BisFinderConfig.noBoosts(new Old(BisFinderConfig.MeleePrayer.PIETY)));
 	}
 
+	/** RuneLite gives the dropdown its full width first, so a long option hides the setting's name. */
+	@Test
+	public void dropdownOptionsLeaveRoomForTheName()
+	{
+		for (java.lang.reflect.Method m : BisFinderConfig.class.getMethods())
+		{
+			if (!m.getReturnType().isEnum())
+			{
+				continue;
+			}
+			for (Object option : m.getReturnType().getEnumConstants())
+			{
+				assertTrue(m.getName() + ": " + option, option.toString().length() <= 17);
+			}
+		}
+	}
+
 	@Test
 	public void heartsBeatMagicPotionsAtHighLevels()
 	{
