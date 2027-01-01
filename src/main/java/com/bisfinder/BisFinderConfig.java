@@ -106,7 +106,7 @@ public interface BisFinderConfig extends Config
 		AUTO("Auto (best)", 100, 100, 100),
 		NONE("None", 100, 100, 100),
 		/** Ultimate Strength + Incredible Reflexes. A long label pushes the setting's name out of the settings window. */
-		ULTIMATE("15% Atk + Str", 115, 115, 100),
+		ULTIMATE("Ult Str+Inc Reflex", 115, 115, 100),
 		CHIVALRY("Chivalry", 115, 118, 120),
 		PIETY("Piety", 120, 123, 125),
 		ZEAL("Zeal", 125, 128, 125);
@@ -224,7 +224,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@ConfigItem(keyName = "meleePrayer", name = "Melee prayer",
-		description = "Offensive melee prayer. 15% Atk + Str is Ultimate Strength with Incredible Reflexes", position = 8, section = boosts)
+		description = "Offensive melee prayer. Ult Str+Inc Reflex is Ultimate Strength with Incredible Reflexes", position = 8, section = boosts)
 	default MeleePrayer meleePrayer()
 	{
 		return MeleePrayer.AUTO;

@@ -3,6 +3,11 @@ package com.bisfinder;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import java.awt.FontMetrics;
+import java.awt.image.BufferedImage;
+import java.lang.reflect.Method;
+import net.runelite.client.config.ConfigItem;
+import net.runelite.client.ui.FontManager;
 import org.junit.Test;
 
 /** New installs start with boosts on. */
@@ -82,7 +87,9 @@ public class BisFinderConfigTest
 	@Test
 	public void dropdownOptionsLeaveRoomForTheName()
 	{
-		for (java.lang.reflect.Method m : BisFinderConfig.class.getMethods())
+		FontMetrics font = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
+			.getFontMetrics(FontManager.getRunescapeFont());
+		for (Method m : BisFinderConfig.class.getMethods())
 		{
 			if (!m.getReturnType().isEnum())
 			{
@@ -90,7 +97,9 @@ public class BisFinderConfigTest
 			}
 			for (Object option : m.getReturnType().getEnumConstants())
 			{
-				assertTrue(m.getName() + ": " + option, option.toString().length() <= 17);
+				// a settings row is about 222 pixels wide, and the dropdown adds about 34 around its text
+				int width = font.stringWidth(m.getAnnotation(ConfigItem.class).name()) + font.stringWidth(option.toString()) + 34;
+				assertTrue(m.getName() + ": " + option + " is " + width + " wide", width <= 222);
 			}
 		}
 	}
