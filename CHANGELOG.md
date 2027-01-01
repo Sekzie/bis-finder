@@ -4,6 +4,7 @@
 
 ### Fixed
 - The Melee prayer setting shows its name again in the settings window
+- Number boxes cut off long numbers: Max specs showed 10 as 1, and ToA invocation showed 300 as 30
 
 ## 0.3.47
 

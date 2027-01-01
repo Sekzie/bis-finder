@@ -15,6 +15,9 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.FontMetrics;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.ActionListener;
@@ -44,6 +47,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -129,6 +133,8 @@ public class BisFinderPanel extends PluginPanel
 	 * as about 1.3 screen pixels, so 145 here is roughly 190 real pixels.
 	 */
 	private static final int WRAP_WIDTH = 145;
+	/** What a number box needs besides its number, in pixels: the arrows, the borders and a little space. */
+	private static final int SPINNER_EXTRA_WIDTH = 27;
 
 	private final List<Monster> allMonsters;
 	private final ItemManager itemManager;
@@ -188,7 +194,7 @@ public class BisFinderPanel extends PluginPanel
 	private final JCheckBox specPlanner = new JCheckBox("Spec planner", true);
 	private final JSpinner maxSpecs = new JSpinner(new SpinnerNumberModel(SpecPlanner.MAX_SPECS, 1, SpecPlanner.MAX_SPECS, 1));
 	private final JSpinner specEnergy = new JSpinner(new SpinnerNumberModel(100, 0, 100, 5));
-	private final JPanel raidPanel = new JPanel(new GridLayout(0, 4, 4, 2));
+	private final JPanel raidPanel = new JPanel(new GridBagLayout());
 	private final SlotOverridePanel overrides = new SlotOverridePanel();
 	private final JSpinner dwh = spinner(0, 10);
 	private final JSpinner elderMaul = spinner(0, 10);
@@ -398,24 +404,23 @@ public class BisFinderPanel extends PluginPanel
 		}
 
 		raidPanel.setBorder(BorderFactory.createTitledBorder("Raid"));
-		raidPanel.add(small("Party size"));
-		raidPanel.add(partySize);
-		raidPanel.add(small("ToA invo"));
-		raidPanel.add(invocation);
-		raidPanel.add(small("ToA path"));
-		raidPanel.add(pathLevel);
-		raidPanel.add(challengeMode);
+		addNumber(raidPanel, 0, 0, "Party size", partySize);
+		addNumber(raidPanel, 1, 0, "ToA path", pathLevel);
+		addNumber(raidPanel, 0, 1, "ToA invo", invocation);
+		GridBagConstraints cm = new GridBagConstraints();
+		cm.gridx = 2;
+		cm.gridy = 1;
+		cm.gridwidth = 2;
+		cm.anchor = GridBagConstraints.WEST;
+		cm.insets = new Insets(1, 4, 1, 0);
+		raidPanel.add(challengeMode, cm);
 		challengeMode.setToolTipText("Chambers of Xeric challenge mode");
 
-		JPanel reduce = new JPanel(new GridLayout(0, 4, 4, 2));
-		reduce.add(small("DWH hits"));
-		reduce.add(dwh);
-		reduce.add(small("Elder maul"));
-		reduce.add(elderMaul);
-		reduce.add(small("BGS dmg"));
-		reduce.add(bgs);
-		reduce.add(small("Arclight"));
-		reduce.add(arclight);
+		JPanel reduce = new JPanel(new GridBagLayout());
+		addNumber(reduce, 0, 0, "DWH hits", dwh);
+		addNumber(reduce, 1, 0, "Elder maul", elderMaul);
+		addNumber(reduce, 0, 1, "BGS dmg", bgs);
+		addNumber(reduce, 1, 1, "Arclight", arclight);
 
 		JButton go = new JButton("Find BIS Setup");
 		go.setFont(FontManager.getRunescapeBoldFont());
@@ -530,7 +535,7 @@ public class BisFinderPanel extends PluginPanel
 		// [x] Spec planner   Max specs [4] on one line, everything centred on the same middle line; the counter shows
 		// while Spec planner is ticked
 		specPlanner.setFont(FontManager.getRunescapeSmallFont());
-		Dimension spinnerSize = new Dimension(42, maxSpecs.getPreferredSize().height);
+		Dimension spinnerSize = new Dimension(54, maxSpecs.getPreferredSize().height);
 		maxSpecs.setPreferredSize(spinnerSize);
 		maxSpecs.setMaximumSize(spinnerSize);
 		JPanel maxSpecsBox = new JPanel();
@@ -911,6 +916,32 @@ public class BisFinderPanel extends PluginPanel
 	private static JSpinner spinner(int min, int max)
 	{
 		return new JSpinner(new SpinnerNumberModel(0, min, max, 1));
+	}
+
+	/** Adds a label and its number box to a grid with two of them on each line. */
+	private static void addNumber(JPanel grid, int column, int line, String label, JSpinner box)
+	{
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridx = column * 2;
+		c.gridy = line;
+		c.anchor = GridBagConstraints.WEST;
+		c.insets = new Insets(1, column * 8, 1, 4);
+		grid.add(small(label), c);
+
+		// less empty space around the number, so every one fits
+		JFormattedTextField text = ((JSpinner.DefaultEditor) box.getEditor()).getTextField();
+		text.putClientProperty("JTextField.padding", new Insets(0, 2, 0, 2));
+		int digits = String.valueOf(((SpinnerNumberModel) box.getModel()).getMaximum()).length();
+		FontMetrics font = text.getFontMetrics(text.getFont());
+		int widest = "0123456789".chars().map(font::charWidth).max().orElse(0);
+		Dimension size = new Dimension(digits * widest + SPINNER_EXTRA_WIDTH, box.getPreferredSize().height);
+		box.setPreferredSize(size);
+		box.setMinimumSize(size);
+		c.gridx++;
+		c.weightx = 1;
+		c.fill = GridBagConstraints.HORIZONTAL;
+		c.insets = new Insets(1, 0, 1, 0);
+		grid.add(box, c);
 	}
 
 	/** A label in RuneLite's small font. */
