@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.53
 
 ### Changed
 - Boss phases are listed apart, like the Abyssal Sire's, Galvek's and Verzik's in normal and hard mode
