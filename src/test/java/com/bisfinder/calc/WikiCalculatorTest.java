@@ -112,6 +112,9 @@ public class WikiCalculatorTest
 			r.accursed = x[6] == 1;
 		}
 		int hp = c.get("hp").getAsInt();
+		// the wiki calculator always counts all of the HP, also in a phase that covers part of it
+		m.ph = null;
+		m.pp = null;
 		Target t = new Target(m, r, party, c.has("ph") ? c.get("ph").getAsString() : null).atHp(hp);
 
 		PlayerSetup p = player(c);

@@ -162,6 +162,8 @@ public final class Optimizer
 		/** In the Fortis Colosseum: the ammo worn for a ranged switch, and the weapon that fires it (null if none). */
 		public Gear switchAmmo;
 		public Gear switchAmmoFor;
+		/** The monster it's for, in the chosen phase. */
+		public Target target;
 		/** Set when this monster needs protective gear that isn't worn: what's needed and why. */
 		public String protectionMissing;
 		/** The same weapon with gear for the other goal (tankier for Max DPS, else faster), or null if it's no trade. */
@@ -496,7 +498,7 @@ public final class Optimizer
 	/** Whether results include a special attack recommendation. */
 	public void setSpecPlanner(boolean on)
 	{
-		this.specPlanner = on;
+		this.specPlanner = on && !t.base.nk;
 	}
 
 	/** The most special attacks per kill, counting the defence reduction specs already entered. */
@@ -522,6 +524,7 @@ public final class Optimizer
 	{
 		this.p = p;
 		this.t = t;
+		this.specPlanner = !t.base.nk; // no kill to plan specs for
 		hitClose = DefenceCalc.defencesHit(t, true);
 		hitFar = DefenceCalc.defencesHit(t, false);
 		for (Gear g : owned)
@@ -2361,6 +2364,7 @@ public final class Optimizer
 	{
 		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, true);
 		Result result = new Result(group, l, eval, specs(l, group), DpsCalc.timeToKill(l, p, t, eval));
+		result.target = t;
 		result.incoming = DefenceCalc.evaluate(l, p, t, protect, true);
 		if (protection != null)
 		{

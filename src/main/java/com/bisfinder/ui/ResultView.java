@@ -6,6 +6,7 @@ import com.bisfinder.calc.Loadout;
 import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.Slots;
 import com.bisfinder.calc.SpecPlanner;
+import com.bisfinder.calc.Target;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -77,13 +78,26 @@ class ResultView extends JPanel
 				"<html>This setup's DPS once every defence spec at the start of the plan has landed<br>"
 					+ "(for a BGS, averaged over how hard it hits)</html>");
 		}
-		addRow(table, "Avg. TTK", time(r.ttkSeconds), Color.WHITE, true,
-			"Average time to kill from full HP with no specs, accounting for overkill (same method as the wiki calculator)");
+		Target target = r.target;
+		boolean phase = target.partOfKill();
+		String kill = phase ? "phase" : "kill";
+		if (phase)
+		{
+			addRow(table, "Phase HP", target.hp + (target.hp < target.fullHp ? " of " + target.fullHp : ""), Color.WHITE, false,
+				"<html>The HP you deal in this phase. The times, damage taken and spec plan below are for this phase only,<br>"
+					+ "starting it with the spec energy set in the Goal section.</html>");
+		}
+		if (!target.base.nk)
+		{
+			addRow(table, phase ? "Phase time" : "Avg. TTK", time(r.ttkSeconds), Color.WHITE, true,
+				phase ? "Average time to get through this phase with no specs, accounting for overkill"
+					: "Average time to kill from full HP with no specs, accounting for overkill (same method as the wiki calculator)");
+		}
 		if (specs != null)
 		{
-			addRow(table, "TTK with specs", time(specs.ttk), Color.WHITE, false,
-				"<html>Average time to kill using the recommended spec plan: spec time, the chance each spec misses,<br>"
-					+ "and the rest of the kill at whatever Defence is left</html>");
+			addRow(table, phase ? "Time with specs" : "TTK with specs", time(specs.ttk), Color.WHITE, false,
+				"<html>Average time to finish the " + kill + " using the recommended spec plan: spec time, the chance each spec misses,<br>"
+					+ "and the rest of the " + kill + " at whatever Defence is left</html>");
 		}
 		addRow(table, "Max hit", String.valueOf(r.eval.maxHit), ColorScheme.LIGHT_GRAY_COLOR, false, null);
 		addRow(table, "Accuracy", String.format("%.2f%%", r.eval.accuracy * 100), ColorScheme.LIGHT_GRAY_COLOR, false, null);
@@ -106,6 +120,12 @@ class ResultView extends JPanel
 		add(table);
 		add(gap(4));
 		add(left(small(styleText)));
+		if (target.base.nt != null)
+		{
+			JLabel about = small("<html>" + target.base.nt + "</html>");
+			about.setForeground(WARNING);
+			add(left(about));
+		}
 		if (r.protectionMissing != null)
 		{
 			JLabel need = small("<html>Warning: " + r.protectionMissing + "</html>");
@@ -115,8 +135,8 @@ class ResultView extends JPanel
 		if (r.incoming != null && r.incoming.modelled)
 		{
 			double perKill = r.incoming.dps * r.ttkSeconds;
-			JLabel taken = new JLabel(String.format("<html>Damage taken %.3f/s · ~%.0f per kill<br><font color='#a5a5a5'>%s</font></html>",
-				r.incoming.dps, perKill, r.incoming.prayer));
+			JLabel taken = new JLabel(String.format("<html>Damage taken %.3f/s · ~%.0f per %s<br><font color='#a5a5a5'>%s</font></html>",
+				r.incoming.dps, perKill, kill, r.incoming.prayer));
 			taken.setFont(FontManager.getRunescapeSmallFont());
 			taken.setForeground(new Color(0xff, 0x9a, 0x6a));
 			taken.setToolTipText("From the monster's regular attacks only. Active effects says how often it uses each style");
@@ -125,9 +145,9 @@ class ResultView extends JPanel
 			{
 				boolean tankier = r.trade.damage < 0;
 				JLabel trade = small("<html>" + (tankier
-					? String.format("Tankier gear: %.0f less damage per kill, %s", -r.trade.damage, r.trade.seconds < 0.05 ? "no slower"
+					? String.format("Tankier gear: %.0f less damage per %s, %s", -r.trade.damage, kill, r.trade.seconds < 0.05 ? "no slower"
 						: seconds(r.trade.seconds) + " slower")
-					: String.format("Faster gear: %s faster, %.0f more damage per kill", seconds(-r.trade.seconds), r.trade.damage)) + "</html>");
+					: String.format("Faster gear: %s faster, %.0f more damage per %s", seconds(-r.trade.seconds), r.trade.damage, kill)) + "</html>");
 				trade.setForeground(MUTED);
 				trade.setToolTipText("<html>With the same weapon. Set the goal to " + (tankier ? "Balanced" : "Max DPS") + " to see it.</html>");
 				add(left(trade));
@@ -248,17 +268,17 @@ class ResultView extends JPanel
 		}
 		else
 		{
-			String tip = "<html>Every way to spend your spec energy, compared by the time it saves on an average kill.<br>"
+			String tip = "<html>Every way to spend your spec energy, compared by the time it saves on an average " + kill + ".<br>"
 				+ "Each defence spec can miss: misses are counted with their chance.<br>"
 				+ "\"If that lands\" is what the next spec adds after a hit. After a miss it saves about as much as the first.<br>"
 				+ "Starts with the energy set in the Goal section. 10% comes back every 30 seconds (15 with a Lightbearer):<br>"
-				+ "later specs are used as soon as you can, and a % after the time is how many kills last that long.<br>"
+				+ "later specs are used as soon as you can, and a % after the time is how many " + kill + "s last that long.<br>"
 				+ "Your main armour stays on while speccing.<br>"
-				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole kill.</html>";
+				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole " + kill + ".</html>";
 			JLabel top;
 			if (plan.best != null)
 			{
-				StringBuilder details = new StringBuilder("<font color='#ffffff'>Saves " + seconds(plan.saves(plan.best)) + "</font> · kill "
+				StringBuilder details = new StringBuilder("<font color='#ffffff'>Saves " + seconds(plan.saves(plan.best)) + "</font> · " + kill + " "
 					+ clock(plan.best.ttk) + ", not " + clock(plan.noSpecTtk) + steps(plan.best) + later(plan.best)
 					+ "<br>Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best) + extras(plan.best));
 				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
@@ -283,13 +303,13 @@ class ResultView extends JPanel
 				else if (r.pickedForSpecs)
 				{
 					details.append("<br><font color='#ffd040'>Your setup above is picked for this plan: it gives the fastest "
-						+ "average kill, misses included.</font>");
+						+ "average " + kill + ", misses included.</font>");
 				}
 				top = planRow(plan.best, "<font color='#4cd137'>Best:</font> ", details.toString(), itemManager);
 			}
 			else
 			{
-				top = small("<html>No spec speeds this kill up (avg kill " + clock(plan.noSpecTtk) + " either way).</html>");
+				top = small("<html>No spec speeds this " + kill + " up (avg " + kill + " " + clock(plan.noSpecTtk) + " either way).</html>");
 			}
 			top.setToolTipText(tip);
 			add(left(top));

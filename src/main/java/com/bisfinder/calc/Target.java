@@ -12,6 +12,7 @@ public final class Target
 	public final String name;
 	public final int id;
 	public final int size;
+	/** HP to deal: all of it, or a phase's share. */
 	public final int hp;
 	public final int defence;
 	public final int magicLevel;
@@ -29,8 +30,12 @@ public final class Target
 	public final int weaknessPct;
 	/** Tombs of Amascut multiplies the defence roll by (250 + invocation) / 250. */
 	public final int toaInvocation;
-	/** The monster's current HP (full unless set for an HP-by-HP kill time). */
+	/** HP left to deal before the phase (or the kill) is over: {@link #hp} unless set for an HP-by-HP kill time. */
 	public final int currentHp;
+	/** The monster's full HP. {@link #hp} is less than this when a phase covers only part of it. */
+	public final int fullHp;
+	/** HP the monster still has when this phase ends (0 when it dies). */
+	public final int hpAfter;
 	private final Reductions reductions;
 	private final Raid raid;
 
@@ -129,7 +134,19 @@ public final class Target
 		this(m, r, raid, phase, -1);
 	}
 
-	/** The same monster at a given HP (stats that change during the fight, e.g. Vardorvis, are rescaled). */
+	/** Whether this is a phase that covers only part of the monster's HP. */
+	public boolean partOfKill()
+	{
+		return hp != fullHp;
+	}
+
+	/** The monster's own HP right now: what's left of this phase, and what it has after it. */
+	int healthNow()
+	{
+		return currentHp + hpAfter;
+	}
+
+	/** The same monster with this much HP left to deal (stats that change during the fight, e.g. Vardorvis, are rescaled). */
 	public Target atHp(int hp)
 	{
 		return new Target(base, reductions, raid, phase, hp);
@@ -304,7 +321,10 @@ public final class Target
 		int hpScaled = tobScaling(m, skills[5], raid);
 		hpScaled = Math.max(1, toaHp(m, hpScaled, raid));
 		toaInvocation = m.tagged("toa") && !m.tagged("kephriOverlord") ? Math.max(0, raid.toaInvocation) : 0;
-		hp = hpScaled;
+		fullHp = hpScaled;
+		int[] range = m.pp != null && m.pp.containsKey(this.phase) ? m.pp.get(this.phase) : m.ph;
+		hpAfter = range == null ? 0 : (int) ((long) fullHp * range[1] / 100);
+		hp = range == null ? fullHp : Math.max(1, (int) ((long) fullHp * range[0] / 100) - hpAfter);
 		this.currentHp = currentHp < 0 ? hp : Math.min(hp, currentHp);
 
 		if ("Vardorvis".equals(m.n))

@@ -988,7 +988,7 @@ public final class DpsCalc
 		{
 			roll = roll * 133 / 100;
 		}
-		if (wearing("Keris partisan of the sun") && t.isToa() && t.currentHp < t.hp / 4)
+		if (wearing("Keris partisan of the sun") && t.isToa() && t.healthNow() < t.fullHp / 4)
 		{
 			roll = roll * 5 / 4;
 		}
@@ -2581,8 +2581,8 @@ public final class DpsCalc
 		boolean zcb = wearing("Zaryte crossbow");
 		double chance = 0.06 * boltChance();
 		int cap = t.id == GEMSTONE_CRAB_ID ? (zcb ? 66 : 60) : (zcb ? 110 : 100);
-		int dmg = Math.min(cap, t.currentHp * (zcb ? 22 : 20) / 100);
-		note("Ruby bolts (e): Blood Forfeit (" + dmg + " damage at full HP)");
+		int dmg = Math.min(cap, t.healthNow() * (zcb ? 22 : 20) / 100);
+		note("Ruby bolts (e): Blood Forfeit (" + dmg + " damage at " + (t.partOfKill() ? "the start of this phase)" : "full HP)"));
 		return h.withProc(zcb && spec ? 1 : chance, chance, HitDist.single(1.0, dmg));
 	}
 
@@ -2908,7 +2908,7 @@ public final class DpsCalc
 		for (int h = 1; h <= t.hp; h++)
 		{
 			Target at = t.atHp(h);
-			String key = at.defence + "/" + (ruby ? Math.min(501, h) : 0) + "/" + (keris && h < t.hp / 4);
+			String key = at.defence + "/" + (ruby ? Math.min(501, at.healthNow()) : 0) + "/" + (keris && at.healthNow() < t.fullHp / 4);
 			double[] pmf = cache.get(key);
 			if (pmf == null)
 			{

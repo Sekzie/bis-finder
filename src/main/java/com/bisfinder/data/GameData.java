@@ -11,9 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Getter;
 
@@ -86,6 +88,9 @@ public final class GameData
 		}.getType());
 	}
 
+	/** Bosses whose versions are the same fight: before and after a quest, or only another look. */
+	private static final Set<String> SAME_BOSS = new HashSet<>(Arrays.asList("Brutus", "Demonic Brutus", "Dagon'hai Monk", "Me"));
+
 	/** Variant labels joined like "Post-quest / Quest" are only used up to this length. */
 	private static final int MAX_JOINED_LABEL = 30;
 
@@ -113,7 +118,8 @@ public final class GameData
 	 * Merges variants of a monster whose data is identical apart from id and version (e.g. Wyrm "Idle" / "Attacking"),
 	 * so the list only shows variants that really differ. The first variant stays as the entry, with a shorter
 	 * {@link Monster#label} and the saved keys of all of them. Variants are only merged when their special rules match
-	 * too ({@link Target#ruleKey}), and Wilderness / non-Wilderness variants never are.
+	 * too ({@link Target#ruleKey}), and Wilderness / non-Wilderness variants never are. Nor are a boss's: its versions are
+	 * phases or modes, which play differently even when their stats match, apart from a few {@link #SAME_BOSS} ones.
 	 */
 	private static List<Monster> mergeIdentical(Gson gson, List<Monster> all)
 	{
@@ -121,12 +127,20 @@ public final class GameData
 		Map<String, Integer> perName = new HashMap<>();
 		for (Monster m : all)
 		{
+			if (m.po != null)
+			{
+				continue; // can't be damaged: listed as the version it belongs to, below
+			}
 			perName.merge(m.n, 1, Integer::sum);
 			String rules = Target.ruleKey(m);
 			String key;
 			if (rules.startsWith("own:"))
 			{
 				key = rules;
+			}
+			else if (m.bo && !SAME_BOSS.contains(m.n))
+			{
+				key = "boss:" + m.n + "|" + m.key();
 			}
 			else
 			{
@@ -157,6 +171,19 @@ public final class GameData
 				first.label = group.size() == perName.get(first.n) ? "" : mergedLabel(labels);
 			}
 			out.add(first);
+		}
+		for (Monster m : all)
+		{
+			if (m.po != null)
+			{
+				Monster listed = out.stream().filter(o -> o.n.equals(m.n) && m.po.equals(o.v)).findFirst()
+					.orElseThrow(() -> new IllegalStateException("No " + m.n + " (" + m.po + ")"));
+				if (listed.replacedKeys == null)
+				{
+					listed.replacedKeys = new ArrayList<>();
+				}
+				listed.replacedKeys.add(m.key());
+			}
 		}
 		return out;
 	}

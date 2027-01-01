@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** A monster as stored in monsters.json (generated from the OSRS Wiki DPS calculator data). */
@@ -86,6 +87,16 @@ public final class Monster
 	/** Elemental weakness and its severity (%). */
 	public String we;
 	public int ws;
+	/** The HP this phase of a fight covers, from and to, in % of full HP. Null for all of it. */
+	public int[] ph;
+	/** The same for each choice in the Fight phase box that covers part of the kill. */
+	public Map<String, int[]> pp;
+	/** Something to know about this phase, shown with the results. */
+	public String nt;
+	/** It can't be killed in this phase, so there's no kill time. */
+	public boolean nk;
+	/** Set when it can't be damaged like this: the version it's a moment of, which is listed instead. */
+	public String po;
 
 	/**
 	 * Variant label shown when other variants with identical stats were merged into this entry ("" for none).
@@ -94,6 +105,8 @@ public final class Monster
 	public transient String label;
 	/** Saved-selection keys ({@link #key()}) of the variants merged into this entry, this one included. */
 	public transient List<String> mergedKeys;
+	/** Saved-selection keys of versions that can't be damaged ({@link #po}), so this entry is listed instead (null for none). */
+	public transient List<String> replacedKeys;
 
 	/** Wiki monster attribute, e.g. "demon", "undead", "dragon", "flying". */
 	public boolean has(String attribute)
@@ -156,7 +169,7 @@ public final class Monster
 		return id + "|" + (v == null ? "" : v);
 	}
 
-	/** "Same stats as: Phase 1, Phase 2, Phase 3 (stage 1)" for an entry that merges variants, else null. */
+	/** "Same stats as: Attacking, Idle" for an entry that merges variants, else null. */
 	public String mergedNote()
 	{
 		if (mergedKeys == null)
@@ -175,7 +188,8 @@ public final class Monster
 	/** Whether a saved selection points at this entry, or at a variant merged into it. */
 	public boolean matches(String savedKey)
 	{
-		return key().equals(savedKey) || (mergedKeys != null && mergedKeys.contains(savedKey));
+		return key().equals(savedKey) || (mergedKeys != null && mergedKeys.contains(savedKey))
+			|| (replacedKeys != null && replacedKeys.contains(savedKey));
 	}
 
 	@Override

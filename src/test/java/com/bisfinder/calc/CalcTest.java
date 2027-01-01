@@ -6,9 +6,11 @@ import com.bisfinder.data.Monster;
 import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -1222,30 +1224,134 @@ public class CalcTest
 	}
 
 	@Test
-	public void variantsWithTheSameRulesMergeToo()
+	public void bossPhasesAreListedApart()
 	{
-		List<String> sire = new ArrayList<>();
-		int araxxor = 0;
+		assertEquals(Arrays.asList("Abyssal Sire (Phase 1)", "Abyssal Sire (Phase 2)", "Abyssal Sire (Phase 3 (stage 1))",
+			"Abyssal Sire (Phase 3 (stage 2))"), listed("Abyssal Sire"));
+		assertEquals(Arrays.asList("TzKal-Zuk (Enraged)", "TzKal-Zuk (Normal)"), listed("TzKal-Zuk"));
+		assertEquals(4, listed("Galvek").size());
+		assertEquals(9, listed("Verzik Vitur").size());
+		// the same fight before and after the quest, and look-alikes that aren't bosses, are still listed once
+		assertEquals(Arrays.asList("Brutus (Charging)", "Brutus (Post-quest / Quest)"), listed("Brutus"));
+		assertEquals(Collections.singletonList("Wyrm"), listed("Wyrm"));
+		assertEquals("Same stats as: Attacking, Idle", monster("Wyrm", "Idle").mergedNote());
 		for (Monster m : data.getMonsters())
 		{
-			if (m.n.equals("Abyssal Sire"))
-			{
-				sire.add(m.displayName());
-			}
-			if (m.n.equals("Araxxor"))
-			{
-				araxxor++;
-			}
+			assertTrue(m.displayName(), !m.bo || m.mergedKeys == null
+				|| Arrays.asList("Brutus", "Demonic Brutus", "Dagon'hai Monk", "Me").contains(m.n));
 		}
-		System.out.println("Sire entries: " + sire);
-		// phases 1, 2 and 3 (stage 1) share stats and the Standard / Transition phase list; stage 2 has other defences
-		assertEquals(2, sire.size());
-		assertTrue(sire.contains("Abyssal Sire (Phase 1 / 2 / 3 (stage 1))"));
-		assertTrue(sire.contains("Abyssal Sire (Phase 3 (stage 2))"));
-		assertNotNull(monster("Abyssal Sire", "Phase 2"));
-		assertEquals("Same stats as: Phase 1, Phase 2, Phase 3 (stage 1)", monster("Abyssal Sire", "Phase 2").mergedNote());
-		assertEquals(null, monster("Abyssal Sire", "Phase 3 (stage 2)").mergedNote());
-		assertTrue(araxxor >= 1);
+		// a moment when it can't be damaged isn't listed, and a saved choice of it still finds the boss
+		for (String warden : new String[]{"Tumeken's Warden", "Elidinis' Warden"})
+		{
+			assertEquals(Arrays.asList(warden + " (Active)", warden + " (Core-ejected)", warden + " (Damaged)", warden + " (Enraged)"),
+				listed(warden));
+		}
+		assertTrue(monster("Tumeken's Warden", "Damaged").matches("11764|Invulnerable"));
+		assertFalse(monster("Tumeken's Warden", "Enraged").matches("11764|Invulnerable"));
+	}
+
+	private static List<String> listed(String name)
+	{
+		return data.getMonsters().stream().filter(m -> m.n.equals(name)).map(Monster::displayName).collect(Collectors.toList());
+	}
+
+	private static int phaseHp(String name, String version, String picked)
+	{
+		return new Target(monster(name, version), null, null, picked).hp;
+	}
+
+	@Test
+	public void phasesCoverTheirShareOfTheHp()
+	{
+		for (String head : new String[]{"Serpentine", "Electric", "Fire", "Extinguished"})
+		{
+			assertEquals(275, phaseHp("Alchemical Hydra", head, null));
+		}
+		// phases that follow each other add up to the whole boss
+		assertEquals(425, phaseHp("Abyssal Sire", "Phase 2", null) + phaseHp("Abyssal Sire", "Phase 3 (stage 1)", null)
+			+ phaseHp("Abyssal Sire", "Phase 3 (stage 2)", null));
+		assertEquals(2500, phaseHp("Yama", "Normal", null) + phaseHp("Yama", "Phase 3", null));
+		assertEquals(1200, phaseHp("TzKal-Zuk", "Normal", null) + phaseHp("TzKal-Zuk", "Enraged", null));
+		assertEquals(580, phaseHp("Zebak", "Normal", null) + phaseHp("Zebak", "Enraged", null));
+		assertEquals(5250, phaseHp("Ocellus", "Phase 3", "Phase 3") + phaseHp("Ocellus", "Phase 3", "Phase 4 Standard"));
+		// bosses whose health comes back: the Wardens by 20% and hard mode Verzik by 30%, both at 5%
+		assertEquals(836 + 220, phaseHp("Tumeken's Warden", "Damaged", null) + phaseHp("Tumeken's Warden", "Enraged", null));
+		// (her HP is scaled down to 2,625 for a solo raid)
+		assertEquals(2625, phaseHp("Verzik Vitur", "Normal mode, Phase 3", null));
+		assertEquals(2625 * 130 / 100, phaseHp("Verzik Vitur", "Hard mode, Phase 3", null));
+		// a choice in the Fight phase box: Araxxor is enraged for his last quarter
+		assertEquals(1020, phaseHp("Araxxor", null, "Standard"));
+		assertEquals(255, phaseHp("Araxxor", null, "Enraged"));
+		// forms with HP of their own keep all of it
+		assertEquals(255, phaseHp("Kalphite Queen", "Airborne", null));
+
+		// raid scaling comes first
+		Target.Raid raid = new Target.Raid();
+		raid.toaInvocation = 300;
+		Target enraged = new Target(monster("Zebak", "Enraged"), null, raid);
+		assertEquals(enraged.fullHp / 4, enraged.hp);
+		assertTrue(enraged.fullHp > 580);
+		// and the kill time is for that HP
+		Loadout whip = wear("Flick", "Abyssal whip");
+		Target fire = new Target(monster("Alchemical Hydra", "Fire"), null);
+		DpsCalc.Eval e = DpsCalc.evaluate(whip, maxed(true), fire, false, true);
+		assertEquals(DpsCalc.timeToKill(e, 275), DpsCalc.timeToKill(whip, maxed(true), fire, e), 1e-9);
+	}
+
+	@Test
+	public void rubyBoltsUseTheHealthTheBossHasLeft()
+	{
+		Loadout l = wear("Rapid", "Armadyl crossbow", "Ruby dragon bolts (e)");
+		// 20% of the health left, up to 100: Galvek starts his last phase with 300 of his 1,200
+		assertTrue(rubyNote(l, "Yama", "Normal").contains("(100 damage at the start of this phase)"));
+		assertTrue(rubyNote(l, "Galvek", "Water").contains("(100 damage at the start of this phase)"));
+		assertTrue(rubyNote(l, "Galvek", "Earth").contains("(60 damage at the start of this phase)"));
+		assertTrue(rubyNote(l, "General Graardor", null).contains("(51 damage at full HP)"));
+		// a stretch at high health does more per attack than the last one, with everything else the same
+		Target water = new Target(monster("Galvek", "Water"), null);
+		Target earth = new Target(monster("Galvek", "Earth"), null);
+		assertEquals(water.hp, earth.hp);
+		DpsCalc.Eval atWater = DpsCalc.evaluate(l, maxed(true), water, false, true);
+		DpsCalc.Eval atEarth = DpsCalc.evaluate(l, maxed(true), earth, false, true);
+		assertTrue(DpsCalc.timeToKill(l, maxed(true), water, atWater) < DpsCalc.timeToKill(l, maxed(true), earth, atEarth));
+	}
+
+	private static String rubyNote(Loadout l, String name, String version)
+	{
+		return String.join("\n", DpsCalc.evaluate(l, maxed(true), new Target(monster(name, version), null), false, true).notes);
+	}
+
+	@Test
+	public void phasesOnlyCountTheAttacksUsedInThem()
+	{
+		Loadout l = wear("Flick", "Abyssal whip");
+		assertTrue(incoming(l, "Abyssal Sire", "Phase 2").modelled);
+		for (String still : new String[]{"Phase 1", "Phase 3 (stage 1)", "Phase 3 (stage 2)"})
+		{
+			assertFalse(still, incoming(l, "Abyssal Sire", still).modelled);
+			assertNotNull(still, monster("Abyssal Sire", still).nt);
+		}
+		// the Sire can't be killed in phase 1, so there's nothing to plan specs for; the systems you do kill are listed
+		String[] owned = {"Abyssal whip", "Dragon claws", "Elder maul"};
+		assertEquals(null, new Optimizer(kit(owned), maxed(true), new Target(monster("Abyssal Sire", "Phase 1"), null))
+			.best(Optimizer.Group.MELEE).specPlan);
+		assertNotNull(new Optimizer(kit(owned), maxed(true), new Target(monster("Abyssal Sire", "Phase 2"), null))
+			.best(Optimizer.Group.MELEE).specPlan);
+		assertTrue(monster("Respiratory system", null).bo);
+		assertEquals(Arrays.asList("melee", "magic"), styles("Galvek", "Fire"));
+		assertEquals(Arrays.asList("ranged", "magic"), styles("Galvek", "Water"));
+		assertEquals(Arrays.asList("ranged", "magic"), styles("Maggot King", "Far"));
+		assertEquals(Collections.singletonList("melee"), styles("Maggot King", "Nearby"));
+	}
+
+	private static DefenceCalc.Incoming incoming(Loadout l, String name, String version)
+	{
+		return DefenceCalc.evaluate(l, maxed(true), new Target(monster(name, version), null), DefenceCalc.Protect.AUTO, true);
+	}
+
+	private static List<String> styles(String name, String version)
+	{
+		return monster(name, version).ak.stream().map(a -> a.p).distinct().collect(Collectors.toList());
 	}
 
 	@Test
@@ -2016,10 +2122,11 @@ public class CalcTest
 		assertTrue(taken(far, mithril, DefenceCalc.Protect.NONE).notes.toString().contains("ranged 60%, magic 40%"));
 		assertEquals(taken(close, mithril, DefenceCalc.Protect.NONE).dps, taken(close, mithril, DefenceCalc.Protect.RANGED).dps, 1e-9);
 		// prayer only takes part of these away
-		Object[][] through = {{"Abyssal Sire", 26.0 / 66}, {"Vardorvis", 0.25}, {"Callisto", 0.5}, {"Mad Angel", 5.0 / 31}};
+		Object[][] through = {{"Abyssal Sire", 26.0 / 66, "Phase 2"}, {"Vardorvis", 0.25, null}, {"Callisto", 0.5, null},
+			{"Mad Angel", 5.0 / 31, null}};
 		for (Object[] b : through)
 		{
-			Target t = new Target(monster((String) b[0], null), null);
+			Target t = new Target(monster((String) b[0], (String) b[2]), null);
 			double open = taken(close, t, DefenceCalc.Protect.NONE).dps;
 			assertTrue(b[0] + " " + open, open > 1.5);
 			assertEquals((String) b[0], (double) b[1], taken(close, t, DefenceCalc.Protect.MELEE).dps / open, 1e-9);

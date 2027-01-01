@@ -5,6 +5,7 @@ Sources:
     (github.com/weirdgloop/osrs-dps-calc, cdn/json), which are built from the OSRS Wiki.
   * Boss list: the OSRS Wiki's Category:Bosses.
   * Boss max hits the calculator's data leaves out: boss_hits.json, checked by hand on the wiki.
+  * The HP and attacks of boss phases: boss_phases.json, checked by hand on the wiki too.
 
 Run:  python scripts/update_data.py
 """
@@ -21,6 +22,7 @@ OUT = Path(__file__).resolve().parent.parent / "src/main/resources/com/bisfinder
 
 # Max hits checked by hand on the wiki, for bosses the calculator's data gets wrong
 BOSS_HITS = json.loads((Path(__file__).resolve().parent / "boss_hits.json").read_text(encoding="utf-8"))
+BOSS_PHASES = json.loads((Path(__file__).resolve().parent / "boss_phases.json").read_text(encoding="utf-8"))
 
 # What an uncharged, inactive or worn-out item turns into once it's charged or repaired (the first version that exists)
 CHARGED = ["Charged", "Active", "Activated", "New"]
@@ -199,6 +201,12 @@ def apply_boss_hits(name, version, attacks):
     return out, key
 
 
+def phase_of(name, version):
+    """This monster's entry in boss_phases.json, and its key (None if it has none)."""
+    key = next((k for k in (f"{name}|{version}", name) if k in BOSS_PHASES), None)
+    return BOSS_PHASES.get(key, {}), key
+
+
 # Ornamented items the calculator's alias list leaves out: Deadman dark bow and toxic staff of the dead.
 EXTRA_ALIASES = {29611: 11235, 33036: 12904, 33035: 12902}
 
@@ -242,7 +250,7 @@ def main():
             row["am"] = ammo[e["id"]]
         eq_out.append(row)
 
-    mon_out, seen, hits_used = [], set(), set()
+    mon_out, seen, hits_used, phases_used = [], set(), set(), set()
     for m in monsters:
         s, d, off = m["skills"], m["defensive"], m.get("offensive", {})
         if not s.get("hp"):
@@ -262,6 +270,17 @@ def main():
         attacks, unmodelled = parse_attacks(m)
         attacks, key = apply_boss_hits(m["name"], m.get("version") or "", attacks)
         hits_used.add(key)
+        phase, phase_key = phase_of(m["name"], m.get("version") or "")
+        phases_used.add(phase_key)
+        if "attacks" in phase:
+            missing = set(phase["attacks"]) - {a["p"] for a in attacks}
+            if missing:
+                raise SystemExit(f"boss_phases.json: {phase_key} has no {', '.join(sorted(missing))} attack")
+            attacks = [a for a in attacks if a["p"] in phase["attacks"]]
+        unmodelled = phase.get("other", unmodelled)
+        for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("boss", "bo")):
+            if field in phase:
+                row[name] = phase[field]
         if attacks:
             row["ak"] = attacks
             row["spd"] = BOSS_HITS.get(key, {}).get("speed") or m.get("speed") or 4
@@ -282,6 +301,9 @@ def main():
     unused = {k for k in BOSS_HITS if not k.startswith("_")} - hits_used
     if unused:
         raise SystemExit("boss_hits.json: no such monster: " + ", ".join(sorted(unused)))
+    unused = {k for k in BOSS_PHASES if not k.startswith("_")} - phases_used
+    if unused:
+        raise SystemExit("boss_phases.json: no such monster: " + ", ".join(sorted(unused)))
     mon_out.sort(key=lambda r: (r["n"].lower(), r["v"]))
 
     OUT.mkdir(parents=True, exist_ok=True)

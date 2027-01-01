@@ -17,7 +17,9 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
 **Actions** tab:
 
 - It refreshes the data with `scripts/update_data.py`. If anything changed, it runs the tests and opens a pull request
-  listing the added and changed items and monsters.
+  listing the added and changed items and monsters. What the calculator's data gets wrong or leaves out is corrected by
+  hand, from the wiki's boss pages: max hits in `scripts/boss_hits.json`, and each phase's HP and attacks in
+  `scripts/boss_phases.json`. New bosses with phases need an entry there.
 - It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
   those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
 

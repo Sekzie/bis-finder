@@ -1,0 +1,65 @@
+{
+  "_about": "How boss entries that are one part of a longer fight differ, which the wiki calculator's data leaves out (it gives each the boss's full HP and every attack). Checked by hand on the OSRS Wiki's boss and strategy pages, 2027-01-01. Key: name|version, or just the name. hp: [from, to], in % of full HP. picked: the same for a choice in the Fight phase box. attacks: the only styles used there ([] for none). other: what it does instead (shown as not modelled). note: shown with the results. no_kill: it can't be killed there, so no kill time or spec plan is shown. boss: list it with the bosses. part_of: can't be damaged like this, so it isn't listed apart from that version. Left out on purpose: bosses whose entries have HP of their own (Kalphite Queen, Vet'ion, Kephri, Verzik's normal mode, ...), and Maiden's, which already give the HP she has left.",
+
+  "Abyssal Sire|Phase 1": {"no_kill": true, "attacks": [], "other": ["Tentacles", "Miasma pools", "Spawns"],
+    "note": "The Sire can't be killed in this phase: he's healed when it ends. Destroy the four respiratory systems instead (pick Respiratory system for the best gear)."},
+  "Abyssal Sire|Phase 2": {"hp": [100, 50]},
+  "Abyssal Sire|Phase 3 (stage 1)": {"hp": [50, 33], "attacks": [], "other": ["Miasma pools", "Spawns and scions"],
+    "note": "He stops using melee here. Use Protect from Missiles for his spawns."},
+  "Abyssal Sire|Phase 3 (stage 2)": {"hp": [33, 0], "attacks": [], "other": ["Explosion", "Miasma pools", "Spawns and scions"],
+    "note": "He stops using melee here. Use Protect from Missiles for his spawns."},
+
+  "Alchemical Hydra|Serpentine": {"hp": [100, 75]},
+  "Alchemical Hydra|Electric": {"hp": [75, 50]},
+  "Alchemical Hydra|Fire": {"hp": [50, 25]},
+  "Alchemical Hydra|Extinguished": {"hp": [25, 0]},
+
+  "Araxxor": {"picked": {"Enraged": [25, 0]}},
+
+  "Dusk|First form": {"hp": [100, 50]},
+  "Dusk|Second form": {"hp": [50, 0]},
+
+  "Elidinis' Warden|Damaged": {"hp": [100, 5]},
+  "Elidinis' Warden|Enraged": {"hp": [25, 0], "note": "Starts at 25% health: the Warden heals 20% when it enrages at 5%."},
+  "Elidinis' Warden|Invulnerable": {"part_of": "Damaged"},
+  "Tumeken's Warden|Damaged": {"hp": [100, 5]},
+  "Tumeken's Warden|Enraged": {"hp": [25, 0], "note": "Starts at 25% health: the Warden heals 20% when it enrages at 5%."},
+  "Tumeken's Warden|Invulnerable": {"part_of": "Damaged"},
+
+  "Galvek|Fire": {"hp": [100, 75], "attacks": ["melee", "magic"]},
+  "Galvek|Air": {"hp": [75, 50], "attacks": ["ranged", "magic"]},
+  "Galvek|Water": {"hp": [50, 25], "attacks": ["ranged", "magic"]},
+  "Galvek|Earth": {"hp": [25, 0]},
+
+  "Maggot King|Far": {"hp": [100, 65], "attacks": ["ranged", "magic"]},
+  "Maggot King|Nearby": {"hp": [65, 0], "attacks": ["melee"]},
+
+  "Ocellus|Phase 3": {"picked": {"Phase 3": [100, 25], "Phase 3 Untethered": [100, 25], "Phase 4 Standard": [25, 0],
+    "Phase 4 Explosions - With Speed-Up": [25, 0], "Phase 4 Explosions - No Speed-Up": [25, 0]}},
+
+  "Phantom Muspah|Ranged": {"hp": [100, 15]},
+  "Phantom Muspah|Melee": {"hp": [100, 15]},
+  "Phantom Muspah|Teleporting": {"hp": [100, 15]},
+  "Phantom Muspah|Post-shield": {"hp": [15, 0]},
+  "Phantom Muspah|Ranged (Quest)": {"hp": [100, 15]},
+  "Phantom Muspah|Melee (Quest)": {"hp": [100, 15]},
+  "Phantom Muspah|Teleporting (Quest)": {"hp": [100, 15]},
+  "Phantom Muspah|Post-shield (Quest)": {"hp": [15, 0]},
+
+  "Respiratory system": {"boss": true},
+
+  "The Hueycoatl|Shielded": {"part_of": "Normal"},
+
+  "TzKal-Zuk|Normal": {"hp": [100, 20]},
+  "TzKal-Zuk|Enraged": {"hp": [20, 0]},
+
+  "Verzik Vitur|Hard mode, Phase 3": {"hp": [130, 0], "note": "Counts the 30% of her health she heals once at 5%."},
+
+  "Yama|Normal": {"hp": [100, 33]},
+  "Yama|Phase 3": {"hp": [33, 0]},
+  "Yama|Glyphic Attenuation": {"hp": [100, 50]},
+  "Yama|Glyphic Attenuation, Phase 3": {"hp": [50, 0]},
+
+  "Zebak|Normal": {"hp": [100, 25]},
+  "Zebak|Enraged": {"hp": [25, 0]}
+}

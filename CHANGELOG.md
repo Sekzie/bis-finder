@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- Boss phases are listed apart, like the Abyssal Sire's, Galvek's and Verzik's in normal and hard mode
+- Times, damage taken and specs for a boss phase count only that phase's HP, and only the attacks used in it
+
 ### Fixed
 - The Melee prayer setting shows its name again in the settings window
 - Number boxes cut off long numbers: Max specs showed 10 as 1, and ToA invocation showed 300 as 30
