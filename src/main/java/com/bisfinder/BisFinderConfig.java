@@ -257,20 +257,14 @@ public interface BisFinderConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "ancients", name = "Ancient Magicks", description = "Consider Ancient spells (Barrage, Blitz...)", position = 13, section = unlocks)
+	@ConfigItem(keyName = "ancients", name = "Ancient Magicks", description = "Use Ancient spells (Barrage, Blitz...) once you've done Desert Treasure I, which is checked for you", position = 13, section = unlocks)
 	default boolean ancients()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "arceuus", name = "Arceuus spellbook", description = "Consider Demonbane and Grasp spells", position = 14, section = unlocks)
+	@ConfigItem(keyName = "arceuus", name = "Arceuus spellbook", description = "Use Demonbane and Grasp spells. Most need A Kingdom Divided, which is checked for you", position = 14, section = unlocks)
 	default boolean arceuus()
-	{
-		return true;
-	}
-
-	@ConfigItem(keyName = "kandarinDiary", name = "Kandarin hard diary", description = "+10% enchanted bolt proc chance", position = 15, section = unlocks)
-	default boolean kandarinDiary()
 	{
 		return true;
 	}

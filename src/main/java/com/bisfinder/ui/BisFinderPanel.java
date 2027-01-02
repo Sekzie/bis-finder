@@ -209,6 +209,8 @@ public class BisFinderPanel extends PluginPanel
 	private JPanel taskRow;
 	/** The current Slayer task's name, or null. */
 	private String task;
+	/** True while the status line talks about the task's monsters: it goes once you search for something. */
+	private boolean taskStatus;
 	/** True while the monster list shows only the ones that count for the task. */
 	private boolean onlyTask;
 	private final JSpinner dwh = spinner(0, 10);
@@ -300,6 +302,7 @@ public class BisFinderPanel extends PluginPanel
 			public void insertUpdate(DocumentEvent e)
 			{
 				onlyTask = false;
+				clearTaskStatus();
 				filter();
 			}
 
@@ -456,6 +459,7 @@ public class BisFinderPanel extends PluginPanel
 				setStatus("Pick a monster first.");
 				return;
 			}
+			clearTaskStatus();
 			Request r = new Request();
 			r.monster = m;
 			r.onTask = onTask.isSelected();
@@ -562,7 +566,7 @@ public class BisFinderPanel extends PluginPanel
 		minDpsRow.setVisible(false);
 		goalPanel.add(row("Protecting", protect));
 		weaponSwitch.setToolTipText("<html>Also find the best weapon of this style to swap to in each setup's armour,<br>"
-			+ "e.g. Ranged for shooting the Abyssal Sire's tentacles before meleeing it</html>");
+			+ "e.g. Ranged for shooting the Abyssal Sire's respiratory systems before meleeing it</html>");
 		goalPanel.add(row("Weapon switch", weaponSwitch));
 		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec energy (defence specs,<br>"
 			+ "damage specs or both), counting the chance each spec misses. With Max DPS it also picks one setup for<br>"
@@ -800,6 +804,15 @@ public class BisFinderPanel extends PluginPanel
 		filter();
 		monsterBox.setSelectedItem(SlayerTask.first(task, covered));
 		setStatus(covered.size() == 1 ? "" : covered.size() + " monsters count for your task. Pick another in the Monster list if you like.");
+		taskStatus = true;
+	}
+
+	private void clearTaskStatus()
+	{
+		if (taskStatus)
+		{
+			setStatus("");
+		}
 	}
 
 	/** What the result tabs' "Show in bank" and "Inventory Setups" buttons do. */
@@ -1562,6 +1575,7 @@ public class BisFinderPanel extends PluginPanel
 	/** The status line under the button (bank state, skipped items, ...). */
 	public void setStatus(String text)
 	{
+		taskStatus = false;
 		// wrapped to the panel width so long messages don't run off the side
 		status.setText(text == null || text.trim().isEmpty() ? " "
 			: "<html><div style='width:" + WRAP_WIDTH + "px'>" + text + "</div></html>");

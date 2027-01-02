@@ -1,6 +1,6 @@
 # A maxed account with close to everything. One item per line or separated by commas, named as on the wiki.
 levels: attack 99, strength 99, defence 99, ranged 99, magic 99, prayer 99, hitpoints 99, mining 99, slayer 99, agility 99
-unlocked: knight waves, zeal, rigour, deadeye, augury, mystic vigour
+unlocked: knight waves, zeal, rigour, deadeye, augury, mystic vigour, ancient magicks, arceuus spells, kandarin hard diary
 
 Scythe of Vitur, Osmumten's fang, Soulreaper axe, Noxious halberd, Inquisitor's mace, Ghrazi rapier, Blade of Saeldor (c), Obligator, Abyssal whip, Abyssal bludgeon
 Dragon hunter lance, Emberlight, Avernic defender, Elysian spirit shield, Dragonfire shield, Mirror shield, Earmuffs, Nose peg

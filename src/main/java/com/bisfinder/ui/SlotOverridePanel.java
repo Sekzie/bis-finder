@@ -138,7 +138,7 @@ class SlotOverridePanel extends JPanel
 			{
 				ammoEverywhere.setFont(FontManager.getRunescapeSmallFont());
 				ammoEverywhere.setToolTipText("<html>Keep the fixed ammo in the ammo slot on Melee and Magic too (and with bows "
-					+ "that fire nothing),<br>so a weapon switch is ready, e.g. shooting the Abyssal Sire's tentacles.</html>");
+					+ "that fire nothing),<br>so a weapon switch is ready, e.g. shooting the Abyssal Sire's respiratory systems.</html>");
 				ammoEverywhere.addActionListener(e ->
 				{
 					pending.remove(AMMO_EVERYWHERE_KEY);

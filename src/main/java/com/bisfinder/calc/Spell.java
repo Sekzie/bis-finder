@@ -143,11 +143,23 @@ public enum Spell
 		return out;
 	}
 
+	/** All Arceuus combat spells but the weakest two come with the quest A Kingdom Divided (OSRS Wiki). */
+	boolean needsKingdomDivided()
+	{
+		return book == Book.ARCEUUS && this != GHOSTLY_GRASP && this != INFERIOR_DEMONBANE;
+	}
+
 	/**
 	 * Spells worth trying: for each element / spell family, the strongest one the player can cast. (Weaker ones are only
 	 * better with the Twinflame staff and Chaos gauntlets: see {@link #strongestOf}.)
 	 */
 	public static List<Spell> candidates(int magicLevel, boolean ancients, boolean arceuus)
+	{
+		return candidates(magicLevel, ancients, arceuus, true);
+	}
+
+	/** As above; without A Kingdom Divided done, only the Arceuus spells that don't need it. */
+	static List<Spell> candidates(int magicLevel, boolean ancients, boolean arceuus, boolean kingdomDivided)
 	{
 		List<Spell> out = new ArrayList<>();
 		String[] families = {"Wind", "Water", "Earth", "Fire", "Smoke", "Shadow", "Blood", "Ice"};
@@ -193,7 +205,7 @@ public enum Spell
 			Spell bestGrasp = null;
 			for (Spell s : values())
 			{
-				if (s.book != Book.ARCEUUS || s.level > magicLevel)
+				if (s.book != Book.ARCEUUS || s.level > magicLevel || (s.needsKingdomDivided() && !kingdomDivided))
 				{
 					continue;
 				}

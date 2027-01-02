@@ -170,7 +170,7 @@ public final class Optimizer
 		public Trade trade;
 		/** A prayer item (blessing) put in the free ammo slot because prayers are on, or null. */
 		public Gear prayerAmmo;
-		/** The weapon to swap to for another style (e.g. a bow for the Abyssal Sire's tentacles), or null. */
+		/** The weapon to swap to for another style (e.g. a bow for the Abyssal Sire's respiratory systems), or null. */
 		public WeaponSwitch weaponSwitch;
 
 		/** Everything worn, slot by slot ({@link Slots} order, nulls for empty slots). */
@@ -864,7 +864,7 @@ public final class Optimizer
 		{
 			boolean gauntlets = bySlot.getOrDefault(Slots.HANDS, new ArrayList<>()).stream().anyMatch(g -> g.name().equals("Chaos gauntlets"));
 			Set<Spell> each = new LinkedHashSet<>(forcedSpellUsable() ? Collections.singletonList(p.spell)
-				: Spell.candidates(p.baseMagic, p.ancients, p.arceuus));
+				: Spell.candidates(p.baseMagic, p.ancients, p.arceuus, p.kingdomDivided));
 			if (gauntlets && !forcedSpellUsable())
 			{
 				each.addAll(Spell.strongestOf(p.baseMagic, "Bolt")); // they add 3 to these
@@ -892,7 +892,8 @@ public final class Optimizer
 		{
 			return false;
 		}
-		if ((s.book == Spell.Book.ANCIENT && !p.ancients) || (s.book == Spell.Book.ARCEUUS && !p.arceuus))
+		if ((s.book == Spell.Book.ANCIENT && !p.ancients) || (s.book == Spell.Book.ARCEUUS && !p.arceuus)
+			|| (s.needsKingdomDivided() && !p.kingdomDivided))
 		{
 			return false;
 		}

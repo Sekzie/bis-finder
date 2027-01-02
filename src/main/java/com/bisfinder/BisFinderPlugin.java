@@ -42,6 +42,8 @@ import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
@@ -708,7 +710,7 @@ public class BisFinderPlugin extends Plugin
 		if (req.spell != null)
 		{
 			out += spellUsable ? ", autocasting " + req.spell.displayName
-				: ", " + req.spell.displayName + " can't be used here (level, spellbook or monster), so the best spell is used";
+				: ", " + req.spell.displayName + " can't be used here (level, quest, settings or monster), so the best spell is used";
 		}
 		if (req.markOfDarkness)
 		{
@@ -790,6 +792,12 @@ public class BisFinderPlugin extends Plugin
 	private boolean unlocked(int varbit)
 	{
 		return client.getVarbitValue(varbit) > 0;
+	}
+
+	/** Whether the player has finished this quest. Client thread only. */
+	private boolean done(Quest quest)
+	{
+		return quest.getState(client) == QuestState.FINISHED;
 	}
 
 	/** Knight Waves training done (needed for Chivalry and Piety). */
@@ -946,10 +954,11 @@ public class BisFinderPlugin extends Plugin
 
 		p.onSlayerTask = req.onTask;
 		p.inWilderness = req.inWilderness;
-		p.kandarinDiary = config.kandarinDiary();
+		p.kandarinDiary = client.getVarbitValue(VarbitID.KANDARIN_DIARY_HARD_COMPLETE) == 1;
 		p.karuulmSafe = client.getVarbitValue(VarbitID.KOUREND_DIARY_ELITE_COMPLETE) == 1;
-		p.ancients = config.ancients();
+		p.ancients = config.ancients() && done(Quest.DESERT_TREASURE_I);
 		p.arceuus = config.arceuus();
+		p.kingdomDivided = done(Quest.A_KINGDOM_DIVIDED);
 		p.spell = req.spell;
 		p.markOfDarkness = req.markOfDarkness;
 		p.charge = req.charge;

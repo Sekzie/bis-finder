@@ -203,10 +203,9 @@ Click RuneLite's wrench and search for **BIS Finder**.
 
 <img src="images/settings.png" width="233" alt="BIS Finder's settings">
 
-Check these once:
+The plugin checks your levels, quests, diaries and prayers for you, so you can leave most of these alone. Change one if you want to:
 
-- **Ancient Magicks** and **Arceuus spellbook:** untick any you haven't unlocked.
-- **Kandarin hard diary:** untick it if you haven't done it.
+- **Ancient Magicks** and **Arceuus spellbook:** untick one if you don't want to use its spells.
 - **Assume items are charged:** uncharged and broken items count as ready to use. Untick it to count them as they are.
 - **Gear stored elsewhere** and **Right-click option:** turn off either one if you don't want it.
 - **Ask before Reset All:** best left on, as *Reset All* clears your Overrides and Never use list too.

@@ -39,6 +39,8 @@ public final class PlayerSetup
 	public boolean karuulmSafe;
 	public boolean ancients = true;
 	public boolean arceuus = true;
+	/** A Kingdom Divided done: most Arceuus combat spells need it. */
+	public boolean kingdomDivided = true;
 	/** Mark of Darkness cast: demonbane spells get +40% accuracy and +25% damage vs demons. */
 	public boolean markOfDarkness;
 	/** Charge cast: god spells hit 10 higher with the matching god cape. */

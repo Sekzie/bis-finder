@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.56
+## 0.3.57
 
 ### Added
 - Never use: right-click an item in your results to leave it out of every setup
@@ -9,6 +9,7 @@
 - Gear in your house, STASH units or grave counts too, with the *Dude, Where's My Stuff?* plugin
 
 ### Changed
+- Checks your quests and diaries for Ancient spells, Arceuus spells and the enchanted bolt bonus, instead of asking you
 - A new monster opens on its best combat style, not the tab you had open before
 - Shorter special attack section: the time each spec takes off the kill, and only specs worth bringing
 - The tankier (or faster) setup is one click away, where the trade is worth a look
@@ -16,6 +17,7 @@
 
 ### Fixed
 - With a big bank, the special attack plan could miss your best weapon, like Dragon claws
+- The note about your Slayer task's monsters goes away once you search for something else
 - *Slayer task* ticks itself for every monster that counts, like Vorkath on a blue dragon task
 
 ## 0.3.53

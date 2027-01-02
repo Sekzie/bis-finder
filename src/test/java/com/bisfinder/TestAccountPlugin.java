@@ -164,7 +164,11 @@ public class TestAccountPlugin extends Plugin
 	static Client pretend(Client real, TestAccount a)
 	{
 		Player me = answer(Player.class, () -> real.getLocalPlayer(), Map.of("getCombatLevel", args -> a.combatLevel()));
+		// a quest's state is asked for with a script, which leaves the answer on the stack: 2 for done, 1 for not started
+		int[] quest = {1};
 		return answer(Client.class, () -> real, Map.of(
+			"runScript", args -> quest[0] = a.quests.contains(((Object[]) args[0])[1]) ? 2 : 1,
+			"getIntStack", args -> quest.clone(),
 			"getRealSkillLevel", args -> a.level((Skill) args[0]),
 			"getItemContainer", args -> null,
 			"getVarpValue", args -> 0,

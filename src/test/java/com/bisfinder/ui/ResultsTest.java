@@ -227,6 +227,7 @@ public class ResultsTest
 			// any other way of picking a monster brings the whole list back
 			panel.find(monster("Sarachnis"));
 			assertEquals("Sarachnis", asked.get(0).monster.n);
+			assertFalse("the task's message goes", all(panel, javax.swing.JLabel.class).stream().anyMatch(l -> String.valueOf(l.getText()).contains("count for your task")));
 		});
 	}
 }

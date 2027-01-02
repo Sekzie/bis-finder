@@ -1,6 +1,6 @@
 # A late-game ironman, levels in the 90s. One item per line or separated by commas, named as on the wiki.
 levels: attack 92, strength 95, defence 90, ranged 94, magic 94, prayer 82, hitpoints 95, mining 85, slayer 92, agility 80
-unlocked: knight waves, rigour, augury
+unlocked: knight waves, rigour, augury, ancient magicks, arceuus spells, kandarin hard diary
 
 Osmumten's fang, Abyssal whip, Abyssal bludgeon, Zombie axe, Noxious halberd, Emberlight, Dragon hunter lance, Dragon defender, Avernic defender
 Slayer helmet (i), Neitiznot faceguard, Bandos chestplate, Bandos tassets, Fighter torso, Primordial boots, Aranea boots, Ferocious gloves, Barrows gloves

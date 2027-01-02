@@ -9,11 +9,14 @@ import static org.junit.Assert.assertTrue;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.PlayerSetup;
+import com.bisfinder.calc.SpellsForTest;
 import com.bisfinder.calc.Target;
 import com.bisfinder.data.Equip;
 import com.bisfinder.data.GameData;
 import com.bisfinder.data.Monster;
+import com.bisfinder.ui.BisFinderPanel;
 import com.google.gson.Gson;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -113,6 +116,46 @@ public class TestAccountTest
 		p.ranged = a.level(Skill.RANGED);
 		p.magic = p.baseMagic = a.level(Skill.MAGIC);
 		return p;
+	}
+
+	/** Spells and the bolt bonus follow what the account has done, and the two spell settings can only turn them off. */
+	@Test
+	public void checksUnlocksByItself() throws Exception
+	{
+		for (String file : new String[]{"early.txt", "late.txt"})
+		{
+			boolean done = file.equals("late.txt");
+			PlayerSetup p = setup(file, new BisFinderConfig()
+			{
+			});
+			assertEquals(file, done, p.ancients);
+			assertEquals(file, done, p.kingdomDivided);
+			assertEquals(file, done, p.kandarinDiary);
+		}
+		PlayerSetup off = setup("late.txt", new BisFinderConfig()
+		{
+			@Override
+			public boolean ancients()
+			{
+				return false;
+			}
+		});
+		assertFalse(off.ancients);
+		assertTrue(off.arceuus);
+		assertTrue(SpellsForTest.arceuus(99, true).containsAll(Arrays.asList("Dark Demonbane", "Undead Grasp")));
+		assertEquals("the two that don't need the quest", Arrays.asList("Inferior Demonbane", "Ghostly Grasp"), SpellsForTest.arceuus(99, false));
+	}
+
+	private static PlayerSetup setup(String file, BisFinderConfig config) throws Exception
+	{
+		Client real = (Client) Proxy.newProxyInstance(TestAccountTest.class.getClassLoader(), new Class<?>[]{Client.class}, (proxy, method, args) ->
+			method.getReturnType() == int.class ? (Object) 0 : null);
+		BisFinderPlugin plugin = new BisFinderPlugin();
+		TestAccountPlugin.set(plugin, "client", TestAccountPlugin.pretend(real, TestAccount.read(file, DATA)));
+		TestAccountPlugin.set(plugin, "config", config);
+		Method m = BisFinderPlugin.class.getDeclaredMethod("playerSetup", BisFinderPanel.Request.class);
+		m.setAccessible(true);
+		return (PlayerSetup) m.invoke(plugin, new BisFinderPanel.Request());
 	}
 
 	@Test

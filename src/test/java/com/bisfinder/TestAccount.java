@@ -10,9 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import net.runelite.api.Quest;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarbitID;
@@ -28,7 +30,9 @@ final class TestAccount
 		"rigour", new int[]{VarbitID.PRAYER_RIGOUR_UNLOCKED, 1},
 		"deadeye", new int[]{VarbitID.PRAYER_DEADEYE_UNLOCKED, 1},
 		"augury", new int[]{VarbitID.PRAYER_AUGURY_UNLOCKED, 1},
-		"mystic vigour", new int[]{VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED, 1});
+		"mystic vigour", new int[]{VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED, 1},
+		"kandarin hard diary", new int[]{VarbitID.KANDARIN_DIARY_HARD_COMPLETE, 1});
+	private static final Map<String, Quest> QUESTS = Map.of("ancient magicks", Quest.DESERT_TREASURE_I, "arceuus spells", Quest.A_KINGDOM_DIVIDED);
 
 	private static final Set<String> NOT_NORMAL = Set.of("Broken", "Locked", "0");
 	private static final Set<String> NORMAL = Set.of("Normal", "Regular", "New", "Undamaged");
@@ -37,6 +41,8 @@ final class TestAccount
 	final Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
 	/** Every unlock's varbit, 0 for the ones this account doesn't have. */
 	final Map<Integer, Integer> varbits = new HashMap<>();
+	/** Ids of the quests this account has done, of the ones above. */
+	final Set<Integer> quests = new HashSet<>();
 	final Set<Integer> items = new LinkedHashSet<>();
 
 	static TestAccount read(String file, GameData data)
@@ -79,6 +85,11 @@ final class TestAccount
 			}
 			else if (kind.equals("unlocked"))
 			{
+				if (QUESTS.containsKey(s))
+				{
+					quests.add(QUESTS.get(s).getId());
+					continue;
+				}
 				int[] u = UNLOCKS.get(s);
 				if (u == null)
 				{
