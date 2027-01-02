@@ -11,6 +11,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.DoubleStream;
 
 /**
  * Recommends how to spend special attack energy over a kill. The energy you start with goes on an opening: every mix of
@@ -23,10 +25,12 @@ import java.util.Set;
 public final class SpecPlanner
 {
 	private static final double SECONDS_PER_TICK = 0.6;
-	/** Damage specs considered for the rest of the bar (the strongest per full bar). */
-	private static final int DAMAGE_OPTIONS = 4;
+	/** Damage specs with this many better ones (see {@link #better}) can't be the best plan or one of its two runners-up. */
+	private static final int TOO_MANY_BETTER = 3;
 	/** The most specs a plan can use in one kill. */
 	public static final int MAX_SPECS = 10;
+	/** A Defence drain no monster has anything left after. */
+	private static final int NO_DEFENCE = 1000;
 	/** Ticks for 10% of special energy to come back: 30 seconds, or 15 with a Lightbearer on (OSRS Wiki). */
 	private static final int REGEN_TICKS = 50;
 	private static final int LIGHTBEARER_REGEN_TICKS = 25;
@@ -46,10 +50,10 @@ public final class SpecPlanner
 	private static final double MIN_PROBABILITY = 1e-6;
 	/** A plan must save at least this many seconds to be recommended over no spec. */
 	private static final double MIN_SAVING = 0.5;
-	/** Likely outcomes are collected from this many of the fastest plans. */
+	/** Likely outcomes are collected from this many of the fastest plans with different defence specs. */
 	private static final int OUTCOME_PLANS = 3;
 	/** At most this many outcomes, each at least this likely. */
-	private static final int MAX_OUTCOMES = 3;
+	private static final int MAX_OUTCOMES = 5;
 	private static final double MIN_OUTCOME_CHANCE = 0.05;
 	/** Plans this close (seconds) are as good as each other. */
 	public static final double NEAR_TIE = 0.5;
@@ -377,8 +381,8 @@ public final class SpecPlanner
 	}
 
 	/**
-	 * Builds every opening (defence specs first, then up to {@link #DAMAGE_OPTIONS} damage specs to fill the energy), adds
-	 * later specs to each, and picks the best plan, two runner-ups using other weapons, and the defence specs not worth using.
+	 * Builds every opening (defence specs first, then damage specs to fill the energy), adds later specs to each, and picks
+	 * the best plan, two runner-ups using other weapons, and the defence specs not worth using.
 	 */
 	private Recommendation run(List<Optimizer.SpecOption> options, int energy)
 	{
@@ -400,9 +404,17 @@ public final class SpecPlanner
 		reducers.removeIf(o -> reducers.stream().anyMatch(other -> other != o && kind(other.weapon, t) == kind(o.weapon, t)
 			&& landChance(specEval(other, start, t.hp)) > landChance(specEval(o, start, t.hp))));
 		damage.sort(Comparator.comparingDouble((Optimizer.SpecOption o) -> -o.perFullBar()));
-		if (damage.size() > DAMAGE_OPTIONS)
+		// the specs nothing beats are tried in every mix; the next best ones only on their own, as they can just be runners-up
+		List<Optimizer.SpecOption> unbeaten = new ArrayList<>();
+		List<Optimizer.SpecOption> runnersUp = new ArrayList<>();
+		List<double[]> worth = worth(damage, start, reducers);
+		for (int i = 0; i < damage.size(); i++)
 		{
-			damage = damage.subList(0, DAMAGE_OPTIONS);
+			int better = better(i, damage, worth);
+			if (better < TOO_MANY_BETTER)
+			{
+				(better == 0 ? unbeaten : runnersUp).add(damage.get(i));
+			}
 		}
 
 		double noSpec = main(start).time(t.hp);
@@ -411,7 +423,12 @@ public final class SpecPlanner
 		for (List<Optimizer.SpecOption> lower : multisets(reducers, energy))
 		{
 			int left = energy - cost(lower);
-			for (List<Optimizer.SpecOption> hit : multisets(damage, left))
+			List<List<Optimizer.SpecOption>> hits = multisets(unbeaten, left);
+			for (Optimizer.SpecOption o : runnersUp)
+			{
+				multisets(Collections.singletonList(o), left).stream().filter(hit -> !hit.isEmpty()).forEach(hits::add);
+			}
+			for (List<Optimizer.SpecOption> hit : hits)
 			{
 				if (lower.size() + hit.size() > maxSpecs)
 				{
@@ -424,11 +441,11 @@ public final class SpecPlanner
 		}
 
 		List<Optimizer.SpecOption> all = new ArrayList<>(reducers);
-		all.addAll(damage);
+		all.addAll(unbeaten);
 		List<Plan> plans = new ArrayList<>();
 		for (List<Optimizer.SpecOption> seq : sequences)
 		{
-			addPlans(plans, evaluate(seq, start, energy), all);
+			addPlans(plans, evaluate(seq, start, energy), all, runnersUp);
 		}
 		plans.sort(Comparator.comparingDouble(pl -> pl.ttk));
 		settleTie(plans);
@@ -474,6 +491,62 @@ public final class SpecPlanner
 			}
 		}
 		return new Recommendation(best, others, noSpec, skipped, outcomes(plans, start));
+	}
+
+	/**
+	 * What one use of each damage spec is worth: its damage and how little time it takes, against the Defence at the start and,
+	 * if you have defence specs, once it's gone.
+	 */
+	private List<double[]> worth(List<Optimizer.SpecOption> damage, Target.Reductions start, List<Optimizer.SpecOption> reducers)
+	{
+		List<Target.Reductions> states = new ArrayList<>(Collections.singletonList(start));
+		if (!reducers.isEmpty())
+		{
+			Target.Reductions gone = start.copy();
+			gone.bgsDamage += NO_DEFENCE;
+			states.add(gone);
+		}
+		List<double[]> out = new ArrayList<>();
+		for (Optimizer.SpecOption o : damage)
+		{
+			out.add(states.stream().flatMapToDouble(r -> DoubleStream.of(
+				branches(o, r, t.hp).stream().mapToDouble(b -> b.prob * b.damage).sum(), -ticks(o, specEval(o, r, t.hp)))).toArray());
+		}
+		return out;
+	}
+
+	/**
+	 * How many of these specs are better than this one: they cost no more energy, take no longer and deal as much or more,
+	 * whatever the monster's Defence. Specs whose damage changes with its HP can't be compared, and a {@link #TIE_LOSER} isn't counted.
+	 */
+	private int better(int i, List<Optimizer.SpecOption> damage, List<double[]> worth)
+	{
+		if (hpDependent.contains(damage.get(i)))
+		{
+			return 0;
+		}
+		int count = 0;
+		for (int j = 0; j < damage.size(); j++)
+		{
+			Optimizer.SpecOption other = damage.get(j);
+			if (j == i || other.cost > damage.get(i).cost || hpDependent.contains(other) || other.weapon.name().equals(TIE_LOSER))
+			{
+				continue;
+			}
+			boolean asGood = true;
+			boolean same = other.cost == damage.get(i).cost;
+			for (int s = 0; s < worth.get(i).length; s++)
+			{
+				asGood &= worth.get(j)[s] >= worth.get(i)[s];
+				same &= worth.get(j)[s] == worth.get(i)[s];
+			}
+			// two that are exactly alike: the first counts as the better one
+			if (asGood && (!same || j < i))
+			{
+				count++;
+			}
+		}
+		return count;
 	}
 
 	/** Moves the fastest plan without a {@link #TIE_LOSER} to the front when it's a near tie with one that needs it. */
@@ -543,14 +616,20 @@ public final class SpecPlanner
 	}
 
 	/** The Defence states the fastest plans most likely end in, other than the starting one. */
-	private static List<Target.Reductions> outcomes(List<Plan> plans, Target.Reductions start)
+	private List<Target.Reductions> outcomes(List<Plan> plans, Target.Reductions start)
 	{
 		Map<String, Target.Reductions> byKey = new HashMap<>();
 		Map<String, Double> chance = new HashMap<>();
-		int counted = Math.min(OUTCOME_PLANS, plans.size());
-		for (int i = 0; i < counted; i++)
+		// plans that only differ in their damage specs leave the same Defence: the fastest of them stands for all
+		Map<List<Optimizer.SpecOption>, Plan> fastest = new LinkedHashMap<>();
+		for (Plan plan : plans)
 		{
-			for (State s : plans.get(i).ends)
+			fastest.putIfAbsent(plan.opening.stream().filter(o -> kind(o.weapon, t).lowersDefence()).collect(Collectors.toList()), plan);
+		}
+		int counted = Math.min(OUTCOME_PLANS, fastest.size());
+		for (Plan plan : fastest.values().stream().limit(counted).collect(Collectors.toList()))
+		{
+			for (State s : plan.ends)
 			{
 				String key = s.r.key();
 				if (!key.equals(start.key()))
@@ -888,15 +967,13 @@ public final class SpecPlanner
 	 * Adds an opening as a plan, with later specs: from its own weapons (one weapon at a time when nothing can be used at
 	 * the start), and from any weapon when that saves clearly more, since it's another weapon to bring.
 	 */
-	private void addPlans(List<Plan> plans, Plan opening, List<Optimizer.SpecOption> all)
+	private void addPlans(List<Plan> plans, Plan opening, List<Optimizer.SpecOption> all, List<Optimizer.SpecOption> runnersUp)
 	{
 		List<List<Optimizer.SpecOption>> choices = new ArrayList<>();
 		if (opening.opening.isEmpty())
 		{
-			for (Optimizer.SpecOption o : all)
-			{
-				choices.add(Collections.singletonList(o));
-			}
+			all.forEach(o -> choices.add(Collections.singletonList(o)));
+			runnersUp.forEach(o -> choices.add(Collections.singletonList(o)));
 		}
 		else
 		{

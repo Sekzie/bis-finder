@@ -16,6 +16,7 @@ import com.bisfinder.data.Monster;
 import com.google.gson.Gson;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.runelite.api.Client;
 import net.runelite.api.Skill;
@@ -58,6 +59,34 @@ public class TestAccountTest
 				assertTrue(boss + ": " + best + " after " + before, best > before * 1.1);
 				before = best;
 			}
+		}
+	}
+
+	/** A cheap, weak spec used to take a place on the planner's list from Dragon claws. */
+	@Test
+	public void worseSpecWeaponsNeverSlowThePlan()
+	{
+		TestAccount maxed = TestAccount.read("maxed.txt", DATA);
+		List<String> worse = Arrays.asList("Dragon halberd", "Dragon longsword", "Dragon mace", "Dragon scimitar", "Saradomin sword");
+		List<Gear> without = gear(maxed);
+		without.removeIf(g -> worse.contains(g.name()));
+		List<Gear> with = new ArrayList<>(without);
+		for (String n : worse)
+		{
+			Equip e = DATA.byName(n);
+			with.add(new Gear(e.id, e.n, e));
+		}
+		// super combat and Piety
+		PlayerSetup boosted = levels(maxed);
+		boosted.attack = boosted.strength = boosted.defence = 118;
+		boosted.meleeAccuracyPct = 120;
+		boosted.meleeStrengthPct = 123;
+		for (String boss : new String[]{"The Maiden of Sugadinti (30% Health) (lvl 940)", "Sarachnis (lvl 318)", "Akkha (lvl 337)"})
+		{
+			Monster m = DATA.getMonsters().stream().filter(x -> x.levelName().equals(boss)).findFirst().orElseThrow(AssertionError::new);
+			Optimizer.Result few = new Optimizer(without, boosted, new Target(m, null)).best(Optimizer.Group.MELEE);
+			Optimizer.Result many = new Optimizer(with, boosted, new Target(m, null)).best(Optimizer.Group.MELEE);
+			assertEquals(boss, few.specPlan.best.ttk, many.specPlan.best.ttk, 0.01);
 		}
 	}
 

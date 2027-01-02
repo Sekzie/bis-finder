@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.55
+## 0.3.56
 
 ### Added
 - Never use: right-click an item in your results to leave it out of every setup
@@ -15,6 +15,7 @@
 - Sarachnis: says when in the kill to use your specs
 
 ### Fixed
+- With a big bank, the special attack plan could miss your best weapon, like Dragon claws
 - *Slayer task* ticks itself for every monster that counts, like Vorkath on a blue dragon task
 
 ## 0.3.53
