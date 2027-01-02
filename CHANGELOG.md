@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.55
 
 ### Added
 - Never use: right-click an item in your results to leave it out of every setup
