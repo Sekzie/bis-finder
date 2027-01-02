@@ -460,6 +460,71 @@ public class CalcTest
 		assertEquals("Primordial boots", r.loadout.get(Slots.FEET).name());
 	}
 
+	/** Quest bosses that only some attacks can hurt, and the same fights in the Nightmare Zone where anything can (OSRS Wiki). */
+	@Test
+	public void onlyTheRightAttacksHurtSomeQuestBosses()
+	{
+		List<Gear> owned = kit("Abyssal whip", "Dragon crossbow", "Diamond bolts (e)", "Kodai wand", "Sanguinesti staff", "Occult necklace",
+			"Amulet of fury", "Elemental amulet", "Chaos gauntlets");
+		for (Object[] x : new Object[][]{{"Salarin the twisted", null, false, false, " Strike"}, {"Slug Prince", null, true, false, null},
+			{"Kamil", null, true, true, "Fire "}, {"Penance Queen", null, false, false, null}, {"Maggot King", "Far", false, true, ""},
+			{"Kamil (Nightmare Zone)", "Hard Mode", true, true, ""}})
+		{
+			String name = (String) x[0];
+			Target t = new Target(monster(name, (String) x[1]), null);
+			Map<Optimizer.Group, Optimizer.Result> r = new HashMap<>();
+			for (Optimizer.Group g : Optimizer.Group.values())
+			{
+				r.put(g, new Optimizer(owned, maxed(true), t).best(g));
+			}
+			assertEquals(name + " melee", x[2], works(r.get(Optimizer.Group.MELEE)));
+			assertEquals(name + " ranged", x[3], works(r.get(Optimizer.Group.RANGED)));
+			assertEquals(name + " magic", x[4] != null, works(r.get(Optimizer.Group.MAGIC)));
+			if (x[4] != null && !((String) x[4]).isEmpty())
+			{
+				assertTrue(name, r.get(Optimizer.Group.MAGIC).loadout.spell.displayName.contains((String) x[4]));
+			}
+			if (name.equals("Salarin the twisted"))
+			{
+				// every Strike that lands does what a Fire Bolt's max hit is at 99 Magic (12), plus 2 from the amulet
+				DpsCalc.Eval e = r.get(Optimizer.Group.MAGIC).eval;
+				assertEquals(14, e.maxHit);
+				assertEquals(e.accuracy * 14 / 3, e.dps, 1e-9);
+			}
+		}
+		// a spell picked by hand that can't hurt him isn't used
+		PlayerSetup p = maxed(true);
+		p.spell = Spell.ICE_BARRAGE;
+		assertFalse(new Optimizer(owned, p, new Target(monster("Kamil", null), null)).forcedSpellUsable());
+	}
+
+	private static boolean works(Optimizer.Result r)
+	{
+		return r != null && r.eval.dps > 0;
+	}
+
+	/** Recipe for Disaster, Dream Mentor and Bouncer's ghost: neither prayers that add damage nor ones that block it (OSRS Wiki). */
+	@Test
+	public void prayersDoNothingInTheFightsThatBanThem()
+	{
+		List<Gear> owned = kit("Abyssal whip", "Amulet of torture", "Bandos chestplate", "Dragon crossbow", "Diamond bolts (e)", "Kodai wand");
+		for (String name : new String[]{"Agrith-Na-Na", "Flambeed", "Karamel", "Dessourt", "Gelatinnoth Mother", "Culinaromancer", "The Inadequacy",
+			"The Everlasting", "The Untouchable", "The Illusive", "Bouncer (ghost)"})
+		{
+			Target t = new Target(monster(name, null), null);
+			for (Optimizer.Group g : Optimizer.Group.values())
+			{
+				Optimizer.Result with = new Optimizer(owned, maxed(true), t).best(g);
+				Optimizer.Result without = new Optimizer(owned, maxed(false), t).best(g);
+				assertEquals(name, without.eval.dps, with.eval.dps, 1e-9);
+				assertEquals(name, DefenceCalc.Protect.NONE, with.incoming.prayer);
+				assertTrue(name, with.incoming.notes.contains("No prayers work in this fight"));
+			}
+		}
+		Target dream = new Target(monster("The Everlasting (Nightmare Zone)", "Hard Mode"), null);
+		assertEquals(DefenceCalc.Protect.MELEE, new Optimizer(owned, maxed(true), dream).best(Optimizer.Group.MELEE).incoming.prayer);
+	}
+
 	@Test
 	public void incomingDamageMatchesHandCalculation()
 	{
@@ -2612,7 +2677,7 @@ public class CalcTest
 		Target maggot = new Target(monster("Maggot King", "Far"), lots);
 		assertEquals(maggot.base.def, maggot.defence);
 		SpecPlanner.Recommendation r = new Optimizer(kit("Abyssal whip", "Elder maul", "Dragon warhammer", "Dragon claws", "Torva platebody"), zeal(),
-			new Target(monster("Maggot King", "Far"), null)).best(Optimizer.Group.MELEE).specPlan;
+			new Target(monster("Maggot King", "Nearby"), null)).best(Optimizer.Group.MELEE).specPlan;
 		assertEquals("Dragon claws", r.best.specs.get(0).weapon.name());
 	}
 

@@ -1,7 +1,7 @@
 package com.bisfinder.calc;
 
 /** The player's levels (after potions), prayers and situational options. */
-public final class PlayerSetup
+public final class PlayerSetup implements Cloneable
 {
 	// Levels after potion boosts.
 	public int attack;
@@ -58,4 +58,21 @@ public final class PlayerSetup
 	public int mining = 99;
 	/** Spell to use with autocast weapons, or null to pick the best one. */
 	public Spell spell;
+
+	/** The same player with no prayers on, for fights where none work. */
+	PlayerSetup withoutPrayers()
+	{
+		try
+		{
+			PlayerSetup off = (PlayerSetup) clone();
+			off.meleeAccuracyPct = off.meleeStrengthPct = off.rangedAccuracyPct = off.rangedStrengthPct = off.magicAccuracyPct = 100;
+			off.meleeDefencePct = off.rangedDefencePct = off.magicDefencePct = off.magicMagicDefencePct = 100;
+			off.magicDamagePrayer = 0;
+			return off;
+		}
+		catch (CloneNotSupportedException e)
+		{
+			throw new AssertionError(e);
+		}
+	}
 }

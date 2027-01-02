@@ -492,7 +492,7 @@ public final class Optimizer
 	public void setGoal(Goal goal, DefenceCalc.Protect protect)
 	{
 		this.goal = goal;
-		this.protect = protect;
+		this.protect = t.noPrayers ? DefenceCalc.Protect.NONE : protect;
 	}
 
 	/** Whether results include a special attack recommendation. */
@@ -522,7 +522,7 @@ public final class Optimizer
 	/** A search over the player's owned gear for one target and set of boosts. */
 	public Optimizer(List<Gear> owned, PlayerSetup p, Target t)
 	{
-		this.p = p;
+		this.p = t.noPrayers ? p.withoutPrayers() : p;
 		this.t = t;
 		this.specPlanner = !t.base.nk; // no kill to plan specs for
 		hitClose = DefenceCalc.defencesHit(t, true);
@@ -869,6 +869,10 @@ public final class Optimizer
 			{
 				each.addAll(Spell.strongestOf(p.baseMagic, "Bolt")); // they add 3 to these
 			}
+			if (t.name.equals("Salarin the twisted"))
+			{
+				each.addAll(Spell.strongestOf(p.baseMagic, "Strike")); // the only spells that hurt him
+			}
 			spells = new ArrayList<>(each);
 			if (!forcedSpellUsable())
 			{
@@ -897,7 +901,7 @@ public final class Optimizer
 		{
 			return false;
 		}
-		if (s.isDemonbane() && !t.has("demon"))
+		if ((s.isDemonbane() && !t.has("demon")) || !DpsCalc.spellHurts(t, s))
 		{
 			return false;
 		}

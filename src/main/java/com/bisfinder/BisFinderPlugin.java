@@ -562,7 +562,7 @@ public class BisFinderPlugin extends Plugin
 					}
 					log.debug("BIS Finder: {} took {} ms over {} items", req.monster.displayName(),
 						System.currentTimeMillis() - start, owned.size());
-					Map<Optimizer.Group, String> assumed = assumptions(req, opt.forcedSpellUsable());
+					Map<Optimizer.Group, String> assumed = assumptions(req, opt.forcedSpellUsable(), target.noPrayers);
 					SwingUtilities.invokeLater(() ->
 					{
 						panel.showResults(req.monster, results, assumed, req.locks);
@@ -616,7 +616,7 @@ public class BisFinderPlugin extends Plugin
 	}
 
 	/** Human-readable list of the boosts and situational settings each style was calculated with. */
-	private Map<Optimizer.Group, String> assumptions(BisFinderPanel.Request req, boolean spellUsable)
+	private Map<Optimizer.Group, String> assumptions(BisFinderPanel.Request req, boolean spellUsable, boolean noPrayers)
 	{
 		List<String> common = new ArrayList<>();
 		common.add(req.onTask ? "on slayer task" : "not on task");
@@ -678,6 +678,13 @@ public class BisFinderPlugin extends Plugin
 		{
 			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced (least damage per kill)"
 				: "max defence (least damage per second), keeping " + req.minDpsPct + "% of max DPS"));
+		}
+		if (noPrayers)
+		{
+			req.meleePrayer = BisFinderConfig.MeleePrayer.NONE;
+			req.rangedPrayer = BisFinderConfig.RangedPrayer.NONE;
+			req.magicPrayer = BisFinderConfig.MagicPrayer.NONE;
+			req.meleeAuto = req.rangedAuto = req.magicAuto = false;
 		}
 		String tail = String.join(", ", common);
 		Map<Optimizer.Group, String> out = new EnumMap<>(Optimizer.Group.class);

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.58
+## 0.3.59
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel
@@ -20,6 +20,9 @@
 - With a big bank, the special attack plan could miss your best weapon, like Dragon claws
 - The note about your Slayer task's monsters goes away once you search for something else
 - *Slayer task* ticks itself for every monster that counts, like Vorkath on a blue dragon task
+- No more setups that can't hurt the boss: Salarin the twisted, the Slug Prince, Kamil, the Penance Queen and the Maggot King from range
+- Recipe for Disaster, Dream Mentor and Bouncer's ghost: no prayers counted, as none work there
+- Newest stats from the wiki, like Bork's and Xarth's health
 
 ## 0.3.53
 

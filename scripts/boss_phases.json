@@ -16,6 +16,8 @@
 
   "Araxxor": {"picked": {"Enraged": [25, 0]}},
 
+  "Barrelchest": {"note": "His attacks turn your prayers off. Switch them back on after each one."},
+
   "Dusk|First form": {"hp": [100, 50]},
   "Dusk|Second form": {"hp": [50, 0]},
 
@@ -33,11 +35,17 @@
   "Galvek|Water": {"hp": [50, 25], "attacks": ["ranged", "magic"]},
   "Galvek|Earth": {"hp": [25, 0]},
 
+  "Glod": {"note": "He can turn your prayers off. Switch them back on when he does."},
+
+  "Ice Troll King": {"note": "Don't use Protect from Melee: he then throws you into the cave wall for very high damage."},
+
   "Maggot King|Far": {"hp": [100, 65], "attacks": ["ranged", "magic"]},
   "Maggot King|Nearby": {"hp": [65, 0], "attacks": ["melee"]},
 
   "Ocellus|Phase 3": {"picked": {"Phase 3": [100, 25], "Phase 3 Untethered": [100, 25], "Phase 4 Standard": [25, 0],
     "Phase 4 Explosions - With Speed-Up": [25, 0], "Phase 4 Explosions - No Speed-Up": [25, 0]}},
+
+  "Penance Queen": {"note": "Only omega eggs from the egg launcher hurt her."},
 
   "Phantom Muspah|Ranged": {"hp": [100, 15]},
   "Phantom Muspah|Melee": {"hp": [100, 15]},

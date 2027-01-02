@@ -89,6 +89,11 @@ public final class DefenceCalc
 	{
 		List<String> notes = explain ? new ArrayList<>() : null;
 		List<Monster.Attack> attacks = t.base.ak;
+		if (t.noPrayers)
+		{
+			protect = Protect.NONE;
+			note(notes, "No prayers work in this fight");
+		}
 		if (notes != null && t.base.um != null && t.base.um.length > 0)
 		{
 			notes.add("Not modelled: " + String.join(", ", t.base.um));

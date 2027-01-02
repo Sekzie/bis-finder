@@ -32,7 +32,7 @@ Leather chaps, Leather cowl, Leather gloves, Leather vambraces, Studded body, Bl
 Blue wizard robe, Desert boots, Desert robe, Desert shirt, Ghostly boots, Ghostly cloak, Ghostly gloves, Ghostly hood, Green cape, Longbow
 Magic staff, Maple longbow, Maple shortbow, Oak longbow, Oak shortbow, Orange cape, Purple cape, Red cape, Shortbow, Staff, Staff of air
 Staff of earth, Staff of fire, Staff of water, Willow longbow, Willow shortbow, Yellow cape, Yew longbow, Yew shortbow, Amulet of accuracy
-Amulet of magic, Boots of lightness, Brown apron, Burning amulet, Butterfly net, Chef's hat, Diamond necklace, Emerald necklace
+Amulet of magic, Boots of lightness, Brown apron, Burning amulet, Insect net, Chef's hat, Diamond necklace, Emerald necklace
 Games necklace, Ghostspeak amulet, Gnome goggles, Gold amulet, Gold necklace, Holy symbol, Ice gloves, Lunar amulet, Lunar boots, Lunar cape
 Necklace of passage, Reinforced goggles, Ruby necklace, Sapphire amulet, Sapphire necklace, Skills necklace, Slayer gloves, Spiny helmet
 White apron, Rune axe, Rune battleaxe, Rune claws, Rune med helm, Angler hat, Farmer's boots, Farmer's jacket, Farmer's strawhat

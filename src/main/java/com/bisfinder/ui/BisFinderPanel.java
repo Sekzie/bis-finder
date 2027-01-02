@@ -1646,7 +1646,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 		if (best == null)
 		{
-			showMessage("No usable setup found for " + m.displayName() + ".");
+			showMessage("No usable setup found for " + m.displayName() + "." + (m.nt == null ? "" : " " + m.nt));
 		}
 		else
 		{

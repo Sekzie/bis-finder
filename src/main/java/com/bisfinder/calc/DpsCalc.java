@@ -2063,6 +2063,33 @@ public final class DpsCalc
 				return true;
 			}
 		}
+		if (type == Type.MAGIC && l.spell != null && !spellHurts(t, l.spell))
+		{
+			return true;
+		}
+		switch (t.name)
+		{
+			case "Salarin the twisted":
+				return type != Type.MAGIC || l.spell == null; // only Strike spells
+			case "Slug Prince":
+				return type == Type.RANGED || damage == Type.MAGIC;
+			case "Kamil":
+				if (damage == Type.MAGIC && l.spell == null)
+				{
+					return true; // only fire spells, no powered staves
+				}
+				break;
+			case "Penance Queen":
+				return true; // only omega eggs, from the egg launcher
+			case "Maggot King":
+				if (melee() && "Far".equals(t.base.v))
+				{
+					return true; // out of reach until 65% health
+				}
+				break;
+			default:
+				break;
+		}
 		if (t.name.equals("Eclipse Moon") && "Clone".equals(t.base.v) && !melee())
 		{
 			return true;
@@ -2096,6 +2123,22 @@ public final class DpsCalc
 			return true;
 		}
 		return !t.has("rat") && ratBoneWeapon();
+	}
+
+	/** Whether this spell can hurt this monster: a few quest bosses only take damage from one kind (OSRS Wiki). */
+	static boolean spellHurts(Target t, Spell s)
+	{
+		switch (t.name)
+		{
+			case "Salarin the twisted":
+				return s.element != null && s.displayName.endsWith(" Strike");
+			case "Kamil":
+				return "fire".equals(s.element);
+			case "Fareed":
+				return "water".equals(s.element);
+			default:
+				return true;
+		}
 	}
 
 	/** Dusk, the Warriors' Guild cyclopes and Xamphur (who prays against it) take no magic damage. */
@@ -2165,6 +2208,14 @@ public final class DpsCalc
 		if (ONE_HIT_IDS.contains(t.id))
 		{
 			splats = new ArrayList<>(Collections.singletonList(HitDist.single(1.0, t.hp)));
+		}
+		else if (t.name.equals("Salarin the twisted"))
+		{
+			// Strikes always do the max hit of your best Bolt spell to him, which only elemental amulets add to
+			int fixed = Math.max(l.spell.maxHit(p.baseMagic), p.baseMagic < Spell.WIND_BOLT.level ? 0 : Spell.WIND_BOLT.maxHit(p.baseMagic))
+				+ (wearing("Elemental amulet", "Amulet of " + l.spell.element) ? 2 : 0);
+			splats = new ArrayList<>(Collections.singletonList(HitDist.single(acc, fixed)));
+			note("Only Strike spells hurt him, and every hit does " + fixed);
 		}
 		else if (t.name.equals("Respiratory system") && usingDemonbane())
 		{

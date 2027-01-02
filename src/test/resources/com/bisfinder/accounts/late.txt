@@ -37,7 +37,7 @@ Leather gloves, Leather vambraces, Studded body, Studded chaps, Battlestaff, Bla
 Blue wizard robe, Desert boots, Desert robe, Desert shirt, Ghostly boots, Ghostly cloak, Ghostly gloves, Ghostly hood, Green cape, Longbow
 Magic staff, Maple longbow, Maple shortbow, Oak longbow, Oak shortbow, Orange cape, Purple cape, Red cape, Shortbow, Staff, Staff of air
 Staff of earth, Staff of fire, Staff of water, Willow longbow, Willow shortbow, Wizard boots, Yellow cape, Yew longbow, Yew shortbow
-Zamorak monk top, Amulet of accuracy, Amulet of defence, Amulet of magic, Boots of lightness, Brown apron, Burning amulet, Butterfly net
+Zamorak monk top, Amulet of accuracy, Amulet of defence, Amulet of magic, Boots of lightness, Brown apron, Burning amulet, Insect net
 Chef's hat, Cooking gauntlets, Diamond necklace, Diamond ring, Emerald necklace, Emerald ring, Facemask, Games necklace, Ghostspeak amulet
 Gnome goggles, Gold amulet, Gold necklace, Gold ring, Ice gloves, Lunar amulet, Lunar boots, Lunar cape, Lunar gloves, Lunar helm
 Lunar legs, Lunar ring, Lunar torso, Necklace of passage, Reinforced goggles, Ring of dueling, Ring of forging, Ring of life, Ring of recoil

@@ -41,6 +41,11 @@ public final class Target
 	private final int skipHp;
 	private final Reductions reductions;
 	private final Raid raid;
+	/** No prayers work in this fight: neither offensive nor protection prayers. */
+	public final boolean noPrayers;
+	/** Recipe for Disaster, Dream Mentor and Bouncer's ghost in A Soul's Bane (OSRS Wiki). They do work in the Nightmare Zone. */
+	private static final Set<String> NO_PRAYERS = new HashSet<>(Arrays.asList("Agrith-Na-Na", "Flambeed", "Karamel", "Dessourt",
+		"Gelatinnoth Mother", "Culinaromancer", "The Inadequacy", "The Everlasting", "The Untouchable", "The Illusive", "Bouncer (ghost)"));
 
 	/**
 	 * Defence-lowering specs that have landed: the ones entered in the panel (assumed to land before the fight), or an
@@ -266,6 +271,7 @@ public final class Target
 			: (phase != null && Arrays.asList(phases).contains(phase) ? phase : phases[0]);
 		base = m;
 		name = m.n;
+		noPrayers = NO_PRAYERS.contains(m.n);
 		id = m.id;
 		size = Math.max(1, m.sz);
 		magicAttack = m.omag;
