@@ -1,6 +1,7 @@
 # A newer account, levels around 60. One item per line or separated by commas, named as on the wiki.
-levels: attack 60, strength 62, defence 60, ranged 61, magic 60, prayer 45, hitpoints 62, mining 60, slayer 55, agility 55
+levels: attack 60, strength 62, defence 60, ranged 61, magic 60, prayer 45, hitpoints 62, mining 60, slayer 55, agility 55, hunter 50, thieving 52
 unlocked:
+quests: Dragon Slayer I, Lost City, Heroes' Quest, Monkey Madness I, The Fremennik Trials, The Fremennik Isles, Death Plateau, Underground Pass
 
 Dragon scimitar, Rune scimitar, Dragon dagger, Dragon mace, Dragon longsword, Rune warhammer, Brine sabre
 Rune defender, Rune kiteshield, Helm of Neitiznot, Warrior helm, Rune full helm, Black mask

@@ -26,6 +26,8 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
   you can dodge), and each phase's HP and attacks in `scripts/boss_phases.json`. New bosses with phases need an entry there.
   How often a monster uses each attack, and what gets through prayer, is at the top of `DefenceCalc`. Monsters that only some
   attacks hurt, and fights with rules of their own (no prayers, only a weapon), are in `scripts/monster_rules.json`.
+  The levels and quests needed to wear an item are read from its wiki page by `scripts/wear_needs.py`. What a page leaves out is
+  in `scripts/wear_needs.json`.
 - It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
   those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
 

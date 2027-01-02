@@ -14,7 +14,10 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import wear_needs
 
 RAW = "https://raw.githubusercontent.com/weirdgloop/osrs-dps-calc/main"
 WIKI = "https://oldschool.runescape.wiki/api.php"
@@ -48,10 +51,10 @@ def fetch(url):
         return r.read().decode("utf-8")
 
 
-def wiki_boss_names():
+def wiki_category(category):
     names, cont = set(), {}
     while True:
-        q = {"action": "query", "list": "categorymembers", "cmtitle": "Category:Bosses",
+        q = {"action": "query", "list": "categorymembers", "cmtitle": "Category:" + category,
              "cmnamespace": 0, "cmlimit": 500, "format": "json", **cont}
         data = json.loads(fetch(WIKI + "?" + urllib.parse.urlencode(q)))
         names |= {m["title"] for m in data["query"]["categorymembers"]}
@@ -61,9 +64,10 @@ def wiki_boss_names():
 
 
 def wiki_pages(names):
-    """Monster name -> the text of its wiki page (redirects followed)."""
+    """Monster or item name -> the text of its wiki page (redirects followed)."""
     found, names = {}, sorted(names)
-    for i in range(0, len(names), 50):
+
+    def load(i):
         q = {"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "format": "json",
              "formatversion": 2, "redirects": 1, "titles": "|".join(names[i:i + 50])}
         data = json.loads(fetch(WIKI + "?" + urllib.parse.urlencode(q)))["query"]
@@ -72,7 +76,16 @@ def wiki_pages(names):
         for name in names[i:i + 50]:
             title = page_of.get(name, name)
             found[name] = pages.get(page_of.get(title, title), "")
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(load, range(0, len(names), 50)))
     return found
+
+
+def quest_names():
+    """Every quest's and miniquest's page title, except the one that's done in parts you can't tell apart by its name."""
+    names = {n for c in ("Quests", "Miniquests", "Free-to-play quests", "Members' quests") for n in wiki_category(c) if "/" not in n}
+    return {n for n in names if not n.startswith("Quest") and n not in ("Miniquests", "Optimal quest guide", "Recipe for Disaster")}
 
 
 def slayer_tasks(text):
@@ -337,7 +350,7 @@ def main():
     for item, base in EXTRA_ALIASES.items():
         aliases.setdefault(item, base)
     ammo = parse_ammo_table(fetch(RAW + "/src/lib/Equipment.ts"))
-    bosses = wiki_boss_names()
+    bosses = wiki_category("Bosses")
     raid_tags = parse_id_lists(fetch(RAW + "/src/lib/constants.ts"))
 
     by_id = {e["id"]: e for e in equipment}
@@ -350,6 +363,7 @@ def main():
                 charged[e["id"]] = match["id"]
                 break
 
+    wear = wear_needs.Reader(wiki_pages({e["name"] for e in equipment}), quest_names())
     eq_out = []
     for e in equipment:
         o, b = e["offensive"], e["bonuses"]
@@ -367,7 +381,13 @@ def main():
             row["ch"] = charged[e["id"]]
         if e["id"] in ammo:
             row["am"] = ammo[e["id"]]
+        for field, value in zip(("rq", "qs", "qb"), wear.needs(e["name"], canon["name"])):
+            if value or (field == "rq" and value is not None):
+                row[field] = value
         eq_out.append(row)
+    readable = sum("rq" in row for row in eq_out)
+    if readable < 0.4 * len(eq_out):
+        raise SystemExit(f"Levels found for only {readable} of {len(eq_out)} items: have the wiki's pages changed?")
 
     pages = wiki_pages({m["name"] for m in monsters})
     boxes = {name: info_boxes(text) for name, text in pages.items()}

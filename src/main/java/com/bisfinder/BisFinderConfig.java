@@ -251,7 +251,7 @@ public interface BisFinderConfig extends Config
 	}
 
 	@ConfigItem(keyName = "onlyWearable", name = "Only gear I can wear",
-		description = "Skip items whose level requirements you don't meet", position = 12, section = unlocks)
+		description = "Skip items you don't have the levels or quests for yet", position = 12, section = unlocks)
 	default boolean onlyWearable()
 	{
 		return true;

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.70
+## 0.3.71
 
 ### Changed
 - *Balanced* now counts the damage you take while you're eating, what your own attacks heal (like the amulet of blood fury), and how fast your food
@@ -17,6 +17,8 @@
   Cave krakens, the Animated Armours and the Nylocas. You'll see what does work instead
 - The Knight Waves and the Champions' Challenge follow the rules of each fight, like no prayers or only melee
 - Ice gloves for melee at Fareed and Flambeed, so you keep hold of your weapon
+- *Only gear I can wear* checks the levels on the wiki for every item, and the quests too, like Dragon Slayer I for a rune platebody. Before, more
+  than 1,000 items slipped through, like god d'hide at 60 Ranged. Battlestaves no longer go missing when your Crafting is too low to make them
 
 ## 0.3.67
 

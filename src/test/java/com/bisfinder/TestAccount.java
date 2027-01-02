@@ -41,7 +41,7 @@ final class TestAccount
 	final Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
 	/** Every unlock's varbit, 0 for the ones this account doesn't have. */
 	final Map<Integer, Integer> varbits = new HashMap<>();
-	/** Ids of the quests this account has done, of the ones above. */
+	/** Ids of the quests this account has done. */
 	final Set<Integer> quests = new HashSet<>();
 	final Set<Integer> items = new LinkedHashSet<>();
 
@@ -82,6 +82,14 @@ final class TestAccount
 			{
 				String[] skill = s.split(" ");
 				levels.put(Skill.valueOf(skill[0].toUpperCase()), Integer.parseInt(skill[1]));
+			}
+			else if (kind.equals("quests"))
+			{
+				Arrays.stream(Quest.values()).filter(q -> s.equals("all") || q.getName().equals(s)).forEach(q -> quests.add(q.getId()));
+				if (!s.equals("all") && !WearNeeds.QUESTS.containsKey(s))
+				{
+					throw new IllegalArgumentException("Unknown quest: " + s);
+				}
 			}
 			else if (kind.equals("unlocked"))
 			{

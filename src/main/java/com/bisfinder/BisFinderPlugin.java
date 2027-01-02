@@ -95,8 +95,6 @@ public class BisFinderPlugin extends Plugin
 {
 	private static final String BANK_KEY = "bankItems";
 	/** The bank tag that shows the setup sent with "Show in bank" (not saved: registered while the plugin runs). */
-	/** Item params holding wear requirements: (skill, level) pairs. */
-	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
 	/** Wiki slot names by RuneLite equipment slot index. */
 	private static final String[] SLOT_NAMES = {"head", "cape", "neck", "weapon", "body", "shield", null, "legs", null,
 		"hands", "feet", null, "ring", "ammo"};
@@ -1050,27 +1048,6 @@ public class BisFinderPlugin extends Plugin
 		return ids;
 	}
 
-	/** Whether the player meets the item's skill requirements. Must run on the client thread. */
-	private boolean canWear(int itemId)
-	{
-		ItemComposition comp = itemManager.getItemComposition(itemId);
-		Skill[] skills = Skill.values();
-		for (int[] pr : REQ_PARAMS)
-		{
-			int skill = comp.getIntValue(pr[0]);
-			int level = comp.getIntValue(pr[1]);
-			if (level <= 1 || skill < 0 || skill >= skills.length)
-			{
-				continue;
-			}
-			if (client.getRealSkillLevel(skills[skill]) < level)
-			{
-				return false;
-			}
-		}
-		return true;
-	}
-
 	/**
 	 * Every wearable item in the bank, inventory and worn equipment (and stored elsewhere, if that's known), one entry per distinct set of stats.
 	 * Must run on the client thread.
@@ -1094,7 +1071,7 @@ public class BisFinderPlugin extends Plugin
 		}
 
 		boolean charge = config.assumeCharged();
-		boolean onlyWearable = config.onlyWearable();
+		WearNeeds needs = config.onlyWearable() ? new WearNeeds(client) : null;
 		int skipped = 0;
 		int fromRuneLite = 0;
 		Map<Integer, Gear> byStats = new LinkedHashMap<>();
@@ -1119,13 +1096,14 @@ public class BisFinderPlugin extends Plugin
 				continue;
 			}
 			Equip stats = charge ? data.charged(e) : e;
-			String name = itemManager.getItemComposition(id).getName();
+			ItemComposition item = itemManager.getItemComposition(id);
+			String name = item.getName();
 			Gear g = atHand.contains(id) ? new Gear(id, name, stats) : Gear.stored(id, name, stats, storedItems.get(id));
 			if (g.slot < 0)
 			{
 				continue;
 			}
-			if (onlyWearable && !canWear(id))
+			if (needs != null && !needs.met(e, item))
 			{
 				skipped++;
 				continue;

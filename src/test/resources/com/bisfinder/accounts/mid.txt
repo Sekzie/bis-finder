@@ -1,6 +1,7 @@
 # A mid-game ironman, levels around 80. One item per line or separated by commas, named as on the wiki.
-levels: attack 80, strength 83, defence 78, ranged 82, magic 82, prayer 74, hitpoints 83, mining 75, slayer 80, agility 70
+levels: attack 80, strength 83, defence 78, ranged 82, magic 82, prayer 74, hitpoints 83, mining 75, slayer 80, agility 70, hunter 70, thieving 70
 unlocked: knight waves, ancient magicks, arceuus spells, kandarin hard diary
+quests: all
 
 Abyssal whip, Zombie axe, Sarachnis cudgel, Dragon scimitar, Arclight, Granite hammer, Leaf-bladed battleaxe, Dual macuahuitl
 Dragon defender, Dragonfire shield, Anti-dragon shield, Mirror shield, Earmuffs, Nose peg

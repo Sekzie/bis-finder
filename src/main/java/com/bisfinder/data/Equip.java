@@ -1,5 +1,7 @@
 package com.bisfinder.data;
 
+import java.util.Map;
+
 /**
  * Stats for one item, as stored in equipment.json (generated from the OSRS Wiki DPS calculator data).
  * Field names are short to keep the bundled JSON small.
@@ -32,6 +34,11 @@ public final class Equip
 	public Integer ch;
 	/** For ranged weapons that fire ammo: the ammo ids it accepts (empty = uses no ammo). */
 	public int[] am;
+	/** Levels needed to wear it, by skill ("Attack"). Empty for none, null when the wiki doesn't say. */
+	public Map<String, Integer> rq;
+	/** Quests to finish, and quests to have started, before you can wear it (null for none). */
+	public String[] qs;
+	public String[] qb;
 	/**
 	 * True for an item missing from the bundled data whose stats came from RuneLite instead (a new release):
 	 * its bonuses count, but any special effect isn't modelled until the data is updated.
