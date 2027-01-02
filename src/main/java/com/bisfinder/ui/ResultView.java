@@ -184,7 +184,7 @@ class ResultView extends JPanel
 		}
 		else if (r.incoming != null)
 		{
-			add(left(small("<html>Damage taken: the wiki has no numbers for this monster</html>")));
+			add(left(small("<html>" + (target.base.pa ? "It doesn't attack you" : "Damage taken: the wiki has no numbers for this monster") + "</html>")));
 		}
 		JLabel assumed = new JLabel("<html>Assumes: " + assumptions + "</html>");
 		assumed.setFont(FontManager.getRunescapeSmallFont());

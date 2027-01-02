@@ -539,7 +539,7 @@ public final class Optimizer
 	/** Whether results include a special attack recommendation. */
 	public void setSpecPlanner(boolean on)
 	{
-		this.specPlanner = on && !t.base.nk;
+		this.specPlanner = on && !t.base.nk && !t.base.ns;
 	}
 
 	/** The most special attacks per kill, counting the defence reduction specs already entered. */
@@ -565,12 +565,12 @@ public final class Optimizer
 	{
 		this.p = t.noPrayers ? p.withoutPrayers() : p;
 		this.t = t;
-		this.specPlanner = !t.base.nk; // no kill to plan specs for
+		this.specPlanner = !t.base.nk && !t.base.ns; // no kill to plan specs for, or none allowed
 		hitClose = DefenceCalc.defencesHit(t, true);
 		hitFar = DefenceCalc.defencesHit(t, false);
 		for (Gear g : owned)
 		{
-			if (g.slot >= 0 && !g.maybeLoaded)
+			if (g.slot >= 0 && !g.maybeLoaded && (g.slot == Slots.WEAPON || !t.base.wo))
 			{
 				bySlot.computeIfAbsent(g.slot, k -> new ArrayList<>()).add(g);
 			}
@@ -911,9 +911,9 @@ public final class Optimizer
 			{
 				each.addAll(Spell.strongestOf(p.baseMagic, "Bolt")); // they add 3 to these
 			}
-			if (t.name.equals("Salarin the twisted"))
+			if (t.base.on != null && Arrays.asList(t.base.on).contains("strike spell"))
 			{
-				each.addAll(Spell.strongestOf(p.baseMagic, "Strike")); // the only spells that hurt him
+				each.addAll(Spell.strongestOf(p.baseMagic, "Strike")); // the only spells that hurt Salarin
 			}
 			spells = new ArrayList<>(each);
 			if (!forcedSpellUsable())

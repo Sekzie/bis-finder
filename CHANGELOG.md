@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.69
+## 0.3.70
 
 ### Changed
 - *Balanced* now counts the damage you take while you're eating, what your own attacks heal (like the amulet of blood fury), and how fast your food
@@ -13,6 +13,10 @@
 - Monsters that follow a pattern now use it, like Venenatis and Spindel swapping style every 8 attacks, so fewer of them show a range
 - Revenants, and a few others, go for the style you aren't praying against
 - *Max defence* at Sarachnis picks tank gear without Aranea boots too
+- Monsters only some attacks can hurt, checked for every monster on the wiki: about 140 no longer get gear that does nothing to them, like Derwen,
+  Cave krakens, the Animated Armours and the Nylocas. You'll see what does work instead
+- The Knight Waves and the Champions' Challenge follow the rules of each fight, like no prayers or only melee
+- Ice gloves for melee at Fareed and Flambeed, so you keep hold of your weapon
 
 ## 0.3.67
 

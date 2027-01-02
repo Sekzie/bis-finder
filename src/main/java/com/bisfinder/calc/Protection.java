@@ -35,13 +35,14 @@ final class Protection
 		String helm = "Slayer helmet";
 		String imbued = "Slayer helmet (i)";
 		add(new Protection(Slots.SHIELD, "a mirror shield or V's shield", "its gaze drains your stats and hits hard", "Mirror shield", "V's shield"),
-			"Basilisk", "Basilisk Knight", "Basilisk Sentinel", "Monstrous basilisk", "Cockatrice", "Cockathrice");
+			"Basilisk", "Basilisk Knight", "Basilisk Sentinel", "Monstrous basilisk", "Cockatrice", "Cockathrice", "Moonlight Cockatrice",
+			"Basilisk (The Fremennik Exiles)", "Monstrous Basilisk (The Fremennik Exiles)", "Basilisk Youngling");
 		add(new Protection(Slots.SHIELD, "an elemental, mind, dragonfire or ancient wyvern shield (or a dragonfire ward)",
 				"its icy breath hits very hard and freezes you", "Elemental shield", "Mind shield", "Dragonfire shield", "Dragonfire ward",
 				"Ancient wyvern shield"),
 			"Skeletal Wyvern", "Long-tailed Wyvern", "Spitting Wyvern", "Taloned Wyvern", "Ancient Wyvern");
 		add(new Protection(Slots.HEAD, "earmuffs or a Slayer helmet", "its scream drains your stats", "Earmuffs", helm, imbued),
-			"Banshee", "Twisted Banshee", "Screaming banshee", "Screaming twisted banshee");
+			"Banshee", "Twisted Banshee", "Screaming banshee", "Screaming twisted banshee", "Ancient Banshee");
 		add(new Protection(Slots.HEAD, "a nose peg or Slayer helmet", "its smell always hits and drains your stats", "Nose peg", helm, imbued),
 			"Aberrant spectre", "Deviant spectre", "Abhorrent spectre", "Repugnant spectre");
 		add(new Protection(Slots.HEAD, "a facemask or Slayer helmet", "its dust or smoke hits you every time and drains your stats", "Facemask", helm,
@@ -49,6 +50,7 @@ final class Protection
 		add(new Protection(Slots.HEAD, "a spiny helmet or Slayer helmet", "it grabs you without one", "Spiny helmet", helm, imbued), "Wall beast");
 		add(new Protection(Slots.HEAD, "reinforced goggles or a Slayer helmet", "you can't kill it without them", "Reinforced goggles", helm, imbued),
 			"Sourhog");
+		add(new Protection(Slots.HEAD, "reinforced goggles", "it spits at you for up to 30 without them", "Reinforced goggles"), "Sourhog (A Porcine of Interest)");
 		add(new Protection(Slots.SHIELD, "a lit bug lantern", "nothing hurts these bugs without one", "Bug lantern"), "Harpie Bug Swarm");
 		add(new Protection(Slots.FEET, "insulated boots", "its shocks hit much harder without them", "Insulated boots"), "Killerwatt");
 		add(new Protection(Slots.HANDS, "slayer gloves", "it diseases and damages you without them", "Slayer gloves"), "Fever spider");
@@ -61,7 +63,12 @@ final class Protection
 		"the Karuulm dungeon's floor burns you, until you finish the elite Kourend & Kebos diary", "Boots of stone", "Boots of Brimstone",
 		"Boots of brimstone", "Granite boots");
 	private static final List<String> KARUULM = Arrays.asList("Wyrm", "Shadow Wyrm", "Drake", "Guardian Drake", "Hydra", "Colossal Hydra",
-		"Alchemical Hydra");
+		"Alchemical Hydra", "Sulphur Lizard");
+
+	/** Up close, these burning warriors make you drop your weapon. From a distance they can't. */
+	private static final Protection DISARMS = new Protection(Slots.HANDS, "ice gloves", "he takes your weapon out of your hands without them",
+		"Ice gloves", "Smiths gloves (i)");
+	private static final List<String> BURNING = Arrays.asList("Fareed", "Fareed (Nightmare Zone)", "Flambeed", "Flambeed (Nightmare Zone)");
 
 	/** Zulrah's snakelings have 1 health, so hitting you once kills them: what the wiki, and Balanced, want in the ring slot. */
 	private static final Protection RECOIL = new Protection(Slots.RING, "a ring of recoil or a ring of suffering with recoil",
@@ -92,6 +99,10 @@ final class Protection
 		if (t.name.equals("Cave horror") || t.name.equals("Cave abomination"))
 		{
 			return prayer == DefenceCalc.Protect.AUTO || prayer == DefenceCalc.Protect.MELEE ? null : HOWL;
+		}
+		if (BURNING.contains(t.name))
+		{
+			return group == Optimizer.Group.MELEE ? DISARMS : null;
 		}
 		if (t.name.equals("Skeletal Wyvern") && group != Optimizer.Group.MELEE)
 		{

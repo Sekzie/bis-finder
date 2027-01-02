@@ -85,7 +85,6 @@ public final class DpsCalc
 	private static final Set<Integer> ALWAYS_MAX_RANGED = ids(11711, 11714, 12815, 11717, 11715, 14179, 14180);
 	private static final Set<Integer> ALWAYS_MAX_MAGIC = ids(11709, 11712, 12816, 14151, 14150, 14179, 14180);
 	private static final Set<Integer> TITAN_ELEMENTAL_IDS = ids(14150, 14151);
-	private static final Set<Integer> TANGLEFOOT_IDS = ids(5848, 5853, 5854, 6291, 6353);
 	/** Monsters where freezing spells land by the player's own magic attack roll: 140+ magic bonus always hits. */
 	private static final Set<Integer> FREEZE_THRESHOLD_IDS = ids(10820, 8366, 10828, 12814, 12815, 12816);
 	/** Xarth's corpse: the same rule with a threshold of 75, and water spells count too. */
@@ -168,12 +167,12 @@ public final class DpsCalc
 	 */
 	public static boolean meleeSpecsCanHit(Monster m)
 	{
-		if (MELEE_IMMUNE_IDS.contains(m.id) || AVIANSIE_IDS.contains(m.id) || GUARDIAN_IDS.contains(m.id)
-			|| TANGLEFOOT_IDS.contains(m.id) || m.has("flying"))
+		if (MELEE_IMMUNE_IDS.contains(m.id) || AVIANSIE_IDS.contains(m.id) || GUARDIAN_IDS.contains(m.id) || m.has("flying"))
 		{
 			return false;
 		}
-		return !m.n.equals("Fire Warrior of Lesarkus") && !m.n.equals("Fareed");
+		List<String> melee = Arrays.asList("melee", "melee attack", "stab", "slash", "crush");
+		return (m.on == null || Arrays.stream(m.on).anyMatch(melee::contains)) && (m.no == null || Arrays.stream(m.no).noneMatch(melee::contains));
 	}
 
 	/**
@@ -190,7 +189,7 @@ public final class DpsCalc
 	private static final List<Set<Integer>> ID_RULES = Arrays.asList(MELEE_IMMUNE_IDS, DUSK_IDS, CYCLOPES_IDS, TEKTON_IDS,
 		GLOWING_CRYSTAL_IDS, GUARDIAN_IDS, OLM_HEAD_IDS, OLM_MELEE_HAND_IDS, OLM_MAGE_HAND_IDS, ICE_DEMON_IDS, AVIANSIE_IDS,
 		VERZIK_P1_IDS, MAGIC_USES_DEFENCE_IDS, NIGHTMARE_TOTEM_IDS, P2_WARDEN_IDS, GUARANTEED_ACCURACY_IDS, ONE_HIT_IDS,
-		ALWAYS_MAX_MELEE, ALWAYS_MAX_RANGED, ALWAYS_MAX_MAGIC, TITAN_ELEMENTAL_IDS, TANGLEFOOT_IDS, FREEZE_THRESHOLD_IDS,
+		ALWAYS_MAX_MELEE, ALWAYS_MAX_RANGED, ALWAYS_MAX_MAGIC, TITAN_ELEMENTAL_IDS, FREEZE_THRESHOLD_IDS,
 		SINGLE_RULE_IDS);
 
 	/**
@@ -2070,57 +2069,13 @@ public final class DpsCalc
 		{
 			return true;
 		}
-		if (t.name.equals("Fire Warrior of Lesarkus") && !(type == Type.RANGED && wearing("Ice arrows")))
-		{
-			return true;
-		}
-		if (t.name.equals("Fareed"))
-		{
-			Gear ammo = l.get(Slots.AMMO);
-			if ((damage == Type.MAGIC && (l.spell == null || !"water".equals(l.spell.element)))
-				|| (type == Type.RANGED && (ammo == null || !ammo.name().contains("arrow"))))
-			{
-				return true;
-			}
-		}
-		if (type == Type.MAGIC && l.spell != null && !spellHurts(t, l.spell))
-		{
-			return true;
-		}
-		switch (t.name)
-		{
-			case "Salarin the twisted":
-				return type != Type.MAGIC || l.spell == null; // only Strike spells
-			case "Slug Prince":
-				return type == Type.RANGED || damage == Type.MAGIC;
-			case "Kamil":
-				if (damage == Type.MAGIC && l.spell == null)
-				{
-					return true; // only fire spells, no powered staves
-				}
-				break;
-			case "Penance Queen":
-				return true; // only omega eggs, from the egg launcher
-			case "Maggot King":
-				if (melee() && "Far".equals(t.base.v))
-				{
-					return true; // out of reach until 65% health
-				}
-				break;
-			default:
-				break;
-		}
-		if (t.name.equals("Eclipse Moon") && "Clone".equals(t.base.v) && !melee())
+		if (ruledOut())
 		{
 			return true;
 		}
 		if (t.id == 14707 && t.phase("Shielded") && !usingDemonbane())
 		{
 			return true; // Doom of Mokhaiotl's shield only breaks to demonbane
-		}
-		if (TANGLEFOOT_IDS.contains(t.id))
-		{
-			return true; // needs magic secateurs and Farming, not modelled
 		}
 		if (t.has("flying") && melee())
 		{
@@ -2145,26 +2100,81 @@ public final class DpsCalc
 		return !t.has("rat") && ratBoneWeapon();
 	}
 
-	/** Whether this spell can hurt this monster: a few quest bosses only take damage from one kind (OSRS Wiki). */
-	static boolean spellHurts(Target t, Spell s)
+	/** Whether the wiki's page for this monster rules this attack out (scripts/monster_rules.json). */
+	private boolean ruledOut()
 	{
-		switch (t.name)
+		return (t.base.on != null && Arrays.stream(t.base.on).noneMatch(this::isA)) || (t.base.no != null && Arrays.stream(t.base.no).anyMatch(this::isA));
+	}
+
+	/**
+	 * Whether this is one of the kinds of attack the rules name: by the damage it does ("melee"), the style it's used with
+	 * ("melee attack"), or a weapon, ammo or spell.
+	 */
+	private boolean isA(String kind)
+	{
+		if (type == Type.MAGIC && l.spell != null)
 		{
-			case "Salarin the twisted":
-				return s.element != null && s.displayName.endsWith(" Strike");
-			case "Kamil":
-				return "fire".equals(s.element);
-			case "Fareed":
-				return "water".equals(s.element);
+			return spellIs(kind, l.spell);
+		}
+		Gear ammo = type == Type.RANGED ? l.get(Slots.AMMO) : null;
+		switch (kind)
+		{
+			case "melee":
+				return damageType().melee();
+			case "ranged":
+			case "ranged attack":
+				return type == Type.RANGED;
+			case "magic":
+				return damageType() == Type.MAGIC;
+			case "melee attack":
+				return melee();
+			case "magic attack":
+				return type == Type.MAGIC;
+			case "stab":
+				return type == Type.STAB;
+			case "slash":
+				return type == Type.SLASH;
+			case "crush":
+				return type == Type.CRUSH;
+			case "halberd":
+				return melee() && category.equals("Polearm");
+			case "fire arrow":
+				return ammo != null && ammo.name().endsWith(" fire arrow");
+			case "karambwan poison":
+				return melee() && weapon != null && kind.equalsIgnoreCase(weapon.stats.version());
 			default:
-				return true;
+				return wn.equals(kind) || (ammo != null && ammo.name().equals(kind));
 		}
 	}
 
-	/** Dusk, the Warriors' Guild cyclopes and Xamphur (who prays against it) take no magic damage. */
+	/** {@link #isA} for an attack with this spell. */
+	private static boolean spellIs(String kind, Spell s)
+	{
+		switch (kind)
+		{
+			case "magic":
+			case "magic attack":
+			case "spell":
+				return true;
+			case "standard spell":
+				return s.book == Spell.Book.STANDARD;
+			case "strike spell":
+				return s.element != null && s.displayName.endsWith(" Strike");
+			default:
+				return kind.equals(s.displayName) || kind.equals(s.element + " spell");
+		}
+	}
+
+	/** Whether this spell can hurt this monster: some only take damage from one kind (OSRS Wiki). */
+	static boolean spellHurts(Target t, Spell s)
+	{
+		return (t.base.on == null || Arrays.stream(t.base.on).anyMatch(k -> spellIs(k, s))) && (t.base.no == null || Arrays.stream(t.base.no).noneMatch(k -> spellIs(k, s)));
+	}
+
+	/** Dusk and the Warriors' Guild cyclopes take no magic damage. */
 	private boolean magicImmune()
 	{
-		return DUSK_IDS.contains(t.id) || CYCLOPES_IDS.contains(t.id) || t.name.equals("Xamphur");
+		return DUSK_IDS.contains(t.id) || CYCLOPES_IDS.contains(t.id);
 	}
 
 	// ---------------------------------------------------------------- distribution
@@ -2214,8 +2224,9 @@ public final class DpsCalc
 			note("Maggot King (Melee Punish): his defence drops to 15% and crush hits deal 50% more");
 		}
 		int[] mm = type == Type.RANGED ? rangedMaxHit() : type == Type.MAGIC ? magicMaxHit() : meleeMaxHit();
-		int min = Math.max(0, mm[0]);
-		int max = Math.max(min, mm[1]);
+		int most = t.base.mx > 0 ? t.base.mx : Integer.MAX_VALUE;
+		int min = Math.min(most, Math.max(0, mm[0]));
+		int max = Math.min(most, Math.max(min, mm[1]));
 		double speed = attackSpeed();
 
 		if (max == 0 || immune())
@@ -2239,7 +2250,7 @@ public final class DpsCalc
 			int fixed = Math.max(l.spell.maxHit(p.baseMagic), p.baseMagic < Spell.WIND_BOLT.level ? 0 : Spell.WIND_BOLT.maxHit(p.baseMagic))
 				+ (wearing("Elemental amulet", "Amulet of " + l.spell.element) ? 2 : 0);
 			splats = new ArrayList<>(Collections.singletonList(HitDist.single(acc, fixed)));
-			note("Only Strike spells hurt him, and every hit does " + fixed);
+			note("Every hit does " + fixed + " to him");
 		}
 		else if (t.name.equals("Respiratory system") && usingDemonbane())
 		{

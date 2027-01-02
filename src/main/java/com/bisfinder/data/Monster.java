@@ -82,6 +82,8 @@ public final class Monster
 	public int[] ob;
 	/** Attack styles that can't be modelled (typeless, dragonfire, poison...). */
 	public String[] um;
+	/** It never attacks. */
+	public boolean pa;
 	/** Attacks you can dodge, which aren't counted in the damage you take (null for none). */
 	public String[] av;
 	/** Raid tags: toa, tob, tobEm, coxSingles, olm, tekton, ... */
@@ -121,6 +123,17 @@ public final class Monster
 	public Map<String, int[]> pp;
 	/** Something to know about this phase, shown with the results. */
 	public String nt;
+	/** The only attacks that hurt it, and attacks that don't (kinds from scripts/monster_rules.json; null when there's no such rule). */
+	public String[] on;
+	public String[] no;
+	/** The most a hit can do to it (0 for no limit). */
+	public int mx;
+	/** You can only bring a weapon to this fight. */
+	public boolean wo;
+	/** Prayers don't work in this fight. */
+	public boolean np;
+	/** Special attacks don't work in this fight. */
+	public boolean ns;
 	/** It can't be killed in this phase, so there's no kill time. */
 	public boolean nk;
 	/** Set when it can't be damaged like this: the version it's a moment of, which is listed instead. */

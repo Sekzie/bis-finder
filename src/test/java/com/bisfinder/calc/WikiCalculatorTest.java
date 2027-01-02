@@ -82,10 +82,6 @@ public class WikiCalculatorTest
 		String[] style = c.get("s").getAsString().split("\\|");
 		l.style = CombatStyle.forCategory(l.weapon().stats.category()).stream().filter(s -> s.name.equals(style[0])
 			&& s.type.name().equalsIgnoreCase(style[1]) && s.stance.name().equals(style[2])).findFirst().get();
-		if (m.n.equals("Maggot King") && "Far".equals(m.v) && l.style.type.melee())
-		{
-			return true; // the calculator allows it, but his wiki page says melee can't reach him before 65% health
-		}
 		if (c.has("p"))
 		{
 			for (Spell s : Spell.values())
@@ -125,6 +121,10 @@ public class WikiCalculatorTest
 		String what = c.toString();
 		JsonArray wiki = c.getAsJsonArray("e");
 		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, true);
+		if (m.mx > 0 || ((m.on != null || m.no != null) && eval.dps == 0))
+		{
+			return true; // the calculator doesn't know what its wiki page says: this attack does nothing to it, or less
+		}
 		same(what, wiki.get(0), eval.dps);
 		same(what, wiki.get(1), eval.accuracy);
 		assertEquals(what, wiki.get(2).getAsInt(), eval.maxHit);

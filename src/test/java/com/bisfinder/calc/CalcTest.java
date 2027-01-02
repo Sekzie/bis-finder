@@ -15,6 +15,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -496,6 +497,93 @@ public class CalcTest
 		PlayerSetup p = maxed(true);
 		p.spell = Spell.ICE_BARRAGE;
 		assertFalse(new Optimizer(owned, p, new Target(monster("Kamil", null), null)).forcedSpellUsable());
+	}
+
+	/** Monsters that only some attacks hurt, from their OSRS Wiki pages: which weapons of a well-stocked bank do anything. */
+	@Test
+	public void onlyTheAttacksOnTheWikiHurt()
+	{
+		String[][] attacks = {{"stab", "Ghrazi rapier"}, {"slash", "Abyssal whip"}, {"crush", "Abyssal bludgeon"}, {"halberd", "Dragon halberd"},
+			{"bow", "Magic shortbow", "Amethyst arrow"}, {"ice-arrows", "Magic shortbow", "Ice arrows"}, {"crossbow", "Rune crossbow", "Runite bolts"},
+			{"ogre-bow", "Comp ogre bow", "Rune brutal"}, {"trident", "Trident of the Swamp"}, {"wind", "Kodai wand"}, {"water", "Kodai wand"},
+			{"earth", "Kodai wand"}, {"fire", "Kodai wand"}, {"ice", "Kodai wand"}, {"claws", "Guthix staff"}};
+		Map<String, Spell> spells = new HashMap<>();
+		spells.put("wind", Spell.WIND_SURGE);
+		spells.put("water", Spell.WATER_SURGE);
+		spells.put("earth", Spell.EARTH_SURGE);
+		spells.put("fire", Spell.FIRE_SURGE);
+		spells.put("ice", Spell.ICE_BARRAGE);
+		spells.put("claws", Spell.CLAWS_OF_GUTHIX);
+		String melee = "stab slash crush halberd";
+		String ranged = "bow ice-arrows crossbow ogre-bow";
+		String magic = "trident wind water earth fire ice claws";
+		for (String[] x : new String[][]{
+			{"Derwen", null, "claws"}, {"Animated Rune Armour", null, melee}, {"Mother", null, melee + " " + ranged},
+			{"Nylocas Toxobolos", "Small", ranged}, {"Nylocas Hagios", "Big", magic}, {"Nylocas Prinkipas", "Melee", melee},
+			{"Mummy (Ancient Pyramid sarcophagus)", "Level 96", "fire"}, {"Black golem", null, "crush"}, {"White golem", null, "stab"},
+			{"Chompy bird", null, "ogre-bow"}, {"H.A.M. Archer", null, ranged + " " + magic}, {"Skeleton Champion", null, ranged},
+			{"Jogre Champion", null, melee + " " + magic}, {"Leon d'Cour", null, melee + " " + ranged + " trident"}, {"Sir Lancelot", null, melee},
+			{"Fareed", null, melee + " " + ranged + " water"}, {"Fire Warrior of Lesarkus", null, "ice-arrows"},
+			{"Judge of Yama", null, melee + " " + magic}, {"Air wizard", null, melee + " " + ranged + " trident water earth fire ice claws"},
+			{"Tumeken's Warden", "Active", ranged}, {"Elidinis' Warden", "Active", magic}, {"Vulture", "Flying", ranged + " " + magic},
+			{"Respiratory system", null, "halberd " + ranged + " " + magic}, {"Cave kraken", null, ranged + " " + magic}, {"Kolodion", "Demon", magic},
+			{"Surok Magis", null, "wind water earth fire ice claws"}, {"Ennius Tullus", null, melee}, {"Lobstrosity", null, magic},
+			{"Gelatinnoth Mother", null, melee + " " + ranged + " wind water earth fire"}, {"Koschei the deathless", null, ""},
+			{"Ogre shaman", null, ""}, {"Zalcano", "Weakened", ""}, {"Angry bear", "Level 40", ""}, {"Angry bear", "Level 47", melee + " " + ranged + " " + magic}})
+		{
+			Target t = new Target(monster(x[0], x[1]), null);
+			for (String[] a : attacks)
+			{
+				Loadout l = new Loadout();
+				kit(Arrays.copyOfRange(a, 1, a.length)).forEach(g -> l.set(g.slot, g));
+				Spell spell = spells.get(a[0]);
+				String type = a[0].equals("halberd") ? "slash" : melee.contains(a[0]) ? a[0] : null;
+				l.style = CombatStyle.forCategory(l.weapon().stats.category()).stream().filter(s -> (spell != null) == s.isAutocast()
+					&& (type == null || s.type.name().equalsIgnoreCase(type))).findFirst().get();
+				l.spell = spell;
+				assertEquals(x[0] + ": " + a[0], Arrays.asList(x[2].split(" ")).contains(a[0]), DpsCalc.evaluate(l, maxed(true), t, false, false).dps > 0);
+			}
+		}
+		// weapons made for the job
+		for (String[] x : new String[][]{{"Angry goblin", "Level 45", "Anger battleaxe"}, {"Lobstrosity", null, "Brine sabre"}})
+		{
+			assertTrue(x[2], works(new Optimizer(kit(x[2]), maxed(true), new Target(monster(x[0], x[1]), null)).best(Optimizer.Group.MELEE)));
+		}
+		Equip spear = data.item(3176);
+		Target shaikahan = new Target(monster("The Shaikahan", null), null);
+		assertTrue(works(new Optimizer(Arrays.asList(new Gear(3176, "Dragon spear(kp)", spear)), maxed(true), shaikahan).best(Optimizer.Group.MELEE)));
+		assertFalse(works(new Optimizer(kit("Dragon spear"), maxed(true), shaikahan).best(Optimizer.Group.MELEE)));
+		// Broodoo victims take 3 at most
+		assertEquals(3, new Optimizer(kit("Abyssal bludgeon"), maxed(true), new Target(monster("Broodoo victim", "White"), null)).best(Optimizer.Group.MELEE).eval.maxHit);
+	}
+
+	/** Rules of the fight: only a weapon, no prayers, no special attacks (OSRS Wiki: Champions' Challenge, Knight Waves Training Ground). */
+	@Test
+	public void fightsWithRulesOfTheirOwn()
+	{
+		List<Gear> owned = kit("Abyssal whip", "Dragon dagger", "Amulet of torture", "Bandos chestplate", "Dragon crossbow", "Diamond bolts (e)", "Kodai wand",
+			"Trident of the Swamp", "Occult necklace");
+		Target ghoul = new Target(monster("Ghoul Champion", null), null);
+		for (Optimizer.Group g : new Optimizer.Group[]{Optimizer.Group.MELEE, Optimizer.Group.MAGIC})
+		{
+			Loadout l = new Optimizer(owned, maxed(true), ghoul).best(g).loadout;
+			for (int slot : Slots.NON_WEAPON)
+			{
+				assertNull(l.toString(), l.get(slot));
+			}
+			assertNull("no runes for spells", l.spell);
+		}
+		assertFalse("no ammo to fire", works(new Optimizer(owned, maxed(true), ghoul).best(Optimizer.Group.RANGED)));
+		Target knight = new Target(monster("Sir Gawain", null), null);
+		assertEquals(new Optimizer(owned, maxed(false), knight).best(Optimizer.Group.MELEE).eval.dps,
+			new Optimizer(owned, maxed(true), knight).best(Optimizer.Group.MELEE).eval.dps, 1e-9);
+		assertNull(new Optimizer(owned, maxed(true), new Target(monster("Imp Champion", null), null)).best(Optimizer.Group.MELEE).specPlan);
+		assertNotNull(new Optimizer(owned, maxed(true), new Target(monster("Giant Champion", null), null)).best(Optimizer.Group.MELEE).specPlan);
+		// ice gloves keep your weapon in your hands next to Fareed and Flambeed; from a distance you don't need them
+		owned.addAll(kit("Ice gloves", "Ferocious gloves", "Tormented bracelet"));
+		Target flambeed = new Target(monster("Flambeed", null), null);
+		assertEquals("Ice gloves", new Optimizer(owned, maxed(true), flambeed).best(Optimizer.Group.MELEE).loadout.get(Slots.HANDS).name());
+		assertEquals("Tormented bracelet", new Optimizer(owned, maxed(true), flambeed).best(Optimizer.Group.MAGIC).loadout.get(Slots.HANDS).name());
 	}
 
 	private static boolean works(Optimizer.Result r)
@@ -3526,7 +3614,7 @@ public class CalcTest
 		// a tome, its amulet and its spell only pay off together: found among weapons that do more without them
 		p = maxed(true);
 		p.magic = p.baseMagic = 62;
-		Target nylo = new Target(monster("Nylocas Prinkipas", "Ranged"), null);
+		Target nylo = new Target(monster("Nylocas Prinkipas", "Magic"), null);
 		String[] owned = {"Zorya's tome", "Volatile Nightmare staff", "Ancestral hat", "Virtus mask", "Imbued Guthix cape", "Occult necklace",
 			"Elemental amulet", "Ahrim's robetop", "Twisted ancestral robe bottom", "Tome of Fire", "Arcane spirit shield", "Bloodbark gauntlets", "Brimstone ring"};
 		Optimizer.Result best = new Optimizer(kit(owned), p, nylo).best(Optimizer.Group.MAGIC);

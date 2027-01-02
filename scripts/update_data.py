@@ -24,6 +24,11 @@ OUT = Path(__file__).resolve().parent.parent / "src/main/resources/com/bisfinder
 # Max hits checked by hand on the wiki, for bosses the calculator's data gets wrong
 BOSS_HITS = json.loads((Path(__file__).resolve().parent / "boss_hits.json").read_text(encoding="utf-8"))
 BOSS_PHASES = json.loads((Path(__file__).resolve().parent / "boss_phases.json").read_text(encoding="utf-8"))
+MONSTER_RULES = json.loads((Path(__file__).resolve().parent / "monster_rules.json").read_text(encoding="utf-8"))
+# The kinds of attack monster_rules.json can name, besides weapons and ammo (DpsCalc.isA reads them)
+ATTACK_KINDS = {"melee", "ranged", "magic", "melee attack", "ranged attack", "magic attack", "stab", "slash", "crush", "spell", "standard spell",
+                "strike spell", "air spell", "water spell", "earth spell", "fire spell", "halberd", "fire arrow", "karambwan poison",
+                "Saradomin Strike", "Claws of Guthix", "Flames of Zamorak"}
 
 # What an uncharged, inactive or worn-out item turns into once it's charged or repaired (the first version that exists)
 CHARGED = ["Charged", "Active", "Activated", "New"]
@@ -315,10 +320,10 @@ def apply_boss_hits(name, version, attacks):
     return out, key
 
 
-def phase_of(name, version):
-    """This monster's entry in boss_phases.json, and its key (None if it has none)."""
-    key = next((k for k in (f"{name}|{version}", name) if k in BOSS_PHASES), None)
-    return BOSS_PHASES.get(key, {}), key
+def entry_of(table, name, version):
+    """This monster's entry in boss_phases.json or monster_rules.json, and its key (None if it has none)."""
+    key = next((k for k in (f"{name}|{version}", name) if k in table), None)
+    return table.get(key, {}), key
 
 
 # Ornamented items the calculator's alias list leaves out: Deadman dark bow and toxic staff of the dead.
@@ -372,7 +377,11 @@ def main():
     listed = sum(bool(max_hit_line(boxes[m["name"]], m["id"], m.get("version") or "")) for m in monsters)
     if listed < 0.9 * len(monsters):
         raise SystemExit(f"Max hits found for only {listed} of {len(monsters)} monsters: has the wiki's info box changed?")
-    mon_out, seen, hits_used, phases_used = [], set(), set(), set()
+    unknown = {k for rule in MONSTER_RULES.values() if isinstance(rule, dict) for k in rule.get("only", []) + rule.get("not", [])}
+    unknown -= ATTACK_KINDS | {e["name"] for e in equipment}
+    if unknown:
+        raise SystemExit("monster_rules.json: no such attack or item: " + ", ".join(sorted(unknown)))
+    mon_out, seen, hits_used, phases_used, rules_used = [], set(), set(), set(), set()
     for m in monsters:
         s, d, off = m["skills"], m["defensive"], m.get("offensive", {})
         if not s.get("hp"):
@@ -395,7 +404,7 @@ def main():
         attacks = use_listed_hits(attacks, max_hit_line(boxes[m["name"]], m["id"], m.get("version") or ""))
         attacks, key = apply_boss_hits(m["name"], m.get("version") or "", attacks)
         hits_used.add(key)
-        phase, phase_key = phase_of(m["name"], m.get("version") or "")
+        phase, phase_key = entry_of(BOSS_PHASES, m["name"], m.get("version") or "")
         phases_used.add(phase_key)
         if "attacks" in phase:
             missing = set(phase["attacks"]) - {a["p"] for a in attacks}
@@ -409,13 +418,22 @@ def main():
         for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("skips", "sk"), ("boss", "bo")):
             if field in phase:
                 row[name] = phase[field]
+        rule, rule_key = entry_of(MONSTER_RULES, m["name"], m.get("version") or "")
+        rules_used.add(rule_key)
+        for field, name in (("only", "on"), ("not", "no"), ("most", "mx"), ("weapon_only", "wo"), ("no_prayers", "np"), ("no_specs", "ns"), ("note", "nt")):
+            if field in rule:
+                if name in row:
+                    raise SystemExit(f"{rule_key} has a {field} in both boss_phases.json and monster_rules.json")
+                row[name] = rule[field]
         if attacks:
             row["ak"] = attacks
             row["spd"] = BOSS_HITS.get(key, {}).get("speed") or m.get("speed") or 4
             if not BOSS_HITS.get(key, {}).get("speed") and (m.get("speed") or 0) <= 0:
                 row["vs"] = True  # it varies, or the wiki doesn't say: 4 ticks are assumed
             row["ob"] = [off.get("atk", 0), off.get("ranged", 0), off.get("magic", 0)]
-        if unmodelled:
+        if not attacks and unmodelled and all(u.lower() in ("none", "na", "does not attack") for u in unmodelled):
+            row["pa"] = True
+        elif unmodelled:
             row["um"] = unmodelled
         if m["id"] in raid_tags:
             row["rt"] = raid_tags[m["id"]]
@@ -434,6 +452,9 @@ def main():
     unused = {k for k in BOSS_PHASES if not k.startswith("_")} - phases_used
     if unused:
         raise SystemExit("boss_phases.json: no such monster: " + ", ".join(sorted(unused)))
+    unused = {k for k in MONSTER_RULES if not k.startswith("_")} - rules_used
+    if unused:
+        raise SystemExit("monster_rules.json: no such monster: " + ", ".join(sorted(unused)))
     mon_out.sort(key=lambda r: (r["n"].lower(), r["v"]))
 
     OUT.mkdir(parents=True, exist_ok=True)
