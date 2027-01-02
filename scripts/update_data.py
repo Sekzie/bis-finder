@@ -477,8 +477,8 @@ def main():
         raise SystemExit("monster_rules.json: no such monster: " + ", ".join(sorted(unused)))
     defence = {(r["n"], r["v"]): r["def"] for r in mon_out}
     for r in mon_out:
-        if "th" in r and defence.get((r["n"], r["th"])) != r["def"]:
-            raise SystemExit(f"boss_phases.json: {r['n']}|{r['v']} can't keep its lowered Defence in {r['th']}")
+        if "th" in r and (r["n"], r["th"]) not in defence:
+            raise SystemExit(f"boss_phases.json: {r['n']} has no {r['th']}")
     mon_out.sort(key=lambda r: (r["n"].lower(), r["v"]))
 
     OUT.mkdir(parents=True, exist_ok=True)

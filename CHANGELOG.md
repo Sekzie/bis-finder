@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.73
+## 0.3.74
 
 ### Added
 - Special attacks: granite maul, dragon thrownaxe, dragon crossbow, scorching bow and Sunspear, and the bone dagger and Dorgeshuun crossbow as the
@@ -26,7 +26,7 @@
 - The special attack plan, checked against millions of simulated kills:
   - Short kills showed up to 28% too much time saved
   - Bosses get lowered Defence back, some of them fast: at the Nightmare and Corp a damage special is often better than a Dragon warhammer
-  - At the Abyssal Sire, Alchemical Hydra, Kalphite Queen and Yama, lowering Defence early counts for the phases after it too
+  - At the Abyssal Sire, Alchemical Hydra, Dusk, Kalphite Queen, Yama and Zebak, lowering Defence early counts for the phases after it too
   - Ranged specials use Rapid, which makes them worth it at many more bosses
 - The Whisperer's kill time counts the health she heals at the end
 - The Void orbs in the Ocellus fight take your max hit, as on the wiki

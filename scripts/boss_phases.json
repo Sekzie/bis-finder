@@ -21,7 +21,7 @@
   "Corrupted Hunllef": {"note": "You can't bring your own gear into the Gauntlet. This is what would be best if you could."},
   "Crystalline Hunllef": {"note": "You can't bring your own gear into the Gauntlet. This is what would be best if you could."},
 
-  "Dusk|First form": {"hp": [100, 50]},
+  "Dusk|First form": {"then": "Second form", "hp": [100, 50]},
   "Dusk|Second form": {"hp": [50, 0]},
 
   "Elidinis' Warden|Damaged": {"hp": [100, 5], "skips": {"at": [80, 60, 40, 20], "takes": 5.3},
@@ -80,6 +80,6 @@
   "Yama|Glyphic Attenuation": {"hp": [100, 50]},
   "Yama|Glyphic Attenuation, Phase 3": {"hp": [50, 0]},
 
-  "Zebak|Normal": {"hp": [100, 25]},
+  "Zebak|Normal": {"then": "Enraged", "hp": [100, 25]},
   "Zebak|Enraged": {"hp": [25, 0]}
 }

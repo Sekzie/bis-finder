@@ -2753,6 +2753,13 @@ public class CalcTest
 			assertEquals(phase, !phase.equals("Extinguished"), r.best != null && r.best.laterPhases > 0.5);
 			previous = saves;
 		}
+		for (String[] b : new String[][]{{"Dusk", "First form", "Second form"}, {"Zebak", "Normal", "Enraged"}})
+		{
+			assertEquals(b[2], monster(b[0], b[1]).then.v);
+			Optimizer opt = new Optimizer(kit("Abyssal whip", "Dragon warhammer"), zeal(), new Target(monster(b[0], b[1]), null));
+			SpecPlanner.Recommendation r = opt.best(Optimizer.Group.MELEE).specPlan;
+			assertTrue(b[0], r.best != null && r.best.laterPhases > 0);
+		}
 		// these get their Defence back in between
 		for (String[] b : new String[][]{{"Galvek", "Fire"}, {"Maggot King", "Far"}, {"Tumeken's Warden", "Damaged"}})
 		{
