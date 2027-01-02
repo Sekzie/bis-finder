@@ -23,7 +23,7 @@ The pictures show example setups. Yours will depend on your own gear and levels.
 > **Open your bank again after big changes.** The plugin only knows what was in it the last time you looked. What you're wearing
 > and carrying is always up to date.
 
-These are optional, but work well with it:
+These are optional, but work well with BIS Finder:
 
 | RuneLite plugin | What it adds |
 |---|---|
