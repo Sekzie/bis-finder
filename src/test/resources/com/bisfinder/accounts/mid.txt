@@ -1,0 +1,16 @@
+# A mid-game ironman, levels around 80. One item per line or separated by commas, named as on the wiki.
+levels: attack 80, strength 83, defence 78, ranged 82, magic 82, prayer 74, hitpoints 83, mining 75, slayer 80, agility 70
+unlocked: knight waves
+
+Abyssal whip, Zombie axe, Sarachnis cudgel, Dragon scimitar, Arclight, Granite hammer, Leaf-bladed battleaxe, Dual macuahuitl
+Dragon defender, Dragonfire shield, Anti-dragon shield, Mirror shield, Earmuffs, Nose peg
+Slayer helmet (i), Helm of Neitiznot, Fighter torso, Obsidian platelegs, Dragon boots, Barrows gloves
+Dharok's helm, Dharok's platebody, Dharok's platelegs, Dharok's greataxe, Blood Moon helm, Blood Moon chestplate, Blood Moon tassets
+Amulet of fury, Amulet of glory, Salve amulet(ei), Fire cape, Berserker ring (i), Warrior ring (i), Archers ring (i), Seers ring (i)
+Dragon dagger, Crystal halberd, Granite maul, Bandos godsword
+Toxic blowpipe, Rune crossbow, Magic shortbow (i), Hunters' sunlight crossbow, Eclipse atlatl, Atlatl dart, Sunlight antler bolts
+Ruby bolts (e), Diamond bolts (e), Broad bolts, Amethyst arrow, Amethyst dart, Rune dart
+Karil's coif, Karil's leathertop, Karil's leatherskirt, Black d'hide body, Black d'hide chaps, Ava's assembler
+Eclipse Moon helm, Eclipse Moon chestplate, Eclipse Moon tassets
+Trident of the Seas, Warped sceptre, Iban's staff (u), Ancient staff, Ahrim's hood, Ahrim's robetop, Ahrim's robeskirt
+Occult necklace, Imbued Zamorak cape, Mage's book, Infinity boots, Rada's blessing 2

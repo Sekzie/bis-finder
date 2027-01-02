@@ -1,0 +1,16 @@
+# A maxed account with close to everything. One item per line or separated by commas, named as on the wiki.
+levels: attack 99, strength 99, defence 99, ranged 99, magic 99, prayer 99, hitpoints 99, mining 99, slayer 99, agility 99
+unlocked: knight waves, zeal, rigour, deadeye, augury, mystic vigour
+
+Scythe of Vitur, Osmumten's fang, Soulreaper axe, Noxious halberd, Inquisitor's mace, Ghrazi rapier, Blade of Saeldor (c), Obligator, Abyssal whip, Abyssal bludgeon
+Dragon hunter lance, Emberlight, Avernic defender, Elysian spirit shield, Dragonfire shield, Mirror shield, Earmuffs, Nose peg
+Torva full helm, Torva platebody, Torva platelegs, Oathplate helm, Oathplate chest, Oathplate legs, Inquisitor's great helm, Inquisitor's hauberk, Inquisitor's plateskirt
+Justiciar faceguard, Justiciar chestguard, Justiciar legguards, Slayer helmet (i), Primordial boots, Aranea boots, Avernic treads, Ferocious gloves
+Amulet of rancour, Amulet of torture, Salve amulet(ei), Infernal cape, Ultor ring, Bellator ring, Lightbearer
+Dragon claws, Burning claws, Voidwaker, Elder maul, Dragon warhammer, Bandos godsword, Crystal halberd, Crimson kisten, Dragon dagger
+Twisted bow, Bow of Faerdhinen (c), Zaryte crossbow, Toxic blowpipe, Dragon hunter crossbow, Scorching bow, Venator bow, Tonalztics of Ralos, Eclipse atlatl
+Dragon arrow, Dragon dart, Atlatl dart, Ruby dragon bolts (e), Diamond dragon bolts (e), Crystal helm, Crystal body, Crystal legs
+Masori mask (f), Masori body (f), Masori chaps (f), Dizana's quiver, Necklace of anguish, Venator ring, Pegasian boots, Zaryte vambraces
+Tumeken's shadow, Sanguinesti staff, Trident of the Swamp (e), Harmonised Nightmare staff, Volatile Nightmare staff, Eldritch Nightmare staff, Kodai wand, Purging staff, Dragon hunter wand, Eye of Ayak
+Ancestral hat, Ancestral robe top, Ancestral robe bottom, Virtus mask, Virtus robe top, Virtus robe bottom, Occult necklace, Tormented bracelet, Confliction gauntlets
+Eternal boots, Magus ring, Imbued Zamorak cape, Elidinis' ward (f), Rada's blessing 4, Saturated heart

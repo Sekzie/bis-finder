@@ -1,0 +1,133 @@
+package com.bisfinder;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import com.bisfinder.calc.Gear;
+import com.bisfinder.calc.Optimizer;
+import com.bisfinder.calc.PlayerSetup;
+import com.bisfinder.calc.Target;
+import com.bisfinder.data.Equip;
+import com.bisfinder.data.GameData;
+import com.bisfinder.data.Monster;
+import com.google.gson.Gson;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import net.runelite.api.Client;
+import net.runelite.api.Skill;
+import net.runelite.api.gameval.VarbitID;
+import org.junit.Test;
+
+/** The made-up accounts the developer client can use. */
+public class TestAccountTest
+{
+	private static final GameData DATA = new GameData(new Gson());
+
+	private static List<TestAccount> accounts()
+	{
+		List<TestAccount> out = new ArrayList<>();
+		for (TestAccountConfig.Account a : TestAccountConfig.Account.values())
+		{
+			if (a.file != null)
+			{
+				out.add(TestAccount.read(a.file, DATA)); // fails on an item name that doesn't exist
+			}
+		}
+		return out;
+	}
+
+	@Test
+	public void betterAccountsKillFaster()
+	{
+		for (String boss : new String[]{"Sarachnis", "General Graardor", "Kree'arra", "Vorkath"})
+		{
+			Monster m = DATA.getMonsters().stream().filter(x -> x.n.equals(boss)).findFirst().orElseThrow(AssertionError::new);
+			double before = 0;
+			for (TestAccount a : accounts())
+			{
+				double best = 0;
+				for (Optimizer.Group g : Optimizer.Group.values())
+				{
+					Optimizer.Result r = new Optimizer(gear(a), levels(a), new Target(m, null)).best(g);
+					best = Math.max(best, r == null || r.eval == null ? 0 : r.eval.dps);
+				}
+				assertTrue(boss + ": " + best + " after " + before, best > before * 1.1);
+				before = best;
+			}
+		}
+	}
+
+	private static List<Gear> gear(TestAccount a)
+	{
+		List<Gear> out = new ArrayList<>();
+		for (int id : a.items)
+		{
+			Equip e = DATA.item(id);
+			if (e != null) // hearts aren't worn
+			{
+				out.add(new Gear(id, e.n, DATA.charged(e)));
+			}
+		}
+		return out;
+	}
+
+	private static PlayerSetup levels(TestAccount a)
+	{
+		PlayerSetup p = new PlayerSetup();
+		p.attack = a.level(Skill.ATTACK);
+		p.strength = a.level(Skill.STRENGTH);
+		p.defence = a.level(Skill.DEFENCE);
+		p.ranged = a.level(Skill.RANGED);
+		p.magic = p.baseMagic = a.level(Skill.MAGIC);
+		return p;
+	}
+
+	@Test
+	public void answersForTheMadeUpAccountOnly()
+	{
+		Client real = (Client) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Client.class}, (proxy, method, args) ->
+			method.getName().equals("getWorld") ? 301 : method.getReturnType() == int.class ? (Object) 7 : null);
+		TestAccount late = TestAccount.read("late.txt", DATA);
+		Client c = TestAccountPlugin.pretend(real, late);
+		assertEquals(92, c.getRealSkillLevel(Skill.ATTACK));
+		assertNull("nothing carried", c.getItemContainer(93));
+		assertEquals(1, c.getVarbitValue(VarbitID.PRAYER_RIGOUR_UNLOCKED));
+		assertEquals("not unlocked", 0, c.getVarbitValue(VarbitID.PRAYER_ZEAL_UNLOCKED));
+		assertEquals("anything else is the real client's answer", 301, c.getWorld());
+		assertEquals(7, c.getVarbitValue(VarbitID.KOUREND_DIARY_ELITE_COMPLETE));
+		assertEquals(117, c.getLocalPlayer().getCombatLevel());
+		assertEquals("maxed", 126, TestAccount.read("maxed.txt", DATA).combatLevel());
+	}
+
+	/** The helper reaches into the plugin by name, so a rename there has to fail here. */
+	@Test
+	public void findsWhatItSwapsInThePlugin() throws Exception
+	{
+		BisFinderPlugin plugin = new BisFinderPlugin();
+		BisFinderConfig settings = new BisFinderConfig()
+		{
+		};
+		BisFinderConfig without = TestAccountPlugin.withoutStoredGear(settings);
+		assertTrue(settings.storedGear());
+		assertFalse(without.storedGear());
+		assertEquals(settings.onlyWearable(), without.onlyWearable());
+		TestAccountPlugin.set(plugin, "config", without);
+		assertSame(without, TestAccountPlugin.get(plugin, "config"));
+		TestAccountPlugin.set(plugin, "client", null);
+		TestAccount early = TestAccount.read("early.txt", DATA);
+		TestAccountPlugin.fill(plugin, early);
+		assertEquals(early.items, TestAccountPlugin.bank(plugin));
+		for (String field : new String[]{"panel", "data"})
+		{
+			assertNull(TestAccountPlugin.get(plugin, field));
+		}
+		for (String method : new String[]{"refreshFromSavedBank", "collectOwnedGear"})
+		{
+			BisFinderPlugin.class.getDeclaredMethod(method);
+		}
+	}
+}

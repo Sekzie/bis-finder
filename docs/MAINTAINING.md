@@ -11,6 +11,10 @@ Requires Java 11.
 ./gradlew test
 ```
 
+`runClient` also loads **BIS Finder test accounts**: pick one in its settings (Early, Mid-game, Late-game or Maxed) and BIS Finder
+uses that account's levels and bank instead of yours. Each account is a text file in
+`src/test/resources/com/bisfinder/accounts`. It's only in the developer client, never in the released plugin.
+
 ## Keeping the data current
 
 A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and can also be run by hand from the

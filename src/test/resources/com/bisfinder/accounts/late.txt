@@ -1,0 +1,14 @@
+# A late-game ironman, levels in the 90s. One item per line or separated by commas, named as on the wiki.
+levels: attack 92, strength 95, defence 90, ranged 94, magic 94, prayer 82, hitpoints 95, mining 85, slayer 92, agility 80
+unlocked: knight waves, rigour, augury
+
+Osmumten's fang, Abyssal whip, Abyssal bludgeon, Zombie axe, Noxious halberd, Emberlight, Dragon hunter lance, Dragon defender, Avernic defender
+Slayer helmet (i), Neitiznot faceguard, Bandos chestplate, Bandos tassets, Fighter torso, Primordial boots, Aranea boots, Ferocious gloves, Barrows gloves
+Dharok's helm, Dharok's platebody, Dharok's platelegs, Dharok's greataxe, Dragonfire shield, Mirror shield, Earmuffs, Nose peg
+Amulet of torture, Amulet of fury, Salve amulet(ei), Infernal cape, Fire cape, Berserker ring (i), Bellator ring, Lightbearer
+Dragon claws, Dragon dagger, Bandos godsword, Dragon warhammer, Crystal halberd, Crimson kisten, Voidwaker
+Bow of Faerdhinen (c), Crystal helm, Crystal body, Crystal legs, Toxic blowpipe, Dragon dart, Amethyst dart, Dragon crossbow, Dragon hunter crossbow, Scorching bow
+Ruby dragon bolts (e), Diamond dragon bolts (e), Dragon arrow, Amethyst arrow, Armadyl helmet, Armadyl chestplate, Armadyl chainskirt
+Ava's assembler, Necklace of anguish, Archers ring (i), Venator ring, Pegasian boots, Zaryte vambraces
+Trident of the Swamp (e), Kodai wand, Ahrim's hood, Ahrim's robetop, Ahrim's robeskirt, Occult necklace, Tormented bracelet, Eternal boots
+Seers ring (i), Magus ring, Imbued Zamorak cape, Mage's book, Elidinis' ward (f), Rada's blessing 4, Imbued heart

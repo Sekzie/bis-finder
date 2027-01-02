@@ -1,0 +1,11 @@
+# A newer account, levels around 60. One item per line or separated by commas, named as on the wiki.
+levels: attack 60, strength 62, defence 60, ranged 61, magic 60, prayer 45, hitpoints 62, mining 60, slayer 55, agility 55
+unlocked:
+
+Dragon scimitar, Rune scimitar, Dragon dagger, Dragon mace, Dragon longsword, Rune warhammer, Brine sabre
+Rune defender, Rune kiteshield, Helm of Neitiznot, Warrior helm, Rune full helm, Black mask
+Rune platebody, Rune platelegs, Rune chainbody, Rune boots, Climbing boots, Combat bracelet
+Amulet of glory, Amulet of strength, Amulet of power, Obsidian cape, Anti-dragon shield, Mirror shield, Earmuffs, Nose peg
+Rune crossbow, Magic shortbow, Rune knife, Broad bolts, Adamant bolts, Rune arrow, Rune dart
+Archer helm, Red d'hide body, Red d'hide chaps, Red d'hide vambraces, Blue d'hide body, Ava's accumulator
+Iban's staff, Ancient staff, Mystic hat, Mystic robe top, Mystic robe bottom, Mystic gloves, Mystic boots, Saradomin cape, Unholy book
