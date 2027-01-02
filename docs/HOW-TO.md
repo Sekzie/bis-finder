@@ -201,7 +201,7 @@ Pick it in the **Magic** section. Only tick the buffs you'll really have on.
 
 Click RuneLite's wrench and search for **BIS Finder**.
 
-<img src="images/settings.png" width="233" alt="BIS Finder's settings">
+<img src="images/plugin-settings.png" width="237" alt="BIS Finder's settings">
 
 The plugin checks your levels, quests, diaries and prayers for you, so you can leave most of these alone. Change one if you want to:
 
