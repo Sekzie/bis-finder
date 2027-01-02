@@ -146,6 +146,7 @@ you could take. *Balanced* plans for the most. **Active effects** tells you the 
 ## Get the gear
 
 - **Show in bank** opens a bank tab with just those items. If your bank is closed, the tab shows the next time you open your bank.
+  The tab only shows once: after you close your bank, your own bank is back.
 - **Inventory Setups** copies the setup. In the Inventory Setups plugin, choose *Import* and paste.
 
 <img src="images/show-in-bank.png" width="492" alt="The bank after pressing Show in bank: only the setup's items are shown">

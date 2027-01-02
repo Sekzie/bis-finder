@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.62
+## 0.3.63
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel
@@ -20,6 +20,7 @@
 - Sarachnis: says when in the kill to use your specs
 
 ### Fixed
+- *Show in bank* shows its tab once, when you press it. Close your bank, and your own bank is back the next time you open it
 - With a big bank, the special attack plan could miss your best weapon, like Dragon claws
 - The note about your Slayer task's monsters goes away once you search for something else
 - *Slayer task* ticks itself for every monster that counts, like Vorkath on a blue dragon task

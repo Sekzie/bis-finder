@@ -71,6 +71,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.banktags.BankTagsConfig;
 import net.runelite.client.plugins.banktags.BankTagsPlugin;
 import net.runelite.client.plugins.banktags.BankTagsService;
 import net.runelite.client.plugins.banktags.TagManager;
@@ -94,7 +95,6 @@ public class BisFinderPlugin extends Plugin
 {
 	private static final String BANK_KEY = "bankItems";
 	/** The bank tag that shows the setup sent with "Show in bank" (not saved: registered while the plugin runs). */
-	private static final String BANK_TAG = "bis finder";
 	/** Item params holding wear requirements: (skill, level) pairs. */
 	private static final int[][] REQ_PARAMS = {{434, 436}, {435, 437}};
 	/** Wiki slot names by RuneLite equipment slot index. */
@@ -151,6 +151,8 @@ public class BisFinderPlugin extends Plugin
 	private int lastSkipped;
 	/** Items in the last calculation whose stats came from RuneLite (not in the bundled data yet). */
 	private int lastFromRuneLite;
+	/** The bank tab for "Show in bank" (client thread only, but for {@link BankTab#forget}). */
+	private BankTab bankTab;
 	/** Item ids the BIS Finder bank tag shows. */
 	private volatile Set<Integer> bankTagItems = Collections.emptySet();
 	/** "Show in bank" was pressed while the bank was closed: open the tag when the bank opens (client thread only). */
@@ -191,7 +193,9 @@ public class BisFinderPlugin extends Plugin
 		panel.initPrayers(config, (key, value) -> configManager.setConfiguration(BisFinderConfig.GROUP, key, value));
 		panel.initState(config.panelState(), state -> configManager.setConfiguration(BisFinderConfig.GROUP, "panelState", state));
 		panel.setResultActions(this::showInBank, this::exportSetup);
-		tagManager.registerTag(BANK_TAG, id -> bankTagItems.contains(id));
+		bankTab = new BankTab(bankTagsService, configManager.getConfig(BankTagsConfig.class));
+		bankTab.forget(); // saved as the tab to reopen by a version from before it was shown only once
+		tagManager.registerTag(BankTab.TAG, id -> bankTagItems.contains(id));
 		navButton = NavigationButton.builder()
 			.tooltip("BIS Finder")
 			.icon(makeIcon())
@@ -229,14 +233,8 @@ public class BisFinderPlugin extends Plugin
 	protected void shutDown()
 	{
 		clientToolbar.removeNavigation(navButton);
-		tagManager.unregisterTag(BANK_TAG);
-		clientThread.invokeLater(() ->
-		{
-			if (BANK_TAG.equals(bankTagsService.getActiveTag()))
-			{
-				bankTagsService.closeBankTag();
-			}
-		});
+		tagManager.unregisterTag(BankTab.TAG);
+		clientThread.invokeLater(bankTab::close);
 		executor.shutdownNow();
 		searchPool.shutdownNow();
 		clientThread.invokeLater(() ->
@@ -387,7 +385,7 @@ public class BisFinderPlugin extends Plugin
 
 	// ------------------------------------------------------------------ bank tab and Inventory Setups
 
-	/** Shows a result's items in a bank tab now, or as soon as the bank is opened. */
+	/** Shows a result's items in a bank tab now, or the next time the bank is opened. Once: closing the bank ends it. */
 	private void showInBank(Optimizer.Result r)
 	{
 		List<Gear> items = r.allItems();
@@ -426,6 +424,7 @@ public class BisFinderPlugin extends Plugin
 			return;
 		}
 		bankOpen = true;
+		bankTab.forget(); // in case another computer's settings still had it saved
 		if (openTagWhenBankOpens)
 		{
 			openTagWhenBankOpens = false;
@@ -446,6 +445,7 @@ public class BisFinderPlugin extends Plugin
 		if (event.getGroupId() == InterfaceID.BANKMAIN)
 		{
 			bankOpen = false;
+			bankTab.forget(); // the next time the bank opens, it's the player's own bank again
 		}
 	}
 
@@ -457,7 +457,7 @@ public class BisFinderPlugin extends Plugin
 			.anyMatch(pl -> pl instanceof BankTagsPlugin && pluginManager.isPluginActive(pl));
 		if (bankTagsOn)
 		{
-			bankTagsService.openBankTag(BANK_TAG, BankTagsService.OPTION_NO_LAYOUT);
+			bankTab.show();
 		}
 		return bankTagsOn;
 	}
