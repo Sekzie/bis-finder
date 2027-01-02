@@ -21,6 +21,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -440,7 +441,8 @@ class ResultView extends JPanel
 	{
 		double each = r.savesPerSpec(plan);
 		return (phase ? "Time" : "TTK") + " reduction" + (each > 0 && plan.opening.size() > 1 ? " per spec: " : ": ")
-			+ seconds(each > 0 ? each : r.saves(plan));
+			+ seconds(each > 0 ? each : r.saves(plan)) + (plan.laterPhases < 0.05 ? ""
+				: " (" + seconds(plan.laterPhases) + " of it in later phases)");
 	}
 
 	/** For the tooltip: the defence specs left out of the list, as they're slower than the ones shown or save no time. */
@@ -484,11 +486,38 @@ class ResultView extends JPanel
 		return String.join(", then ", parts);
 	}
 
-	/** What a spec does besides the hit, where the name doesn't say. */
+	/** How to use a spec, where the name doesn't say. */
 	private static String extras(SpecPlanner.Plan plan)
 	{
-		return plan.specs.stream().anyMatch(o -> o.weapon.name().equals("Zorya's tome"))
-			? "<br>Zorya's tome: cast 3 more times after each one that lands (boosted and faster)" : "";
+		StringBuilder out = new StringBuilder();
+		for (Optimizer.SpecOption o : new LinkedHashSet<>(plan.specs))
+		{
+			String how = howToUse(o.weapon.name());
+			if (how != null)
+			{
+				out.append("<br>").append(o.weapon.displayName).append(": ").append(how);
+			}
+		}
+		return out.toString();
+	}
+
+	private static String howToUse(String weapon)
+	{
+		switch (weapon)
+		{
+			case "Zorya's tome":
+				return "cast 3 more times after each one that lands (boosted and faster)";
+			case "Granite maul":
+			case "Granite maul (ornate handle)":
+				return "use it right after one of your attacks, it takes no time";
+			case "Dragon thrownaxe":
+				return "throw it right after one of your attacks";
+			case "Bone dagger":
+			case "Dorgeshuun crossbow":
+				return "only as the first hit of the fight, then it can't miss";
+			default:
+				return null;
+		}
 	}
 
 	/** A thin divider line across the panel. */

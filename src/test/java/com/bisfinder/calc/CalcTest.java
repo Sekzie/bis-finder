@@ -2488,8 +2488,9 @@ public class CalcTest
 	}
 
 	/**
-	 * Average kill time of {@code kills} fights played out attack by attack: the plan's opening, then each later spec on
-	 * the first attack once its energy is back. Only for damage specs and Elder maul / Dragon warhammer.
+	 * Average kill time of {@code kills} fights played out attack by attack: the plan's opening, then each later spec on the
+	 * first attack once its energy is back. The monster's Defence is followed level by level as it comes back. Only for
+	 * damage specs, Elder maul, Dragon warhammer and Bandos godsword.
 	 */
 	private static double simulate(Optimizer.Result r, PlayerSetup p, Target t, int energy, int regenTicks, int kills)
 	{
@@ -2499,36 +2500,74 @@ public class CalcTest
 		double total = 0;
 		for (int k = 0; k < kills; k++)
 		{
-			Target.Reductions red = new Target.Reductions();
+			int def = t.defence;
+			double levelBack = t.regainTicks() * rnd.nextDouble();
 			int hp = t.hp;
-			int ticks = 0;
+			double ticks = 0;
 			int left = energy;
 			int next = 0;
 			int regens = 0;
-			while (hp > 0)
+			List<Double> burns = new ArrayList<>(); // when each 1 damage lands
+			double dead = -1;
+			while (dead < 0)
 			{
 				while ((regens + 1) * regenTicks <= ticks)
 				{
 					regens++;
 					left = Math.min(100, left + 10);
 				}
+				for (; levelBack <= ticks; levelBack += t.regainTicks())
+				{
+					def = Math.min(t.defence, def + 1);
+				}
 				Optimizer.SpecOption o = next < plan.specs.size() && left >= plan.specs.get(next).cost ? plan.specs.get(next) : null;
 				Loadout worn = o == null ? r.loadout : o.loadout;
 				int now = DpsCalc.hpDependent(worn, t) ? hp : t.hp;
-				DpsCalc.Eval e = evals.computeIfAbsent((o == null ? "main" : o.weapon.name()) + red.key() + "|" + now, x ->
+				Target.Reductions red = new Target.Reductions();
+				red.bgsDamage = t.defence - def;
+				DpsCalc.Eval e = evals.computeIfAbsent((o == null ? "main" : o.weapon.name()) + def + "|" + now, x ->
 					DpsCalc.evaluate(worn, p, now == t.hp ? t.withReductions(red) : t.withReductions(red).atHp(now), o != null, true));
 				int dmg = roll(e.damagePmf, rnd);
 				hp -= dmg;
-				ticks += (int) e.speed;
+				double until = ticks + e.speed;
 				if (o != null)
 				{
 					left -= o.cost;
 					next++;
-					red.elderMaul += dmg > 0 && o.weapon.name().equals("Elder maul") ? 1 : 0;
-					red.dwh += dmg > 0 && o.weapon.name().equals("Dragon warhammer") ? 1 : 0;
+					String name = o.weapon.name();
+					def -= dmg == 0 ? 0 : name.equals("Elder maul") ? def * 35 / 100 : name.equals("Dragon warhammer") ? def * 3 / 10
+						: name.equals("Bandos godsword") ? dmg : 0;
+					def = Math.max(t.lowestDefence, def);
+					until = name.equals("Granite maul") ? ticks : name.equals("Dragon thrownaxe") ? until + 1 - r.eval.speed : until;
+					int burning = 0;
+					if (name.equals("Burning claws"))
+					{
+						int roll = 1;
+						while (roll <= 3 && rnd.nextDouble() >= e.accuracy)
+						{
+							roll++;
+						}
+						for (int i = 0; i < 3; i++)
+						{
+							burning += roll <= 3 && rnd.nextDouble() < 0.15 * roll ? 1 : 0;
+						}
+					}
+					for (int i = 0; i < burning * 10; i++)
+					{
+						burns.add(ticks + 4 * (i % 10 + 1));
+					}
 				}
+				java.util.Collections.sort(burns);
+				dead = hp <= 0 ? until : -1;
+				while (dead < 0 && !burns.isEmpty() && burns.get(0) <= until)
+				{
+					hp--;
+					dead = hp <= 0 ? burns.get(0) : -1;
+					burns.remove(0);
+				}
+				ticks = until;
 			}
-			total += ticks * 0.6;
+			total += dead * 0.6;
 		}
 		return total / kills;
 	}
@@ -2542,12 +2581,16 @@ public class CalcTest
 		String[] ranged = {"Rune crossbow", "Ruby dragon bolts (e)", "Masori body (f)", "Masori chaps (f)", "Necklace of anguish"};
 		Object[][] cases = {{"Sol Heredit", 100, "Dragon claws"}, {"Sol Heredit", 50, "Dragon claws"}, {"Nex", 100, "Dragon claws"},
 			{"Nex", 100, "Elder maul"}, {"Araxxor", 0, "Dragon claws"}, {"General Graardor", 30, "Dragon warhammer"},
-			{"Vardorvis", 100, "Dragon claws"}, {"Araxxor", 100, "Zaryte crossbow"}, {"Nex", 100, "Zaryte crossbow"}};
+			{"Vardorvis", 100, "Dragon claws"}, {"Araxxor", 100, "Zaryte crossbow"}, {"Nex", 100, "Zaryte crossbow"},
+			// over before the burn is, lowered Defence that soon comes back, a drain that depends on the hit, and hits between attacks
+			{"Guthan the Infested", 100, "Burning claws"}, {"Giant Mole", 100, "Burning claws"}, {"Guthan the Infested", 100, "Dragon claws"},
+			{"The Nightmare", 100, "Elder maul"}, {"Corporeal Beast", 100, "Dragon warhammer"}, {"Araxxor", 100, "Bandos godsword"},
+			{"General Graardor", 100, "Granite maul"}, {"General Graardor", 100, "Dragon thrownaxe"}};
 		for (Object[] c : cases)
 		{
 			for (boolean lightbearer : new boolean[]{false, true})
 			{
-				boolean crossbow = c[2].equals("Zaryte crossbow");
+				boolean crossbow = c[2].equals("Zaryte crossbow") || c[2].equals("Dragon thrownaxe");
 				List<Gear> owned = kit(crossbow ? ranged : melee);
 				owned.add(gear((String) c[2]));
 				Target t = new Target(monster((String) c[0], null), null);
@@ -2564,14 +2607,168 @@ public class CalcTest
 					System.out.printf("SIM %s %s%% %s lb=%b: no plan (%.1fs)%n", c[0], c[1], c[2], lightbearer, r.specPlan.noSpecTtk);
 					continue;
 				}
-				double played = simulate(r, zeal(), t, (int) c[1], lightbearer ? 25 : 50, 10000);
+				double played = simulate(r, zeal(), t, (int) c[1], lightbearer ? 25 : 50, 8000);
 				StringBuilder later = new StringBuilder();
 				plan.later.forEach(s -> later.append(String.format(" %s@%.0fs(%.0f%%, %.2fs)", s.spec.weapon.name(), s.at, s.chance * 100, s.saves)));
 				System.out.printf("SIM %s %s%% lb=%b: no spec %.2f, planned %.2f, simulated %.2f, opening %s%s%n", c[0], c[1], lightbearer,
 					r.specPlan.noSpecTtk, plan.ttk, played, plan.opening.isEmpty() ? "-" : plan.describe(), later);
-				assertEquals(c[0] + " " + c[1] + "% " + c[2] + " " + lightbearer, played, plan.ttk, Math.max(0.8, played * 0.006));
+				assertEquals(c[0] + " " + c[1] + "% " + c[2] + " " + lightbearer, played, plan.ttk, Math.max(0.25, played * 0.006));
 			}
 		}
+	}
+
+	/** The plan for the only special attack weapon among these items, the first being the main weapon. */
+	private static Optimizer.Result withSpec(String monster, String version, Optimizer.Group group, String... items)
+	{
+		return new Optimizer(kit(items), zeal(), new Target(monster(monster, version), null)).best(group);
+	}
+
+	@Test
+	public void specsBetweenAttacksTakeNoTime()
+	{
+		// a hit that takes no time saves what the main weapon needs for the same damage
+		Optimizer.Result maul = withSpec("Nex", null, Optimizer.Group.MELEE, "Abyssal whip", "Torva platebody", "Granite maul");
+		SpecPlanner.Plan plan = maul.specPlan.best;
+		assertEquals("Granite maul", plan.opening.get(0).weapon.name());
+		assertEquals(60, plan.cost);
+		assertEquals(plan.opening.get(0).eval.expected / maul.eval.dps, plan.steps.isEmpty() ? 0 : plan.steps.get(0).saves, 0.15);
+
+		// a thrownaxe flies the tick after an attack and holds up the next one by 4: nothing lost with a 5 tick crossbow
+		Optimizer.Result axe = withSpec("Nex", null, Optimizer.Group.RANGED, "Rune crossbow", "Runite bolts", "Masori body (f)", "Dragon thrownaxe");
+		assertEquals("Rune crossbow", axe.loadout.weapon().name());
+		assertEquals(5, axe.eval.speed, 0);
+		plan = axe.specPlan.best;
+		assertEquals("Dragon thrownaxe", plan.opening.get(0).weapon.name());
+		assertEquals("Rapid", plan.opening.get(0).style().name);
+		assertEquals(plan.opening.get(0).eval.expected / axe.eval.dps, plan.steps.get(0).saves, 0.15);
+	}
+
+	@Test
+	public void specsUseTheStyleThatSavesTheMostTime()
+	{
+		// Accurate hits a little harder, but Rapid gets the next attack out a tick sooner
+		for (String weapon : new String[]{"Zaryte crossbow", "Magic shortbow (i)", "Dragon knife"})
+		{
+			String ammo = weapon.startsWith("Magic") ? "Amethyst arrow" : "Runite bolts";
+			Optimizer.Result r = withSpec("General Graardor", null, Optimizer.Group.RANGED, "Bow of Faerdhinen (c)", "Crystal helm", "Crystal body",
+				"Crystal legs", weapon, ammo);
+			for (Optimizer.SpecOption o : r.specs)
+			{
+				assertEquals(weapon, "Rapid", o.style().name);
+			}
+			assertFalse(r.specs.isEmpty());
+		}
+		// a maul that lands more often or one that hits harder: it depends on the boss, so both are weighed
+		for (String[] c : new String[][]{{"Vorkath", "Pound"}, {"Cerberus", "Pummel"}})
+		{
+			Optimizer.Result maul = withSpec(c[0], null, Optimizer.Group.MELEE, "Abyssal whip", "Elder maul");
+			List<Optimizer.SpecOption> styles = new ArrayList<>(maul.specs);
+			styles.removeIf(o -> !o.weapon.name().equals("Elder maul"));
+			assertEquals(c[0], 2, styles.size());
+			assertEquals(c[0], c[1], maul.specPlan.best.opening.get(0).style().name);
+		}
+	}
+
+	@Test
+	public void scorchingBowSpecOnlyWorksOnDemons()
+	{
+		String[] items = {"Bow of Faerdhinen (c)", "Crystal helm", "Crystal body", "Crystal legs", "Scorching bow", "Dragon arrow"};
+		Optimizer.Result demon = withSpec("K'ril Tsutsaroth", null, Optimizer.Group.RANGED, items);
+		assertTrue(demon.specs.stream().anyMatch(o -> o.weapon.name().equals("Scorching bow")));
+		assertEquals(5, DpsCalc.specBurn("Scorching bow", demon.eval, demon.target), 0);
+		assertTrue(withSpec("General Graardor", null, Optimizer.Group.RANGED, items).specs.isEmpty());
+	}
+
+	@Test
+	public void firstHitSpecsCantMissAndOnlyOpenTheFight()
+	{
+		String[] items = {"Rune crossbow", "Runite bolts", "Masori body (f)", "Dorgeshuun crossbow", "Bone bolts"};
+		Optimizer.Result r = withSpec("Kalphite Queen", "Crawling", Optimizer.Group.RANGED, items);
+		SpecPlanner.Plan plan = r.specPlan.best;
+		assertEquals("Dorgeshuun crossbow", plan.opening.get(0).weapon.name());
+		assertEquals(1, plan.specs.size());
+		assertEquals(1, plan.landChance[0], 0);
+		assertTrue("it lowers Defence by what it hits", plan.afterDps > r.eval.dps);
+		// she has been hit by the time she takes off, and here she has been drained already
+		assertTrue(withSpec("Kalphite Queen", "Airborne", Optimizer.Group.RANGED, items).specs.isEmpty());
+		Target.Reductions maul = new Target.Reductions();
+		maul.elderMaul = 1;
+		assertTrue(new Optimizer(kit(items), zeal(), new Target(monster("Kalphite Queen", "Crawling"), maul)).best(Optimizer.Group.RANGED).specs.isEmpty());
+	}
+
+	@Test
+	public void dragonCrossbowAndSunspearSpecsMatchTheWiki()
+	{
+		// a hit from 1 to the max, 20% more of it, and no bolt effect
+		Target t = new Target(monster("General Graardor", null), null);
+		Loadout l = wear("Rapid", "Dragon crossbow", "Ruby dragon bolts (e)");
+		DpsCalc.Eval plain = DpsCalc.evaluate(wear("Rapid", "Dragon crossbow", "Runite bolts"), zeal(), t, false, true);
+		DpsCalc.Eval spec = DpsCalc.evaluate(l, zeal(), t, true, true);
+		int top = spec.damagePmf.length - 1;
+		assertEquals("every sixth amount is skipped", 0, spec.damagePmf[5], 0);
+		assertTrue(spec.damagePmf[6] > 0 && top % 6 != 5);
+		assertEquals(plain.accuracy, spec.accuracy, 1e-9);
+		assertEquals(spec.accuracy, 1 - spec.damagePmf[0], 1e-9);
+
+		// always 70% of the max hit plus 1, and half as much again on vampyres
+		Loadout spear = wear("Lunge", "Sunspear");
+		DpsCalc.Eval hit = DpsCalc.evaluate(spear, zeal(), t, false, true);
+		DpsCalc.Eval lunge = DpsCalc.evaluate(spear, zeal(), t, true, true);
+		assertEquals(hit.maxHit * 7 / 10 + 1, lunge.maxHit);
+		assertEquals(hit.accuracy, lunge.damagePmf[lunge.maxHit], 1e-9);
+		assertEquals(1 - hit.accuracy, lunge.damagePmf[0], 1e-9);
+	}
+
+	@Test
+	public void loweredDefenceComesBackAtEachMonstersPace()
+	{
+		// ticks per level (OSRS Wiki)
+		Object[][] pace = {{"Corporeal Beast", 20}, {"The Nightmare", 5}, {"Phosani's Nightmare", 5}, {"Tekton", 15}, {"Vasa Nistirio", 10},
+			{"Vespula", 10}, {"Vespine soldier", 16}, {"Abyssal portal", 45}, {"Glowing crystal", 9}, {"Guardian (Chambers of Xeric)", 8},
+			{"Skeletal Mystic", 25}, {"Lizardman shaman (Chambers of Xeric)", 20}, {"Count Draynor", 5},
+			{"Pestilent Bloat", 30}, {"General Graardor", 100}};
+		for (Object[] c : pace)
+		{
+			assertEquals((String) c[0], (int) c[1], new Target(monster((String) c[0], null), null).regainTicks(), 0);
+		}
+		// at the Nightmare 30 levels are back within a minute and a half: a maul is worth far less there than its DPS says
+		Optimizer.Result r = withSpec("The Nightmare", null, Optimizer.Group.MELEE, "Abyssal whip", "Torva platebody", "Elder maul");
+		SpecPlanner.Plan plan = r.specPlan.best;
+		double ifItStayed = r.specPlan.noSpecTtk * (1 - r.eval.dps / plan.afterDps) * plan.landChance[0];
+		assertTrue(plan.steps.get(0).saves < ifItStayed / 2);
+	}
+
+	@Test
+	public void loweredDefenceCountsInLaterPhases()
+	{
+		String[] items = {"Abyssal whip", "Torva platebody", "Torva platelegs", "Dragon warhammer"};
+		double previous = Double.MAX_VALUE;
+		for (String phase : new String[]{"Serpentine", "Electric", "Fire", "Extinguished"})
+		{
+			Optimizer opt = new Optimizer(kit(items), zeal(), new Target(monster("Alchemical Hydra", phase), null));
+			opt.setMaxSpecs(1);
+			SpecPlanner.Recommendation r = opt.best(Optimizer.Group.MELEE).specPlan;
+			double saves = r.best == null ? 0 : r.saves(r.best);
+			assertTrue(phase + ": the sooner it lands, the more phases it helps in", saves < previous);
+			assertEquals(phase, !phase.equals("Extinguished"), r.best != null && r.best.laterPhases > 0.5);
+			previous = saves;
+		}
+		// these get their Defence back in between
+		for (String[] b : new String[][]{{"Galvek", "Fire"}, {"Maggot King", "Far"}, {"Tumeken's Warden", "Damaged"}})
+		{
+			assertEquals(b[0], null, monster(b[0], b[1]).then);
+		}
+	}
+
+	@Test
+	public void whisperersHealCountsInTheKill()
+	{
+		Target t = new Target(monster("The Whisperer", "Post-quest"), null);
+		assertEquals(1040, t.hp);
+		assertFalse("still the whole kill", t.partOfKill());
+		assertEquals(900, t.healthNow());
+		assertEquals(500, t.atHp(640).healthNow());
+		assertEquals(140, t.atHp(140).healthNow());
 	}
 
 	@Test

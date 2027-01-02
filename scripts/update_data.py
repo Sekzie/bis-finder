@@ -435,7 +435,7 @@ def main():
         unmodelled = phase.get("other", [] if "attacks" in BOSS_HITS.get(key, {}) else unmodelled)
         if BOSS_HITS.get(key, {}).get("avoid"):
             row["av"] = BOSS_HITS[key]["avoid"]
-        for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("skips", "sk"), ("boss", "bo")):
+        for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("skips", "sk"), ("boss", "bo"), ("then", "th"), ("heals", "hl")):
             if field in phase:
                 row[name] = phase[field]
         rule, rule_key = entry_of(MONSTER_RULES, m["name"], m.get("version") or "")
@@ -475,6 +475,10 @@ def main():
     unused = {k for k in MONSTER_RULES if not k.startswith("_")} - rules_used
     if unused:
         raise SystemExit("monster_rules.json: no such monster: " + ", ".join(sorted(unused)))
+    defence = {(r["n"], r["v"]): r["def"] for r in mon_out}
+    for r in mon_out:
+        if "th" in r and defence.get((r["n"], r["th"])) != r["def"]:
+            raise SystemExit(f"boss_phases.json: {r['n']}|{r['v']} can't keep its lowered Defence in {r['th']}")
     mon_out.sort(key=lambda r: (r["n"].lower(), r["v"]))
 
     OUT.mkdir(parents=True, exist_ok=True)

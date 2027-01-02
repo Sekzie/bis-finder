@@ -30,7 +30,7 @@ public final class DpsCalc
 	{
 		String[][] costs = {
 			{"25", "Abyssal dagger", "Dragon dagger", "Dragon longsword", "Dragon mace", "Osmumten's fang",
-				"Osmumten's fang (or)", "Dual macuahuitl", "Dragon knife", "Rosewood blowpipe"},
+				"Osmumten's fang (or)", "Dual macuahuitl", "Dragon knife", "Rosewood blowpipe", "Dragon thrownaxe", "Scorching bow"},
 			{"30", "Dragon halberd", "Crystal halberd", "Arkan blade"},
 			{"35", "Burning claws", "Magic longbow", "Magic comp bow"},
 			{"40", "Dragon shortsword"},
@@ -38,11 +38,12 @@ public final class DpsCalc
 				"Accursed sceptre (a)", "Arclight", "Darklight", "Emberlight", "Dragon claws", "Voidwaker", "Toxic blowpipe",
 				"Blazing blowpipe", "Webweaver bow", "Magic shortbow (i)", "Ancient godsword", "Armadyl godsword",
 				"Zamorak godsword", "Abyssal bludgeon", "Abyssal whip", "Barrelchest anchor", "Eye of Ayak",
-				"Crimson kisten", "Zorya's tome", "Ursine chainmace", "Tonalztics of Ralos", "Armadyl crossbow"},
+				"Crimson kisten", "Zorya's tome", "Ursine chainmace", "Tonalztics of Ralos", "Armadyl crossbow",
+				"Granite maul (ornate handle)", "Sunspear"},
 			{"55", "Magic shortbow", "Dark bow", "Eldritch Nightmare staff", "Volatile Nightmare staff", "Dragon scimitar"},
-			{"60", "Granite hammer"},
+			{"60", "Granite hammer", "Granite maul", "Dragon crossbow"},
 			{"65", "Heavy ballista", "Light ballista", "Saradomin's blessed sword"},
-			{"75", "Zaryte crossbow"},
+			{"75", "Zaryte crossbow", "Bone dagger", "Dorgeshuun crossbow"},
 			{"100", "Saradomin sword", "Seercull"},
 		};
 		for (String[] row : costs)
@@ -1335,7 +1336,7 @@ public final class DpsCalc
 			{
 				roll = roll * 10 / 7;
 			}
-			else if (wearing("Heavy ballista", "Light ballista"))
+			else if (wearing("Heavy ballista", "Light ballista", "Dragon thrownaxe"))
 			{
 				roll = roll * 5 / 4;
 			}
@@ -1933,7 +1934,7 @@ public final class DpsCalc
 	/** Chance to hit from the attack and defence rolls, with monster-specific exceptions (always-hit phases, ...). */
 	private double hitChance(long atk, long def)
 	{
-		if (GUARANTEED_ACCURACY_IDS.contains(t.id) || P2_WARDEN_IDS.contains(t.id))
+		if (GUARANTEED_ACCURACY_IDS.contains(t.id) || P2_WARDEN_IDS.contains(t.id) || spec && firstHitSpec(wn))
 		{
 			return 1.0;
 		}
@@ -2373,6 +2374,11 @@ public final class DpsCalc
 			splats.add(one);
 			splats.add(one);
 		}
+		if (spec && wearing("Sunspear"))
+		{
+			splats.clear();
+			splats.add(HitDist.single(acc, max * 7 / 10 + 1)); // the same hit every time
+		}
 		if (spec && wearing("Crimson kisten"))
 		{
 			splats.clear();
@@ -2565,7 +2571,7 @@ public final class DpsCalc
 			splats.replaceAll(h -> h.map(d -> d / 2, false));
 			note("Corporeal Beast: damage halved (use a stab spear/halberd or magic)");
 		}
-		if (type == Type.RANGED && category.equals("Crossbow") && rubyBolts(l, t))
+		if (type == Type.RANGED && category.equals("Crossbow") && rubyBolts(l, t) && !dragonCrossbowSpec())
 		{
 			splats.replaceAll(this::applyRubyBolts);
 		}
@@ -2608,6 +2614,10 @@ public final class DpsCalc
 	 */
 	private HitDist applyBolts(HitDist h, int max)
 	{
+		if (dragonCrossbowSpec())
+		{
+			return h.map(d -> d * 6 / 5, false); // and no bolt effect
+		}
 		if (stopsBoltEffects(t))
 		{
 			return h;
@@ -2644,6 +2654,20 @@ public final class DpsCalc
 			return h.withProc(certain ? 1 : 0.11 * kand * ascension, 0, HitDist.linear(1.0, 0, max * (zcb ? 132 : 120) / 100));
 		}
 		return h;
+	}
+
+	private boolean dragonCrossbowSpec()
+	{
+		return spec && wearing("Dragon crossbow");
+	}
+
+	/**
+	 * Whether this weapon's special can't miss a monster you haven't hit yet, and lowers its Defence by the damage. It's only
+	 * ever used as the first hit of a kill.
+	 */
+	static boolean firstHitSpec(String weapon)
+	{
+		return weapon.equals("Bone dagger") || weapon.equals("Dorgeshuun crossbow");
 	}
 
 	/** Whether no enchanted bolt's effect works on this monster (Yama's Glyphic Attenuation only stops ruby and diamond). The Wardens' shielded phase has hits of its own. */
@@ -2907,6 +2931,22 @@ public final class DpsCalc
 		return htk[hp] * e.speed * SECONDS_PER_TICK;
 	}
 
+	/** From this many max hits away from dead, each HP more mostly takes the same extra time (not when every hit is the same). */
+	private static final int STEADY_HITS = 15;
+
+	/** Whether every step between these two HPs is this big. */
+	static boolean slope(double[] htk, int from, int to, double step, double tolerance)
+	{
+		for (int h = from + 1; h <= to; h++)
+		{
+			if (Math.abs(htk[h] - htk[h - 1] - step) > tolerance)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * Expected number of attacks to kill from each HP 0..hp, accounting for overkill. Null when the damage
 	 * distribution isn't known (use HP / DPS instead); all zeros when every attack misses.
@@ -2925,8 +2965,23 @@ public final class DpsCalc
 			return htk;
 		}
 		int max = p.length - 1;
+		double average = 0;
+		for (int d = 1; d <= max; d++)
+		{
+			average += p[d] * d;
+		}
+		boolean steady = false;
 		for (int h = 1; h <= hp; h++)
 		{
+			if (h == STEADY_HITS * max + 1)
+			{
+				steady = slope(htk, h - 1 - max, h - 1, 1 / average, 1e-12);
+			}
+			if (steady)
+			{
+				htk[h] = htk[h - 1] + 1 / average; // this far from dead, overkill is the same from every HP
+				continue;
+			}
 			double v = 1.0;
 			for (int d = 1; d <= Math.min(h - 1, max); d++)
 			{
@@ -3112,7 +3167,7 @@ public final class DpsCalc
 	/**
 	 * Average burn damage a special attack adds on top of its hits (not part of {@link Eval#expected}, as it lands over the
 	 * next seconds): the Ursine chainmace (20 on a hit), Burning claws (each of three hitsplats can burn for 10, at 15%, 30% or 45% depending on which accuracy
-	 * roll landed) and the Arkan blade (10 on a hit). 0 for monsters immune to burning.
+	 * roll landed), the Arkan blade (10 on a hit) and the Scorching bow (5 on demons). 0 for monsters immune to burning.
 	 */
 	static double specBurn(String weapon, Eval e, Target t)
 	{
@@ -3129,6 +3184,10 @@ public final class DpsCalc
 		{
 			return 10 * e.accuracy;
 		}
+		if (weapon.equals("Scorching bow"))
+		{
+			return 5; // even on a miss
+		}
 		if (!weapon.equals("Burning claws"))
 		{
 			return 0;
@@ -3141,6 +3200,21 @@ public final class DpsCalc
 			total += Math.pow(1 - e.accuracy, roll) * e.accuracy * (30 * chance - chance * chance);
 		}
 		return total;
+	}
+
+	/** How many accuracy rolls a claws' special gets before it has missed, and 0 for other weapons. */
+	static int clawRolls(String weapon)
+	{
+		return weapon.equals("Dragon claws") ? 4 : weapon.equals("Burning claws") ? 3 : 0;
+	}
+
+	/**
+	 * Ticks that damage is spread over: a burn does 1 every 4 ticks (the Scorching bow's first one right away), the Ursine
+	 * chainmace's bleed 20 in 6 seconds.
+	 */
+	static int burnTicks(String weapon)
+	{
+		return weapon.equals("Ursine chainmace") ? 10 : weapon.equals("Scorching bow") ? 16 : 40;
 	}
 
 	/**

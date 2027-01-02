@@ -23,7 +23,8 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
 - It refreshes the data with `scripts/update_data.py`. If anything changed, it runs the tests and opens a pull request
   listing the added and changed items and monsters. Max hits come from each monster's info box on the wiki. What that can't
   say is entered by hand, from the monsters' wiki pages: attacks in `scripts/boss_hits.json` (several hits at once, attacks
-  you can dodge), and each phase's HP and attacks in `scripts/boss_phases.json`. New bosses with phases need an entry there.
+  you can dodge), and each phase's HP and attacks in `scripts/boss_phases.json`, with `then` where a boss keeps its lowered Defence in the next one. New
+  bosses with phases need an entry there. How fast a boss gets lowered Defence back is in `Target.REGAIN_TICKS`.
   How often a monster uses each attack, and what gets through prayer, is at the top of `DefenceCalc`. Monsters that only some
   attacks hurt, and fights with rules of their own (no prayers, only a weapon), are in `scripts/monster_rules.json`.
   The levels and quests needed to wear an item are read from its wiki page by `scripts/wear_needs.py`. What a page leaves out is

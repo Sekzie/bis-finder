@@ -39,6 +39,14 @@ public final class GameData
 		{
 		}.getType()));
 		addMinions();
+		for (Monster m : monsters)
+		{
+			if (m.th != null)
+			{
+				m.then = monsters.stream().filter(o -> o.n.equals(m.n) && o.v.equals(m.th)).findFirst().orElseThrow(IllegalStateException::new);
+				m.then.later = true;
+			}
+		}
 		List<Equip> items = read(gson, "equipment.json", new TypeToken<List<Equip>>()
 		{
 		}.getType());

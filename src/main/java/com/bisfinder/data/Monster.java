@@ -121,6 +121,13 @@ public final class Monster
 
 	/** The same as {@link #ph} for each choice in the Fight phase box that covers part of the kill. */
 	public Map<String, int[]> pp;
+	/** The version the fight goes on in, when the boss keeps its lowered Defence there (null for most). */
+	public String th;
+	/** That version, and whether this is one the fight goes on in (set when the data is loaded). */
+	public transient Monster then;
+	public transient boolean later;
+	/** Health it heals once when it reaches 0, getting its lowered stats back at that moment (0 for most). */
+	public int hl;
 	/** Something to know about this phase, shown with the results. */
 	public String nt;
 	/** The only attacks that hurt it, and attacks that don't (kinds from scripts/monster_rules.json; null when there's no such rule). */

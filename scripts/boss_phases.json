@@ -1,17 +1,17 @@
 {
-  "_about": "How boss entries that are one part of a longer fight differ, which the wiki calculator's data leaves out (it gives each the boss's full HP and every attack). Checked by hand on the OSRS Wiki's boss and strategy pages, 2027-01-01. Key: name|version, or just the name. hp: [from, to], in % of full HP. skips: a mechanic takes this % of full HP off at each of these points, so you don't have to. picked: the same for a choice in the Fight phase box. attacks: the only styles used there ([] for none). other: what it does instead (shown as not modelled). note: shown with the results. no_kill: it can't be killed there, so no kill time or spec plan is shown. boss: list it with the bosses. part_of: can't be damaged like this, so it isn't listed apart from that version. Left out on purpose: bosses whose entries have HP of their own (Kalphite Queen, Vet'ion, Kephri, Verzik's normal mode, ...), and Maiden's, which already give the HP she has left.",
+  "_about": "How boss entries that are one part of a longer fight differ, which the wiki calculator's data leaves out (it gives each the boss's full HP and every attack). Checked by hand on the OSRS Wiki's boss and strategy pages, 2027-01-01. Key: name|version, or just the name. hp: [from, to], in % of full HP. skips: a mechanic takes this % of full HP off at each of these points, so you don't have to. picked: the same for a choice in the Fight phase box. attacks: the only styles used there ([] for none). other: what it does instead (shown as not modelled). then: the entry the fight goes on in, for bosses that keep their lowered Defence there. heals: health it heals once at 0, when it also gets its lowered stats back. note: shown with the results. no_kill: it can't be killed there, so no kill time or spec plan is shown. boss: list it with the bosses. part_of: can't be damaged like this, so it isn't listed apart from that version. No hp on purpose: bosses whose entries have HP of their own (Kalphite Queen, Vet'ion, Kephri, Verzik's normal mode, ...), and Maiden's, which already give the HP she has left.",
 
   "Abyssal Sire|Phase 1": {"no_kill": true, "attacks": [], "other": ["Tentacles", "Miasma pools", "Spawns"],
     "note": "The Sire can't be killed in this phase: he's healed when it ends. Destroy the four respiratory systems instead (pick Respiratory system for the best gear)."},
-  "Abyssal Sire|Phase 2": {"hp": [100, 50]},
-  "Abyssal Sire|Phase 3 (stage 1)": {"hp": [50, 33], "attacks": [], "other": ["Miasma pools", "Spawns and scions"],
+  "Abyssal Sire|Phase 2": {"hp": [100, 50], "then": "Phase 3 (stage 1)"},
+  "Abyssal Sire|Phase 3 (stage 1)": {"hp": [50, 33], "then": "Phase 3 (stage 2)", "attacks": [], "other": ["Miasma pools", "Spawns and scions"],
     "note": "He stops using melee here. Use Protect from Missiles for his spawns."},
   "Abyssal Sire|Phase 3 (stage 2)": {"hp": [33, 0], "attacks": [], "other": ["Explosion", "Miasma pools", "Spawns and scions"],
     "note": "He stops using melee here. Use Protect from Missiles for his spawns."},
 
-  "Alchemical Hydra|Serpentine": {"hp": [100, 75]},
-  "Alchemical Hydra|Electric": {"hp": [75, 50]},
-  "Alchemical Hydra|Fire": {"hp": [50, 25]},
+  "Alchemical Hydra|Serpentine": {"hp": [100, 75], "then": "Electric"},
+  "Alchemical Hydra|Electric": {"hp": [75, 50], "then": "Fire"},
+  "Alchemical Hydra|Fire": {"hp": [50, 25], "then": "Extinguished"},
   "Alchemical Hydra|Extinguished": {"hp": [25, 0]},
 
   "Araxxor": {"picked": {"Enraged": [25, 0]}},
@@ -42,6 +42,8 @@
 
   "Ice Troll King": {"note": "Don't use Protect from Melee: he then throws you into the cave wall for very high damage."},
 
+  "Kalphite Queen|Crawling": {"then": "Airborne"},
+
   "Maggot King|Far": {"hp": [100, 65], "attacks": ["ranged", "magic"]},
   "Maggot King|Nearby": {"hp": [65, 0], "attacks": ["melee"]},
 
@@ -69,7 +71,11 @@
 
   "Verzik Vitur|Hard mode, Phase 3": {"hp": [130, 0], "note": "Counts the 30% of her health she heals once at 5%."},
 
-  "Yama|Normal": {"hp": [100, 33]},
+  "The Whisperer|Quest": {"heals": 100, "note": "Counts the 100 health she heals once at 0."},
+  "The Whisperer|Post-quest": {"heals": 140, "note": "Counts the 140 health she heals once at 0."},
+  "The Whisperer|Awakened": {"heals": 250, "note": "Counts the 250 health she heals once at 0."},
+
+  "Yama|Normal": {"hp": [100, 33], "then": "Phase 3"},
   "Yama|Phase 3": {"hp": [33, 0]},
   "Yama|Glyphic Attenuation": {"hp": [100, 50]},
   "Yama|Glyphic Attenuation, Phase 3": {"hp": [50, 0]},

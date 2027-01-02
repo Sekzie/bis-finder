@@ -2,7 +2,9 @@ package com.bisfinder.calc;
 
 import com.bisfinder.data.Monster;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /** The monster being fought, after raid scaling and defence-lowering special attacks. */
@@ -15,6 +17,10 @@ public final class Target
 	/** HP to deal: all of it, or a phase's share. */
 	public final int hp;
 	public final int defence;
+	/** Its Defence before any drains, the least it can be drained to, and how many levels it has to get back altogether. */
+	final int undrained;
+	final int lowestDefence;
+	final int drained;
 	public final int magicLevel;
 	public final int magicAttack;
 	/** stab, slash, crush, magic, light, standard, heavy. */
@@ -70,6 +76,8 @@ public final class Target
 		public int ayak;
 		/** Accursed sceptre spec landed: Defence and Magic -15% (doesn't stack). */
 		public boolean accursed;
+		/** Levels the monster has got back since (see {@link Target#regains}): the spec planner counts the time that passes. */
+		double regained;
 
 		/** An independent copy (the planner changes copies as specs land). */
 		public Reductions copy()
@@ -84,6 +92,7 @@ public final class Target
 			r.accursed = accursed;
 			r.ralos = ralos;
 			r.ayak = ayak;
+			r.regained = regained;
 			return r;
 		}
 
@@ -103,7 +112,7 @@ public final class Target
 		String key()
 		{
 			return dwh + "/" + elderMaul + "/" + bgsDamage + "/" + arclight + "/" + emberlight + "/" + tektonMisses + "/" + accursed + "/" + ralos
-				+ "/" + ayak;
+				+ "/" + ayak + "/" + Math.round(regained * 120);
 		}
 	}
 
@@ -141,16 +150,22 @@ public final class Target
 		this(m, r, raid, phase, -1);
 	}
 
+	/** Whether nothing has hurt the monster or lowered its Defence when this fight starts. */
+	boolean untouched()
+	{
+		return !base.later && hp + hpAfter + skips.length * skipHp >= fullHp && (reductions == null || reductions.key().equals(new Reductions().key()));
+	}
+
 	/** Whether this is a phase that covers only part of the monster's HP. */
 	public boolean partOfKill()
 	{
-		return hp != fullHp;
+		return hp - base.hl != fullHp;
 	}
 
 	/** The monster's own HP right now: what's left of this phase to deal, what it loses by itself, and what it has after it. */
 	int healthNow()
 	{
-		int health = currentHp + hpAfter;
+		int health = (currentHp > base.hl ? currentHp - base.hl : currentHp) + hpAfter;
 		for (int i = skips.length - 1; i >= 0; i--)
 		{
 			if (health > skips[i] - skipHp)
@@ -345,7 +360,7 @@ public final class Target
 		hpAfter = range == null ? 0 : (int) ((long) fullHp * range[1] / 100);
 		skips = range == null || m.sk == null ? new int[0] : Arrays.stream(m.sk.at).map(at -> (int) ((long) fullHp * at / 100)).toArray();
 		skipHp = skips.length == 0 ? 0 : (int) (fullHp * m.sk.takes / 100);
-		hp = range == null ? fullHp : Math.max(1, (int) ((long) fullHp * range[0] / 100) - hpAfter - skips.length * skipHp);
+		hp = range == null ? fullHp + m.hl : Math.max(1, (int) ((long) fullHp * range[0] / 100) - hpAfter - skips.length * skipHp);
 		this.currentHp = currentHp < 0 ? hp : Math.min(hp, currentHp);
 
 		if ("Vardorvis".equals(m.n))
@@ -365,6 +380,8 @@ public final class Target
 		// a floor only stops drains: it never raises a Defence that's already below it
 		int floor = Math.min(def, defenceFloor(m, def));
 		int baseDef = def;
+		undrained = baseDef;
+		lowestDefence = floor;
 		if (r != null && !drainImmune(m))
 		{
 			if (r.accursed)
@@ -398,7 +415,11 @@ public final class Target
 				left -= afterLight(skills[1], skills[1], 0, r, demon) + afterLight(skills[0], skills[0], 0, r, demon);
 				mag = Math.max(0, mag - Math.max(0, left));
 			}
+			int back = regainsAtOnce() ? 0 : (int) Math.round(r.regained);
+			def = Math.min(baseDef, def + back);
+			mag = Math.min(skills[3], mag + back);
 		}
+		drained = Math.max(baseDef - def, skills[3] - mag);
 		defence = def;
 		magicLevel = mag;
 	}
@@ -645,6 +666,54 @@ public final class Target
 			newHp = (newHp + roundTo / 2) / roundTo * roundTo;
 		}
 		return newHp;
+	}
+
+	/**
+	 * Ticks it takes these monsters to get a drained level back, from their OSRS Wiki pages. It's 100 (a minute) for everything else.
+	 */
+	private static final Map<String, Integer> REGAIN_TICKS = new HashMap<>();
+
+	static
+	{
+		REGAIN_TICKS.put("Corporeal Beast", 20);
+		REGAIN_TICKS.put("The Nightmare", 5);
+		REGAIN_TICKS.put("Phosani's Nightmare", 5);
+		REGAIN_TICKS.put("Tekton", 15);
+		REGAIN_TICKS.put("Vasa Nistirio", 10);
+		REGAIN_TICKS.put("Vespula", 10);
+		REGAIN_TICKS.put("Vespine soldier", 16);
+		REGAIN_TICKS.put("Abyssal portal", 45);
+		REGAIN_TICKS.put("Glowing crystal", 9);
+		REGAIN_TICKS.put("Guardian (Chambers of Xeric)", 8);
+		REGAIN_TICKS.put("Skeletal Mystic", 25);
+		REGAIN_TICKS.put("Lizardman shaman (Chambers of Xeric)", 20);
+		REGAIN_TICKS.put("Count Draynor", 5);
+	}
+
+	private static final int USUAL_REGAIN_TICKS = 100;
+	/** The Bloat's stomp, 30 ticks after it lies down, gives it all of its Defence back. */
+	private static final int STOMP_TICKS = 30;
+
+	/** Ticks until this monster gets its next drained level back: all of them at once for the Bloat. */
+	double regainTicks()
+	{
+		if (regainsAtOnce())
+		{
+			return STOMP_TICKS * (1 - (reductions == null ? 0 : reductions.regained));
+		}
+		return REGAIN_TICKS.getOrDefault(name, USUAL_REGAIN_TICKS);
+	}
+
+	/** Whether all drained levels come back at the same moment (then {@link Reductions#regained} is how near that is, from 0 to 1). */
+	boolean regainsAtOnce()
+	{
+		return name.equals("Pestilent Bloat");
+	}
+
+	/** How many drained levels this monster gets back in this many ticks. */
+	double regains(double ticks)
+	{
+		return regainsAtOnce() ? ticks >= regainTicks() - 1e-9 ? drained : ticks / STOMP_TICKS : ticks / regainTicks();
 	}
 
 	/** Some bosses can't have their defence drained below a floor. {@code def} is the Defence before any drains. */

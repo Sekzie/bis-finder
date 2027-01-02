@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.3.71
+## 0.3.72
+
+### Added
+- Special attacks: granite maul, dragon thrownaxe, dragon crossbow, scorching bow and Sunspear, and the bone dagger and Dorgeshuun crossbow as the
+  first hit of a fight
 
 ### Changed
 - *Balanced* now counts the damage you take while you're eating, what your own attacks heal (like the amulet of blood fury), and how fast your food
@@ -19,6 +23,12 @@
 - Ice gloves for melee at Fareed and Flambeed, so you keep hold of your weapon
 - *Only gear I can wear* checks the levels on the wiki for every item, and the quests too, like Dragon Slayer I for a rune platebody. Before, more
   than 1,000 items slipped through, like god d'hide at 60 Ranged. Battlestaves no longer go missing when your Crafting is too low to make them
+- The special attack plan, checked against millions of simulated kills:
+  - Short kills showed up to 28% too much time saved
+  - Bosses get lowered Defence back, some of them fast: at the Nightmare and Corp a damage special is often better than a Dragon warhammer
+  - At the Abyssal Sire, Alchemical Hydra, Kalphite Queen and Yama, lowering Defence early counts for the phases after it too
+  - Ranged specials use Rapid, which makes them worth it at many more bosses
+- The Whisperer's kill time counts the health she heals at the end
 
 ## 0.3.67
 

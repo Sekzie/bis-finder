@@ -487,6 +487,8 @@ public final class Optimizer
 	private boolean specPlanner = true;
 	/** The most specs per kill, counting the defence reduction specs entered in the panel. */
 	private int maxSpecs = SpecPlanner.MAX_SPECS;
+	/** See {@link #laterPhases()}; null until it's needed. */
+	private List<SpecPlanner.Phase> laterPhases;
 	/** Special energy (%) at the start of the kill, before any defence reduction specs entered in the panel. */
 	private int startEnergy = 100;
 	/** A Lightbearer has to save at least this many seconds to take the ring slot. */
@@ -1351,7 +1353,7 @@ public final class Optimizer
 		withAmmo.lightbearerReplaces = result.lightbearerReplaces;
 		if (specPlanner)
 		{
-			withAmmo.specPlan = SpecPlanner.recommend(l, p, t, withAmmo.specs, specEnergy(), specsLeft());
+			withAmmo.specPlan = SpecPlanner.recommend(l, p, t, withAmmo.specs, specEnergy(), specsLeft(), laterPhases());
 		}
 		return withAmmo;
 	}
@@ -1432,6 +1434,34 @@ public final class Optimizer
 		return Math.max(0, startEnergy - t.reductions().energyUsed());
 	}
 
+	/** The phases after this one in a fight where the monster keeps its lowered Defence, each with your fastest setup for it. */
+	private List<SpecPlanner.Phase> laterPhases()
+	{
+		if (laterPhases == null)
+		{
+			laterPhases = new ArrayList<>();
+			for (Monster m = t.base.then; m != null; m = m.then)
+			{
+				Target next = new Target(m, null);
+				Result fastest = null;
+				for (Group g : Group.values())
+				{
+					Result r = new Optimizer(this, next).search(g);
+					if (r != null && r.eval.dps > 0 && (fastest == null || r.ttkSeconds < fastest.ttkSeconds))
+					{
+						fastest = r;
+					}
+				}
+				if (fastest == null)
+				{
+					break;
+				}
+				laterPhases.add(new SpecPlanner.Phase(fastest.loadout, next));
+			}
+		}
+		return laterPhases;
+	}
+
 	/** Specs the planner may still use after the defence reductions entered in the panel. */
 	private int specsLeft()
 	{
@@ -1509,7 +1539,7 @@ public final class Optimizer
 		}
 		int energy = specEnergy();
 		int specsLeft = specsLeft();
-		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy, specsLeft);
+		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy, specsLeft, laterPhases());
 		if (goal == Goal.MAX_DEFENCE || result.specPlan == null)
 		{
 			return result;
@@ -1530,7 +1560,7 @@ public final class Optimizer
 			}
 			Result candidate = result(group, after.loadout);
 			candidate.prayerAmmo = after.prayerAmmo;
-			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy, specsLeft);
+			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy, specsLeft, laterPhases());
 			all.add(candidate);
 			if (candidate.specPlan != null && seconds(candidate) < seconds(best) - 1e-9)
 			{
@@ -1560,7 +1590,7 @@ public final class Optimizer
 			l.set(Slots.RING, lightbearer);
 			Result with = result(group, l);
 			with.prayerAmmo = r.prayerAmmo;
-			with.specPlan = SpecPlanner.recommend(l, p, t, with.specs, specEnergy(), specsLeft());
+			with.specPlan = SpecPlanner.recommend(l, p, t, with.specs, specEnergy(), specsLeft(), laterPhases());
 			if (with.specPlan != null && (fastest == null || seconds(with) < seconds(fastest)))
 			{
 				fastest = with;
@@ -2428,7 +2458,7 @@ public final class Optimizer
 	private Result result(Group group, Loadout l)
 	{
 		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, true);
-		Result result = new Result(group, l, eval, specs(l, group), DpsCalc.timeToKill(l, p, t, eval));
+		Result result = new Result(group, l, eval, specs(l, group, eval), DpsCalc.timeToKill(l, p, t, eval));
 		result.target = t;
 		result.incoming = DefenceCalc.evaluate(l, p, t, protect, true);
 		double healing = DpsCalc.healing(l, p, t, eval);
@@ -2480,10 +2510,14 @@ public final class Optimizer
 		return result;
 	}
 
-	/** Special attack weapons the player owns, ranked by damage per full spec bar, used with this loadout. */
-	private List<SpecOption> specs(Loadout base, Group group)
+	/**
+	 * Special attack weapons the player owns, ranked by damage per full spec bar, used with this loadout. One that lowers
+	 * Defence can be in it twice: in the style that's best for damage, and in the one that lands most.
+	 */
+	private List<SpecOption> specs(Loadout base, Group group, DpsCalc.Eval main)
 	{
 		List<SpecOption> out = new ArrayList<>();
+		double perTick = main.speed > 0 ? main.expected / main.speed : 0;
 		for (Gear w : bySlot.getOrDefault(Slots.WEAPON, new ArrayList<>()))
 		{
 			String baseName = w.name().replaceAll("\\s*\\(p\\+*\\)$", "");
@@ -2525,9 +2559,10 @@ public final class Optimizer
 			{
 				l.set(Slots.SHIELD, null);
 			}
-			if (w.name().equals("Dual macuahuitl") && !DpsCalc.bloodMoonSet(l))
+			if (w.name().equals("Dual macuahuitl") && !DpsCalc.bloodMoonSet(l) || w.name().equals("Scorching bow") && !t.has("demon")
+				|| DpsCalc.firstHitSpec(w.name()) && !t.untouched())
 			{
-				continue; // its special attack comes from the full Blood Moon set
+				continue; // its special attack comes from the full Blood Moon set, only works on demons, or has to be the first hit
 			}
 			List<Gear> ammoOptions = new ArrayList<>();
 			if (firesAmmo(w))
@@ -2541,6 +2576,8 @@ public final class Optimizer
 			DpsCalc.Eval best = null;
 			CombatStyle bestStyle = null;
 			Gear bestAmmo = null;
+			DpsCalc.Eval surest = null;
+			CombatStyle surestStyle = null;
 			for (Gear ammo : ammoOptions)
 			{
 				l.set(Slots.AMMO, ammo);
@@ -2552,11 +2589,17 @@ public final class Optimizer
 					}
 					l.style = s;
 					DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, true, false);
-					if (best == null || e.expected > best.expected)
+					// a faster style makes up for what it hits less with the main weapon's next attack
+					if (best == null || e.expected - e.speed * perTick > best.expected - best.speed * perTick)
 					{
 						best = e;
 						bestStyle = s;
 						bestAmmo = ammo;
+					}
+					if (surest == null || e.accuracy > surest.accuracy + 1e-9)
+					{
+						surest = e;
+						surestStyle = s;
 					}
 				}
 			}
@@ -2565,6 +2608,14 @@ public final class Optimizer
 				l.style = bestStyle;
 				l.set(Slots.AMMO, bestAmmo);
 				out.add(new SpecOption(w, cost, best, l));
+				if (surestStyle != bestStyle && !firesAmmo(w) && surest.accuracy > best.accuracy + 1e-9
+					&& SpecPlanner.kind(w, t).lowersDefence())
+				{
+					// a style that lands more often can be worth more than one that hits harder: the planner picks
+					Loadout sure = l.copy();
+					sure.style = surestStyle;
+					out.add(new SpecOption(w, cost, surest, sure));
+				}
 			}
 		}
 		out.sort(Comparator.comparingDouble((SpecOption s) -> -s.perFullBar()));
