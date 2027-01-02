@@ -57,8 +57,8 @@ Then choose what "best" means:
 | **Balanced** | The least damage taken over the whole kill | Longer trips, saving food |
 | **Max defence** | The least damage taken per second, while keeping the share of your DPS you set | Staying alive |
 
-**The fastest setup isn't always the best one.** Sarachnis is a good example. She calls in spawns that attack with magic, and while
-you're praying against her melee, their hits get through. Gear built only for damage does little to stop them:
+**The fastest setup isn't always the best one.** Sarachnis is a good example. She calls in spawns, and some of them attack with magic.
+While you're praying against her melee, those magic hits get through. Gear built only for damage does little to stop them:
 
 | Goal at Sarachnis | Average kill | Damage taken per kill |
 |---|---|---|
