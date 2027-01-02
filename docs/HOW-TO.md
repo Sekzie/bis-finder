@@ -36,7 +36,7 @@ These are optional, but work well with BIS Finder:
 
 ### 1. Pick the monster and your goal
 
-<img src="images/monster-and-goal.png" width="229" alt="The Monster and Goal sections, with Sarachnis picked">
+<img src="images/monster-goal.png" width="229" alt="The Monster and Goal sections, with Sarachnis picked">
 
 Type part of the monster's name, then pick it from the list. You can also:
 
@@ -53,24 +53,31 @@ Then choose what "best" means:
 
 | Goal | Finds | Good for |
 |---|---|---|
-| **Max DPS** | The setup that deals the most damage | Fastest kills |
-| **Balanced** | The least damage taken over the whole kill | Longer trips, saving food |
+| **Balanced** | The fastest kills once you count eating back the damage you take | More kills per hour, against most monsters |
+| **Max DPS** | The setup that deals the most damage, however much you take | Monsters that do little or no damage to you |
 | **Max defence** | The least damage taken per second, while keeping the share of your DPS you set | Staying alive |
 
 **The highest DPS isn't always the best setup.** What you usually want is more kills per hour, not just more damage per second. If a
-setup takes a lot more damage and you have to bank twice as often, your kills per hour can drop, even with the highest DPS.
+setup takes a lot more damage, you spend more time eating and banking, so your kills per hour can drop, even with the highest DPS.
 
 Sarachnis is a good example. She calls in spawns, and some of them attack with magic. While you're praying against her melee, those
 magic hits get through, and gear built only for damage does little to stop them:
 
 | Goal at Sarachnis | Average kill | Damage taken per kill |
 |---|---|---|
-| **Max DPS** | 52 seconds | About 53 |
-| **Balanced** | 60 seconds | About 17 |
+| **Balanced** | 52.5 seconds | About 29 |
+| **Max DPS** | 51.6 seconds | About 53 |
 
-*Balanced* takes 8 seconds longer per kill here, but you take about a third of the damage, so you can stay for more kills before you
-bank. The plugin doesn't work out kills per hour for you. If a *Max DPS* result shows a yellow **Tankier gear** line, try *Balanced* too
-and see which suits your trips.
+*Balanced* takes about a second longer per kill here, but you take a little over half the damage.
+
+*Balanced* counts 1.8 seconds for each piece of food, using the best food in your bank or inventory. Trips to the bank aren't counted, so
+taking less damage helps you even more than the plugin shows.
+
+The plugin starts on *Balanced*. When you pick *Max DPS*, this message explains the difference, until you tick **Never show again**:
+
+<img src="images/max-dps-message.png" width="384" alt="The message about Max DPS, with an OK button and a Never show again box">
+
+If a *Max DPS* result shows a yellow **Tankier gear** line, click **Show that setup** to see what *Balanced* would wear.
 
 **Protecting** is the overhead prayer you'll use in the fight. *Auto* picks the one that blocks the most damage, so most of the time
 you can leave it alone. Change it if you plan to pray something else, or pick *None* if you won't be using one.
@@ -95,7 +102,7 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and the plugin opens
 
 ## Read the result
 
-<img src="images/result-setup.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
+<img src="images/result-late.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
 
 | Line | Meaning |
 |---|---|
@@ -104,7 +111,7 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and the plugin opens
 | **TTK with specs** | Average time to kill, using the special attacks below |
 | **Max hit, Accuracy, Attack speed** | Your biggest hit, how often you land one, and the time between attacks |
 | **Lunge (stab)** | The attack style to use |
-| **Damage taken** | What gets through with the prayer shown. *Not modelled* means the plugin doesn't cover that monster's damage yet |
+| **Damage taken** | What gets through with the prayer shown, from attacks you can't dodge. Sometimes that's [two numbers](#why-does-damage-taken-show-two-numbers) |
 | **Tankier gear** | What you'd save by wearing tankier gear with the same weapon. Click **Show that setup** to see it |
 | **Assumes** | The potions, prayers and settings used. **Check this first if a number looks odd** |
 | **Ammo slot** | A prayer blessing for your ammo slot, when your weapon doesn't need the slot |
@@ -115,6 +122,13 @@ in the mid-game picture under [Good to know](#good-to-know).
 Hover over an item to see its name and stats. An orange border means you chose it in Overrides.
 
 > **Times assume you're attacking non-stop.** Moving, eating and dodging will make real kills longer, so use them to compare setups.
+
+### Why does Damage taken show two numbers?
+
+<img src="images/damage-range.png" width="233" alt="A ranged result for Kree'arra: Damage taken 85 to 253 per kill">
+
+For some monsters, the OSRS Wiki doesn't say how often they use each attack. The plugin doesn't guess, so you see the least and the most
+you could take. *Balanced* plans for the most. **Active effects** tells you the reason for each monster.
 
 ### Special attacks
 
@@ -170,7 +184,7 @@ you own for that slot is listed below them, from A to Z.
 Some fights need a second weapon, like shooting the Abyssal Sire's respiratory systems before you melee it. Set **Weapon switch** in
 the **Goal** section to the style you'll swap to:
 
-<img src="images/goal-weapon-switch.png" width="231" alt="The Goal section, with Weapon switch set to Ranged">
+<img src="images/goal-switch.png" width="231" alt="The Goal section, with Weapon switch set to Ranged">
 
 Press **Find BIS Setup**, and the best weapon of that style shows up under your gear. The DPS next to it is in the same armour, so
 you only need to bring the weapon and its ammo:
@@ -205,7 +219,7 @@ Pick it in the **Magic** section. Only tick the buffs you'll really have on.
 
 Click RuneLite's wrench and search for **BIS Finder**.
 
-<img src="images/plugin-settings.png" width="237" alt="BIS Finder's settings">
+<img src="images/settings-page.png" width="237" alt="BIS Finder's settings">
 
 The plugin checks your levels, quests, diaries and prayers for you, so you can leave most of these alone. Change one if you want to:
 
@@ -213,6 +227,7 @@ The plugin checks your levels, quests, diaries and prayers for you, so you can l
 - **Assume items are charged:** uncharged and broken items count as ready to use. Untick it to count them as they are.
 - **Gear stored elsewhere** and **Right-click option:** turn off either one if you don't want it.
 - **Ask before Reset All:** best left on, as *Reset All* clears your Overrides and Never use list too.
+- **Explain Max DPS:** tick this to see the *Max DPS* message again after choosing **Never show again**.
 
 ## Good to know
 
@@ -220,10 +235,10 @@ The plugin checks your levels, quests, diaries and prayers for you, so you can l
 
 | Mid-game account | Maxed account |
 |---|---|
-| <img src="images/mid-game-setup.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
+| <img src="images/mid-result.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed-result.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
 
-- **Damage taken only covers regular attacks.** Special attacks, mechanics you can dodge and most minions aren't included, so bring
-  more food than the plugin suggests.
+- **Damage taken doesn't cover everything.** Regular attacks count, and so do minions like the God Wars bodyguards. Attacks you can
+  dodge, poison and most special attacks don't, so expect to take more damage than the number shown.
 - **The plugin doesn't plan your inventory,** like food, potions or how many switches you can carry.
 - **Some monsters need protective gear,** like a mirror shield for basilisks. The plugin adds that to your setup, and warns you if you don't own
   any.
