@@ -257,6 +257,10 @@ public final class DefenceCalc
 		{
 			return null;
 		}
+		if (adapts(t))
+		{
+			return "It uses the attack you're weakest against, and changes when your prayer or gear does";
+		}
 		boolean close = l.style != null && l.style.type.melee();
 		double[] known = shares(t, close, protect);
 		if (known != null)
@@ -514,6 +518,12 @@ public final class DefenceCalc
 	/** Bosses that pick the one style that hits you hardest instead of mixing their attacks. */
 	private static final Set<String> PICKS_BEST_STYLE = new HashSet<>(Arrays.asList("Araxxor"));
 
+	/** Revenants use the style you're weakest against, and change it when your prayer or gear does (OSRS Wiki). */
+	private static boolean adapts(Target t)
+	{
+		return t.name.startsWith("Revenant ");
+	}
+
 	/** Whether this monster attacks where your defence is weakest, so that raising one defence can make another one count. */
 	static boolean picksWeakestDefence(Target t)
 	{
@@ -734,6 +744,10 @@ public final class DefenceCalc
 		}
 		double least = n == 0 ? 0 : Arrays.stream(low).min().getAsDouble();
 		double most = n == 0 ? 0 : Arrays.stream(high).max().getAsDouble();
+		if (adapts(t))
+		{
+			return new double[]{most, most};
+		}
 		if (t.name.equals("Vorkath"))
 		{
 			// with a super antifire potion

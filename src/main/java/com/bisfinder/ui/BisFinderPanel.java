@@ -550,7 +550,7 @@ public class BisFinderPanel extends PluginPanel
 		monsterSection = new Collapsible("Monster", monsterPanel, true);
 		monsterSection.setToolTipText("Pick the monster to fight and where you're fighting it");
 		top.add(monsterSection);
-		goal.setToolTipText("<html>Balanced: the most kills per hour. It counts the kill and the time to eat back the damage you take.<br>"
+		goal.setToolTipText("<html>Balanced: the most kills per hour. It counts the kill, and the time to eat back the damage you take, less what<br>your own attacks heal (amulet of blood fury, Sanguinesti staff, blood spells, Guthan's).<br>"
 			+ "Max DPS: the fastest kill, whatever damage you take.<br>"
 			+ "Max defence: the least damage taken per second, while keeping the DPS share you set.</html>");
 		protect.setToolTipText("<html>Your overhead prayer. Auto picks the one that blocks the most damage, and assumes you switch prayers<br>"

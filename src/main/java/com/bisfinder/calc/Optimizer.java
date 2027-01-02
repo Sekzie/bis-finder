@@ -319,6 +319,7 @@ public final class Optimizer
 			{{"Blood Moon helm"}, {"Blood Moon chestplate"}, {"Blood Moon tassets"}},
 			{{"Inquisitor's great helm"}, {"Inquisitor's hauberk"}, {"Inquisitor's plateskirt"}},
 			{{"Verac's helm"}, {"Verac's brassard"}, {"Verac's plateskirt"}},
+			{{"Guthan's helm"}, {"Guthan's platebody"}, {"Guthan's chainskirt"}},
 			justiciar,
 		});
 		SETS.put(Group.RANGED, new String[][][]{
@@ -335,6 +336,7 @@ public final class Optimizer
 			{{"Tome of Water"}}, {{"Tome of Water"}, {"Elemental amulet", "Amulet of water"}},
 			{{"Tome of Earth"}}, {{"Tome of Earth"}, {"Elemental amulet", "Amulet of earth"}},
 			{{"Elemental amulet"}}, {{"Chaos gauntlets"}},
+			{{"Bloodbark helm"}, {"Bloodbark body"}, {"Bloodbark legs"}, {"Bloodbark gauntlets"}, {"Bloodbark boots"}},
 			justiciar,
 		});
 	}
@@ -347,7 +349,7 @@ public final class Optimizer
 		"Efaritay's aid", "Virtus", "Justiciar", "Elysian", "Rondache", "Saradomin cape", "Guthix cape", "Zamorak cape",
 		"Saradomin max cape", "Guthix max cape", "Zamorak max cape",
 		"Amulet of avarice", "Crystal blessing", "Gadderhammer", "Aranea boots", "Bracelet of ethereum",
-		"Anti-dragon shield", "Dragonfire shield", "Dragonfire ward", "Ancient wyvern shield",
+		"Anti-dragon shield", "Dragonfire shield", "Dragonfire ward", "Ancient wyvern shield", "Guthan's", "Bloodbark",
 	};
 
 	/**
@@ -505,10 +507,33 @@ public final class Optimizer
 		this.food = food;
 	}
 
-	/** How much longer a kill takes with this much damage taken per second: 1 but for Balanced, which counts the time to eat it back. */
-	private double eating(double taken)
+	/** Hitpoints a second everyone gets back by themselves: 1 a minute (OSRS Wiki). */
+	private static final double REGENERATION = 1 / 60.0;
+	/** With less than this share of the time left for attacking, you can hardly keep up with the damage. */
+	private static final double LEAST_ATTACKING = 0.05;
+
+	/** The share of a kill that's left for attacking: all of it but for Balanced, which counts eating back the damage. */
+	private double attacking(Loadout l, DpsCalc.Eval eval, DefenceCalc.Incoming in)
 	{
-		return goal == Goal.BALANCED ? 1 + taken * food.secondsPerDamage() : 1;
+		return goal == Goal.BALANCED ? attacking(in, DpsCalc.healing(l, p, t, eval), food) : 1;
+	}
+
+	/**
+	 * The share of a kill that's left for attacking once you eat back the damage. You're still being hit while you eat, and your
+	 * own attacks only heal you while you attack: with a share {@code a} for attacking, {@code 1 - a} goes to eating back
+	 * {@code taken - a * healed} a second.
+	 *
+	 * @param healed Hitpoints a second your own attacks give back while you attack
+	 */
+	static double attacking(DefenceCalc.Incoming in, double healed, Food food)
+	{
+		// where the wiki doesn't say how often each attack is used, halfway: wrong by the least, whichever it uses most
+		double taken = (in.least + in.dps) / 2;
+		double lost = Math.max(0, taken - REGENERATION) * food.secondsPerDamage();
+		double back = healed * food.secondsPerDamage();
+		double left = lost <= back ? 1 : lost < 1 ? (1 - lost) / (1 - back) : (1 - lost) * (1 - back);
+		// more than you can eat back still counts for something, so the search can work its way towards what you can
+		return left > LEAST_ATTACKING ? left : LEAST_ATTACKING * Math.exp(left / LEAST_ATTACKING - 1);
 	}
 
 	/** Whether results include a special attack recommendation. */
@@ -941,7 +966,8 @@ public final class Optimizer
 	/** Higher is better. Loadouts that can't damage the monster score -infinity. */
 	private double dps(Loadout l)
 	{
-		double dps = DpsCalc.evaluate(l, p, t, false, false).dps;
+		DpsCalc.Eval eval = DpsCalc.evaluate(l, p, t, false, false);
+		double dps = eval.dps;
 		if (dps <= 0)
 		{
 			return Double.NEGATIVE_INFINITY;
@@ -954,7 +980,7 @@ public final class Optimizer
 		{
 			return dps;
 		}
-		double taken = DefenceCalc.evaluate(l, p, t, protect, false).dps;
+		DefenceCalc.Incoming in = DefenceCalc.evaluate(l, p, t, protect, false);
 		if (goal == Goal.MAX_DEFENCE)
 		{
 			if (dps < dpsFloor)
@@ -962,10 +988,10 @@ public final class Optimizer
 				// below the DPS floor: heavily penalised, but still ordered so the search climbs towards it
 				return -1e6 - 1e6 * (dpsFloor - dps) / Math.max(dpsFloor, 1e-9);
 			}
-			return -taken + 1e-4 * dps;
+			return -in.dps + 1e-4 * dps;
 		}
 		// damage dealt per second once the time to eat back what you take is counted: the most kills per hour
-		return dps / eating(taken);
+		return dps * attacking(l, eval, in);
 	}
 
 	/** Picks the best attack style (and spell) for the loadout as it stands. */
@@ -1554,7 +1580,7 @@ public final class Optimizer
 	/** How long a planned kill takes on average, the time to eat included for Balanced. */
 	private double seconds(Result r)
 	{
-		return r.specPlan.ttk() * eating(r.incoming.dps);
+		return r.specPlan.ttk() / attacking(r.loadout, r.eval, r.incoming);
 	}
 
 	/** Tie-break values for setups with the same DPS: damage taken per second, then prayer bonus (negated). Lower wins. */
@@ -1851,7 +1877,7 @@ public final class Optimizer
 	}
 
 	/** Setups and attack styles at least this close to the best get the full {@link Combiner} search. */
-	private static final double CLOSE = 0.93;
+	private static final double CLOSE = 0.8;
 	/** Most part-built setups a {@link Combiner} follows at once; past it, swapping a few slots at a time has to do. */
 	private static final int MAX_PARTS = 5000;
 
@@ -2403,6 +2429,11 @@ public final class Optimizer
 		Result result = new Result(group, l, eval, specs(l, group), DpsCalc.timeToKill(l, p, t, eval));
 		result.target = t;
 		result.incoming = DefenceCalc.evaluate(l, p, t, protect, true);
+		double healing = DpsCalc.healing(l, p, t, eval);
+		if (healing > 0)
+		{
+			eval.notes.add(String.format("Your attacks heal you for %.2f a second on average", healing));
+		}
 		if (protection != null)
 		{
 			if (protection.protects(l.get(protection.slot)))

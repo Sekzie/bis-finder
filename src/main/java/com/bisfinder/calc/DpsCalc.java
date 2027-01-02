@@ -649,18 +649,24 @@ public final class DpsCalc
 		{
 			return 1; // allowed, bonuses ignored
 		}
-		Gear ammo = l.get(Slots.AMMO);
-		if (ammo != null)
+		return fires(weapon, l.get(Slots.AMMO)) ? 2 : 0; // included, or invalid
+	}
+
+	/** Whether this weapon fires this ammo. */
+	private static boolean fires(Gear weapon, Gear ammo)
+	{
+		if (ammo == null || weapon.stats.am == null)
 		{
-			for (int id : weapon.stats.am)
+			return false;
+		}
+		for (int id : weapon.stats.am)
+		{
+			if (id == ammo.stats.id || id == ammo.displayId)
 			{
-				if (id == ammo.stats.id || id == ammo.displayId)
-				{
-					return 2; // included
-				}
+				return true;
 			}
 		}
-		return 0; // invalid
+		return false;
 	}
 
 	/** Adds up the worn gear's bonuses (ammo only when the weapon fires it), filling the equipment totals. */
@@ -3037,6 +3043,60 @@ public final class DpsCalc
 	{
 		return weapon.name().equals("Zorya's tome") ? ZORYA_CASTS * spec.accuracy : 0;
 	}
+
+	/** Monsters that life leech doesn't work on, and those only blood spells don't heal you from (OSRS Wiki, Life leech). */
+	private static final Set<String> NO_LEECH = set("Zebak", "Lowerniel Drakan", "Kasonde the Craven", "Ketla the Unworthy", "Persten the Deceitful",
+		"The Forsaken Assassin");
+	private static final Set<String> NO_BLOOD_SPELL_LEECH = set("Tumeken's Warden", "Elidinis' Warden", "Sotetseg", "Totem (The Nightmare)",
+		"Totem (Phosani's Nightmare)");
+	private static final Set<String> BLOODBARK = set("Bloodbark helm", "Bloodbark body", "Bloodbark legs", "Bloodbark gauntlets", "Bloodbark boots");
+
+	/**
+	 * Hitpoints a second your own attacks give back on average (OSRS Wiki, Life leech): the amulet of blood fury, Guthan's set, blood
+	 * spells, the Sanguinesti staff and onyx bolts. Special attacks that heal aren't counted.
+	 */
+	static double healing(Loadout l, PlayerSetup p, Target t, Eval e)
+	{
+		if (e.expected <= 0 || l.weapon() == null || NO_LEECH.contains(t.name))
+		{
+			return 0;
+		}
+		double healed = 0;
+		String weapon = l.weapon().name();
+		if (l.style.type.melee())
+		{
+			if (l.get(Slots.NECK) != null && l.get(Slots.NECK).name().equals("Amulet of blood fury"))
+			{
+				healed += 0.2 * 0.3 * e.expected; // a fifth of the hits heal 30%
+			}
+			if (weapon.equals("Guthan's warspear") && l.names().containsAll(GUTHAN))
+			{
+				healed += 0.25 * e.expected; // a quarter of the hits heal all of it
+			}
+		}
+		else if (l.spell != null && l.spell.displayName.startsWith("Blood ") && !NO_BLOOD_SPELL_LEECH.contains(t.name))
+		{
+			long bark = l.names().stream().filter(BLOODBARK::contains).count();
+			healed += (0.25 + 0.02 * bark) * (weapon.contains("ncient sceptre") ? 1.1 : 1) * e.expected;
+		}
+		else if (weapon.endsWith("anguinesti staff"))
+		{
+			// half of what the fifth of its hits do that get 8 damage more, which is already in the average
+			healed += 0.2 * 0.5 * (e.expected + e.accuracy * 8 * 0.8);
+		}
+		else if (l.style.type == Type.RANGED && fires(l.weapon(), l.get(Slots.AMMO)) && ONYX_BOLTS.contains(l.get(Slots.AMMO).name())
+			&& !t.has("undead") && !stopsBoltEffects(t))
+		{
+			double chance = 0.11 * (p.kandarinDiary ? 1.1 : 1) * (weapon.equals("Ascension crossbows") ? 0.5 : 1);
+			double more = weapon.equals("Zaryte crossbow") ? 1.32 : 1.2;
+			// a quarter of the damage of the hits with the effect, which is already in the average
+			healed += 0.25 * e.expected * chance * more / (1 + chance * (more - 1));
+		}
+		return healed / (e.speed * SECONDS_PER_TICK);
+	}
+
+	private static final Set<String> GUTHAN = set("Guthan's helm", "Guthan's platebody", "Guthan's chainskirt", "Guthan's warspear");
+	private static final Set<String> ONYX_BOLTS = set("Onyx bolts (e)", "Onyx dragon bolts (e)", "Onyx ascension bolts (e)");
 
 	/**
 	 * Average burn damage a special attack adds on top of its hits (not part of {@link Eval#expected}, as it lands over the

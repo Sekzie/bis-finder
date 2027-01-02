@@ -798,7 +798,14 @@ public class CalcTest
 		assertTrue(perKillBal <= perKillFast + 1e-6);
 	}
 
-	/** Balanced: the shortest kill once 1.8 seconds are added for each piece of food the damage taken costs (OSRS Wiki). */
+	/** Kills per hour, up to a factor: damage a second once the time to eat is taken off. */
+	private static double killsPerHour(Loadout l, PlayerSetup p, Target t, DefenceCalc.Incoming in, Food food)
+	{
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, false);
+		return e.dps * Optimizer.attacking(in, DpsCalc.healing(l, p, t, e), food);
+	}
+
+	/** Balanced: the most kills per hour once every piece of food costs its attack delay (OSRS Wiki). */
 	@Test
 	public void balancedCountsTheTimeToEat()
 	{
@@ -808,9 +815,8 @@ public class CalcTest
 		for (String boss : new String[]{"Sarachnis", "Cerberus", "General Graardor", "Giant Mole"})
 		{
 			Target t = new Target(monster(boss, null), null);
-			for (Food food : new Food[]{Food.named("Trout"), Food.named("Lobster"), Food.SHARK})
+			for (Food food : new Food[]{Food.named("Trout", 99), Food.named("Lobster", 99), Food.SHARK})
 			{
-				double eat = 1.8 / food.heals;
 				Optimizer fast = new Optimizer(owned, zeal(), t);
 				fast.setGoal(Optimizer.Goal.MAX_DPS, DefenceCalc.Protect.AUTO);
 				Optimizer bal = new Optimizer(owned, zeal(), t);
@@ -820,7 +826,7 @@ public class CalcTest
 				bal.setSpecPlanner(false);
 				Optimizer.Result f = fast.best(Optimizer.Group.MELEE);
 				Optimizer.Result b = bal.best(Optimizer.Group.MELEE);
-				assertTrue(boss + food.name, b.eval.dps / (1 + b.incoming.dps * eat) >= f.eval.dps / (1 + f.incoming.dps * eat) - 1e-9);
+				assertTrue(boss + food.name, killsPerHour(b.loadout, zeal(), t, b.incoming, food) >= killsPerHour(f.loadout, zeal(), t, f.incoming, food) - 1e-9);
 				assertTrue(boss + food.name, b.eval.dps <= f.eval.dps + 1e-9 && b.incoming.dps <= f.incoming.dps + 1e-9);
 				if (boss.equals("Giant Mole"))
 				{
@@ -833,8 +839,165 @@ public class CalcTest
 			}
 		}
 		assertTrue("weak food makes tanky gear worth more", kept[0] <= kept[1] + 1e-9);
-		assertEquals(null, Food.named("Abyssal whip"));
-		assertEquals(22, Food.named("Manta ray").heals);
+	}
+
+	/** What food heals and how long it delays your next attack: the tables on the OSRS Wiki's Food page. */
+	@Test
+	public void foodCostsAttacks()
+	{
+		assertEquals(null, Food.named("Abyssal whip", 99));
+		assertEquals(22, Food.named("Manta ray", 99).heals);
+		assertEquals("hunter meat heals twice", 26, Food.named("Cooked moonlight antelope", 99).heals);
+		int[][] anglerfish = {{10, 3}, {24, 4}, {39, 7}, {59, 11}, {79, 15}, {92, 17}, {93, 22}, {99, 22}};
+		for (int[] a : anglerfish)
+		{
+			assertEquals("level " + a[0], a[1], Food.named("Anglerfish", a[0]).heals);
+		}
+		// fast food only takes 2 ticks: fewer attacks lost than with a manta ray that heals more
+		String[] order = {"Halibut", "Cooked karambwan", "Cooked moonlight antelope", "Marlin", "Anglerfish", "Shark", "Monkfish", "Lobster", "Trout"};
+		for (int i = 1; i < order.length; i++)
+		{
+			assertTrue(order[i - 1] + " before " + order[i], Food.named(order[i - 1], 99).fasterThan(Food.named(order[i], 99)));
+		}
+		assertEquals(1.2, Food.named("Halibut", 99).seconds(), 1e-9);
+		assertEquals(1.8, Food.SHARK.seconds(), 1e-9);
+	}
+
+	/** Gear and spells that heal you: the rules and percentages of the OSRS Wiki's Life leech page. */
+	@Test
+	public void healingFromYourOwnAttacks()
+	{
+		PlayerSetup p = zeal();
+		Target mole = new Target(monster("Giant Mole", null), null);
+		Target zebak = new Target(monster("Zebak", "Normal"), null);
+		Target warden = new Target(monster("Tumeken's Warden", "Damaged"), null);
+		String[] guthan = {"Guthan's warspear", "Guthan's helm", "Guthan's platebody", "Guthan's chainskirt"};
+		assertEquals(0.06, healed(wear("Flick", "Abyssal whip", "Amulet of blood fury"), p, mole), 1e-9);
+		assertEquals(0, healed(wear("Flick", "Abyssal whip", "Amulet of fury"), p, mole), 1e-9);
+		assertEquals("melee only", 0, healed(wear("Rapid", "Magic shortbow (i)", "Rune arrow", "Amulet of blood fury"), p, mole), 1e-9);
+		assertEquals(0.25, healed(wear("Lunge", guthan), p, mole), 1e-9);
+		assertEquals("both can happen", 0.31, healed(wear("Lunge", with(guthan, "Amulet of blood fury")), p, mole), 1e-9);
+		assertEquals("needs the whole set", 0, healed(wear("Lunge", Arrays.copyOf(guthan, 3)), p, mole), 1e-9);
+		assertEquals(0, healed(wear("Flick", "Abyssal whip", "Amulet of blood fury"), p, zebak), 1e-9);
+		// blood spells: a quarter, 2% more for each piece of bloodbark, and a tenth more with an ancient sceptre
+		String[] bark = {"Bloodbark helm", "Bloodbark body", "Bloodbark legs", "Bloodbark gauntlets", "Bloodbark boots"};
+		assertEquals(0.25, healed(blood("Kodai wand"), p, mole), 1e-9);
+		assertEquals(0.275, healed(blood("Blood ancient sceptre"), p, mole), 1e-9);
+		assertEquals(0.27, healed(blood("Kodai wand", bark[0]), p, mole), 1e-9);
+		assertEquals(0.35, healed(blood("Kodai wand", bark), p, mole), 1e-9);
+		assertEquals(0.385, healed(blood("Ancient sceptre", bark), p, mole), 1e-9);
+		assertEquals("no healing from the Wardens with them", 0, healed(blood("Kodai wand", bark), p, warden), 1e-9);
+		Loadout ice = blood("Kodai wand", bark);
+		ice.spell = Spell.ICE_BARRAGE;
+		assertEquals(0, healed(ice, p, mole), 1e-9);
+		// the staff's wiki page: 1/10 x (half the max hit + 8) / (half the max hit + 1.6), its max hit without the 8 more
+		Loadout sang = wear("Accurate", "Sanguinesti staff", "Occult necklace");
+		double half = (DpsCalc.evaluate(sang, p, mole, false, false).maxHit - 8) / 2.0;
+		assertEquals((half + 8) / (half + 1.6) / 10, healed(sang, p, mole), 1e-3);
+		assertTrue(healed(sang, p, warden) > 0.1);
+		// 12.1% of onyx bolts' hits do a fifth more and heal a quarter of it
+		assertEquals(0.121 * 1.2 * 0.25 / (1 + 0.121 * 0.2), healed(wear("Rapid", "Rune crossbow", "Onyx bolts (e)"), p, mole), 1e-3);
+		assertEquals("a bow doesn't fire them", 0, healed(wear("Rapid", "Bow of Faerdhinen", "Onyx bolts (e)"), p, mole), 1e-9);
+		assertEquals("the undead have no life to leech", 0, healed(wear("Rapid", "Rune crossbow", "Onyx bolts (e)"), p,
+			new Target(monster("Vorkath", "Post-quest"), null)), 1e-9);
+	}
+
+	private static String[] with(String[] names, String more)
+	{
+		String[] out = Arrays.copyOf(names, names.length + 1);
+		out[names.length] = more;
+		return out;
+	}
+
+	private Loadout blood(String staff, String... more)
+	{
+		List<String> names = new ArrayList<>(Arrays.asList(more));
+		names.add(0, staff);
+		Loadout l = wear("Spell", names.toArray(new String[0]));
+		l.spell = Spell.BLOOD_BARRAGE;
+		return l;
+	}
+
+	/** Hitpoints healed for each point of damage dealt. */
+	private static double healed(Loadout l, PlayerSetup p, Target t)
+	{
+		DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, false);
+		return DpsCalc.healing(l, p, t, e) / e.dps;
+	}
+
+	/**
+	 * Balanced's kills per hour against fights played out tick by tick: you attack, the boss attacks, and you eat at 60 health,
+	 * which delays your next attack while the boss carries on.
+	 */
+	@Test
+	public void balancedMatchesFightsPlayedOut()
+	{
+		java.util.Random random = new java.util.Random(11);
+		PlayerSetup p = zeal();
+		Object[][] fights = {
+			{"Corporeal Beast", wear("Lunge", "Zamorakian hasta", "Amulet of fury", "Fighter torso"), Food.SHARK},
+			{"Corporeal Beast", wear("Lunge", "Zamorakian hasta", "Amulet of blood fury", "Fighter torso"), Food.named("Cooked karambwan", 99)},
+			{"K'ril Tsutsaroth", wear("Chop", "Arclight", "Dragon defender", "Fighter torso"), Food.named("Lobster", 99)},
+			{"General Graardor", wear("Lunge", "Guthan's warspear", "Guthan's helm", "Guthan's platebody", "Guthan's chainskirt"), Food.SHARK},
+			{"Sarachnis", wear("Pound", "Abyssal bludgeon", "Torva platebody", "Torva platelegs"), Food.named("Manta ray", 99)},
+		};
+		for (Object[] f : fights)
+		{
+			Target t = new Target(monster((String) f[0], null), null);
+			Loadout l = (Loadout) f[1];
+			Food food = (Food) f[2];
+			DpsCalc.Eval e = DpsCalc.evaluate(l, p, t, false, true);
+			DefenceCalc.Incoming in = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false);
+			double healing = DpsCalc.healing(l, p, t, e) * e.speed * 0.6 / e.expected;
+			double played = playOut(random, e, (in.least + in.dps) / 2, t.base.spd, healing, food);
+			double expected = e.dps * Optimizer.attacking(in, DpsCalc.healing(l, p, t, e), food);
+			System.out.printf("%s with %s: %.3f damage a second played out, Balanced counts %.3f, without eating %.3f (%.2f taken, %.2f healed)%n", f[0],
+				l.weapon().name(), played, expected, e.dps, in.dps, DpsCalc.healing(l, p, t, e));
+			assertEquals(f[0] + " " + l.weapon().name(), expected, played, 0.012 * played);
+		}
+	}
+
+	/** Damage dealt per second over a very long fight in which all damage taken is eaten back. */
+	private static double playOut(java.util.Random random, DpsCalc.Eval e, double taken, int bossSpeed, double healing, Food food)
+	{
+		double[] sums = new double[e.damagePmf.length];
+		double sum = 0;
+		for (int i = 0; i < sums.length; i++)
+		{
+			sum += e.damagePmf[i];
+			sums[i] = sum;
+		}
+		int ticks = 3_000_000;
+		int delay = (int) Math.round(food.seconds() / 0.6);
+		int attack = 0;
+		double life = 99;
+		long dealt = 0;
+		for (int tick = 1; tick <= ticks; tick++)
+		{
+			if (tick % bossSpeed == 0)
+			{
+				life -= 2 * random.nextDouble() * taken * bossSpeed * 0.6;
+			}
+			if (tick % 100 == 0)
+			{
+				life = Math.min(99, life + 1);
+			}
+			while (life <= 60)
+			{
+				life += food.heals;
+				attack = Math.max(attack, tick) + delay;
+			}
+			if (tick >= attack)
+			{
+				double roll = random.nextDouble() * sum;
+				int hit = Arrays.binarySearch(sums, roll);
+				hit = Math.min(sums.length - 1, hit < 0 ? -hit - 1 : hit);
+				dealt += hit;
+				life = Math.min(99, life + healing * hit);
+				attack = tick + (int) Math.round(e.speed);
+			}
+		}
+		return dealt / (ticks * 0.6);
 	}
 
 	/** Zulrah's snakelings have 1 health, so Balanced wears a recoil ring there if you own one (OSRS Wiki). */
@@ -2543,8 +2706,8 @@ public class CalcTest
 			{
 				return dps <= 0 ? Double.NEGATIVE_INFINITY : dps;
 			}
-			double taken = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false).dps;
-			return goal == Optimizer.Goal.BALANCED ? dps / (1 + taken * 1.8 / 20) : dps < floor ? Double.NEGATIVE_INFINITY : -taken;
+			DefenceCalc.Incoming in = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false);
+			return goal == Optimizer.Goal.BALANCED ? killsPerHour(l, p, t, in, Food.SHARK) : dps < floor ? Double.NEGATIVE_INFINITY : -in.dps;
 		}
 		int slot = Slots.NON_WEAPON[next];
 		boolean usable = bySlot.containsKey(slot) && (slot != Slots.SHIELD || !l.weapon().stats.twoHanded());
@@ -2573,6 +2736,10 @@ public class CalcTest
 			{"K'ril Tsutsaroth", Optimizer.Group.MELEE, "Emberlight", "Avernic defender", "Inquisitor's hauberk", "Torva platebody", "Oathplate chest",
 				"Inquisitor's plateskirt", "Torva platelegs", "Oathplate legs", "Torva full helm", "Oathplate helm", "Ultor ring", "Bellator ring",
 				"Amulet of rancour", "Ferocious gloves", "Primordial boots"},
+			// healing counts for Balanced: the amulet of blood fury, and Guthan's set as a whole
+			{"Corporeal Beast", Optimizer.Group.MELEE, "Zamorakian hasta", "Guthan's warspear", "Guthan's helm", "Guthan's platebody",
+				"Guthan's chainskirt", "Helm of Neitiznot", "Fighter torso", "Bandos chestplate", "Bandos tassets", "Amulet of blood fury",
+				"Amulet of torture", "Dragon defender", "Barrows gloves", "Berserker ring (i)", "Dragon boots"},
 			{"Tormented Demon", Optimizer.Group.MELEE, "Emberlight", "Inquisitor's mace", "Avernic defender", "Inquisitor's great helm", "Torva full helm",
 				"Inquisitor's hauberk", "Torva platebody", "Inquisitor's plateskirt", "Torva platelegs", "Ultor ring", "Infernal cape"},
 			// an atlatl hits harder with melee strength, so melee gear belongs in a ranged setup
@@ -2601,7 +2768,7 @@ public class CalcTest
 				}
 				double floor = 0.75 * tryEverySetup(bySlot, p, t, group, Optimizer.Goal.MAX_DPS, 0);
 				double best = tryEverySetup(bySlot, p, t, group, goal, floor);
-				double ours = goal == Optimizer.Goal.MAX_DPS ? r.eval.dps : goal == Optimizer.Goal.BALANCED ? r.eval.dps / (1 + r.incoming.dps * 1.8 / 20)
+				double ours = goal == Optimizer.Goal.MAX_DPS ? r.eval.dps : goal == Optimizer.Goal.BALANCED ? killsPerHour(r.loadout, p, t, r.incoming, Food.SHARK)
 					: -r.incoming.dps;
 				assertTrue(c[0] + " " + c[2] + " " + goal + ": best " + best + ", found " + ours, ours >= best - (goal == Optimizer.Goal.MAX_DPS ? 1e-9 : 1e-3));
 			}

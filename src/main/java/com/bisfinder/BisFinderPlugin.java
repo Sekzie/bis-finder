@@ -609,7 +609,7 @@ public class BisFinderPlugin extends Plugin
 		});
 	}
 
-	/** The food in the bank or inventory that heals most, or a shark when there's none. Client thread only. */
+	/** The food in the bank or inventory that costs the fewest attacks for what it heals, or a shark when there's none. Client thread only. */
 	private Food bestFood()
 	{
 		Food best = null;
@@ -617,8 +617,8 @@ public class BisFinderPlugin extends Plugin
 		ids.addAll(idsOf(client.getItemContainer(InventoryID.INV)));
 		for (int id : ids)
 		{
-			Food f = Food.named(itemManager.getItemComposition(id).getName());
-			if (f != null && (best == null || f.heals > best.heals))
+			Food f = Food.named(itemManager.getItemComposition(id).getName(), client.getRealSkillLevel(Skill.HITPOINTS));
+			if (f != null && (best == null || f.fasterThan(best)))
 			{
 				best = f;
 			}
@@ -704,7 +704,7 @@ public class BisFinderPlugin extends Plugin
 		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{
-			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced (1.8s to eat each " + req.food.name.toLowerCase() + ")"
+			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? String.format("balanced (%.1fs to eat each %s)", req.food.seconds(), req.food.name.toLowerCase())
 				: "max defence (least damage per second), keeping " + req.minDpsPct + "% of max DPS"));
 		}
 		if (noPrayers)

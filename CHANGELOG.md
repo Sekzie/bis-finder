@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.68
+
+### Changed
+- *Balanced* now counts the damage you take while you're eating, what your own attacks heal (like the amulet of blood fury), and how fast your food
+  is to eat: halibut and karambwans cost you fewer attacks than a manta ray
+- Where the wiki doesn't say how often a boss uses each attack, *Balanced* plans for halfway instead of the worst
+
+### Fixed
+- Revenants go for the style you're weakest against, so their damage is one number now
+
 ## 0.3.67
 
 ### Added
