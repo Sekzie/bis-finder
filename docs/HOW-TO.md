@@ -79,7 +79,7 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and it opens on the 
 
 ## Read the result
 
-<img src="images/result.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
+<img src="images/result-setup.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
 
 | Line | Meaning |
 |---|---|
@@ -116,7 +116,7 @@ If something isn't in your bank, the result tells you where it is.
 
 ### Don't want to use an item?
 
-<img src="images/never-use-menu.png" width="241" alt="Right-clicking gloves in the result, with the option Never use Ferocious gloves">
+<img src="images/never-use-option.png" width="241" alt="Right-clicking gloves in the result, with the option Never use Ferocious gloves">
 
 Right-click it in your result and choose **Never use**. It's left out of every setup until you remove it from the **Never use**
 section.
@@ -176,7 +176,7 @@ Check these once:
 
 | Mid-game account | Maxed account |
 |---|---|
-| <img src="images/mid-game.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
+| <img src="images/mid-game-setup.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
 
 - **Damage taken only covers regular attacks.** Special attacks, mechanics you can dodge and most minions aren't included, so bring
   more food than it suggests.
