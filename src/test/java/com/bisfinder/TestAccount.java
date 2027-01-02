@@ -30,6 +30,10 @@ final class TestAccount
 		"augury", new int[]{VarbitID.PRAYER_AUGURY_UNLOCKED, 1},
 		"mystic vigour", new int[]{VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED, 1});
 
+	private static final Set<String> NOT_NORMAL = Set.of("Broken", "Locked", "0");
+	private static final Set<String> NORMAL = Set.of("Normal", "Regular", "New", "Undamaged");
+	private static final int MAX_ITEM_ID = 40000;
+
 	final Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
 	/** Every unlock's varbit, 0 for the ones this account doesn't have. */
 	final Map<Integer, Integer> varbits = new HashMap<>();
@@ -93,9 +97,27 @@ final class TestAccount
 				{
 					throw new IllegalArgumentException("Unknown item: " + s);
 				}
-				items.add(e.id);
+				items.add(good(e, data).id);
 			}
 		}
+	}
+
+	/** The item as you'd normally own it: the name alone can also mean its broken, used up or locked version. */
+	private static Equip good(Equip e, GameData data)
+	{
+		if (!NOT_NORMAL.contains(e.v))
+		{
+			return e;
+		}
+		for (int id = 1; id < MAX_ITEM_ID; id++)
+		{
+			Equip other = data.item(id);
+			if (other != null && other.id == id && other.n.equals(e.n) && NORMAL.contains(other.v))
+			{
+				return other;
+			}
+		}
+		return e;
 	}
 
 	int level(Skill skill)

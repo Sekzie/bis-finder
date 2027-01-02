@@ -116,6 +116,19 @@ public class TestAccountTest
 	}
 
 	@Test
+	public void ownsNothingBroken()
+	{
+		for (TestAccount a : accounts())
+		{
+			for (int id : a.items)
+			{
+				Equip e = DATA.item(id);
+				assertFalse(e == null ? "" : e.n + " (" + e.v + ")", e != null && Arrays.asList("Broken", "Locked", "0").contains(e.v));
+			}
+		}
+	}
+
+	@Test
 	public void answersForTheMadeUpAccountOnly()
 	{
 		Client real = (Client) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Client.class}, (proxy, method, args) ->
