@@ -77,6 +77,14 @@ The plugin starts on *Balanced*. When you pick *Max DPS*, this message explains 
 
 <img src="images/max-dps-message.png" width="384" alt="The message about Max DPS, with an OK button and a Never show again box">
 
+> [!IMPORTANT]
+> **NOTICE: Old School RuneScape is a complex game, and the plugin doesn't know everything yet.** Every fight has a lot of variables, and
+> some of them haven't been considered.
+>
+> Does a monster's setup look obviously wrong? Do you know a situation the plugin hasn't considered? Your suggestions and ideas are
+> welcome: **[Send Feedback](https://forms.gle/gA3vfZt6hBVHGUHG8)**. Say which monster it was and what you'd wear or do instead. There's also a **Send Feedback**
+> button at the bottom of the panel.
+
 If a *Max DPS* result shows a yellow **Tankier gear** line, click **Show that setup** to see what *Balanced* would wear.
 
 **Protecting** is the overhead prayer you'll use in the fight. *Auto* picks the one that blocks the most damage, so most of the time
@@ -262,7 +270,7 @@ The plugin checks your levels, quests, diaries and prayers for you, so you can l
 | No Slayer task link | Turn on RuneLite's **Slayer** plugin. It only shows while you have a task |
 | Old choices keep coming back | Press **Reset All** to start fresh. Your bank is kept |
 
-Still odd? BIS Finder is in beta, so press **Send Feedback** at the bottom of the panel. Say which monster it was and what you'd wear
+Still odd? BIS Finder is in beta, so **[Send Feedback](https://forms.gle/gA3vfZt6hBVHGUHG8)**, here or at the bottom of the panel. Say which monster it was and what you'd wear
 instead.
 
 [Back to the main page](../README.md)
