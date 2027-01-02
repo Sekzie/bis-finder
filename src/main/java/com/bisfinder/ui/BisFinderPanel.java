@@ -861,6 +861,7 @@ public class BisFinderPanel extends PluginPanel
 		revalidate();
 	}
 
+	private static final String HOW_TO_URL = "https://github.com/Sekzie/bis-finder/blob/main/docs/HOW-TO.md";
 	private static final String FEEDBACK_URL = "https://forms.gle/gA3vfZt6hBVHGUHG8";
 
 	/** Text of the About section (HTML, wrapped to the panel width). */
@@ -927,7 +928,21 @@ public class BisFinderPanel extends PluginPanel
 		return row;
 	}
 
-	/** Bottom of the panel: version, an About section, and the Send Feedback button, stacked. */
+	/** A full-width button that opens a web page. */
+	private static JPanel linkButton(String text, String tip, String url)
+	{
+		JButton b = new JButton(text);
+		b.setFont(FontManager.getRunescapeSmallFont());
+		b.setToolTipText(tip);
+		b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		b.addActionListener(e -> LinkBrowser.browse(url));
+		JPanel row = new JPanel(new BorderLayout());
+		row.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+		row.add(b, BorderLayout.CENTER);
+		return row;
+	}
+
+	/** Bottom of the panel: version, an About section, and the How-To and Send Feedback buttons, stacked. */
 	private static JPanel footer()
 	{
 		JPanel footer = new JPanel();
@@ -951,16 +966,10 @@ public class BisFinderPanel extends PluginPanel
 		aboutText.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		Collapsible about = new Collapsible("About", aboutPanel, false);
 
-		JButton feedback = new JButton("Send Feedback");
-		feedback.setFont(FontManager.getRunescapeSmallFont());
-		feedback.setToolTipText("Report a bug or suggest an idea (opens a Google Form in your browser)");
-		feedback.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		feedback.addActionListener(e -> LinkBrowser.browse(FEEDBACK_URL));
-		JPanel feedbackRow = new JPanel(new BorderLayout());
-		feedbackRow.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
-		feedbackRow.add(feedback, BorderLayout.CENTER);
+		JPanel howToRow = linkButton("Instructions / How-To", "How to use BIS Finder, with pictures (opens in your browser)", HOW_TO_URL);
+		JPanel feedbackRow = linkButton("Send Feedback", "Report a bug or suggest an idea (opens a Google Form in your browser)", FEEDBACK_URL);
 
-		for (JComponent c : new JComponent[]{versionRow, about, feedbackRow})
+		for (JComponent c : new JComponent[]{versionRow, about, howToRow, feedbackRow})
 		{
 			c.setAlignmentX(LEFT_ALIGNMENT);
 			footer.add(c);

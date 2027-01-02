@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.3.57
+## 0.3.58
 
 ### Added
+- *Instructions / How-To* button at the bottom of the panel
 - Never use: right-click an item in your results to leave it out of every setup
 - Right-click a monster in game and choose *Find BIS setup*
 - Pick your Slayer task's monster with one click
