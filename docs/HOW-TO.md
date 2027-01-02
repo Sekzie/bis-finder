@@ -163,8 +163,15 @@ you own for that slot is listed below them, from A to Z.
 
 ### Need two combat styles?
 
-Some fights need a second weapon, like shooting the Abyssal Sire's tentacles before you melee it. Set **Weapon switch** in the **Goal**
-section to the style you'll swap to. The plugin then adds the best weapon of that style to your setup, to use in the same armour.
+Some fights need a second weapon, like shooting the Abyssal Sire's respiratory systems before you melee it. Set **Weapon switch** in
+the **Goal** section to the style you'll swap to:
+
+<img src="images/goal-weapon-switch.png" width="231" alt="The Goal section, with Weapon switch set to Ranged">
+
+Press **Find BIS Setup**, and the best weapon of that style shows up under your gear. The DPS next to it is in the same armour, so
+you only need to bring the weapon and its ammo:
+
+<img src="images/weapon-switch.png" width="229" alt="A melee setup with a Ranged switch below the gear: Scorching bow and Rune arrow">
 
 ### Special attack options
 
