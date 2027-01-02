@@ -812,6 +812,7 @@ public class BisFinderPanel extends PluginPanel
 		{
 			bossesOnly.setSelected(false);
 		}
+		settingsFor = null; // picked on purpose: set its ticks again, even if it was the one showing
 		filter();
 		monsterBox.setSelectedItem(m);
 	}
@@ -840,6 +841,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 		search.setText("");
 		onlyTask = true;
+		settingsFor = null;
 		filter();
 		monsterBox.setSelectedItem(SlayerTask.first(task, covered));
 		setStatus(covered.size() == 1 ? "" : covered.size() + " monsters count for your task. Pick another in the Monster list if you like.");
@@ -1167,6 +1169,9 @@ public class BisFinderPanel extends PluginPanel
 		monsterChanged();
 	}
 
+	/** The monster the ticks and phase were last set for: the player's own choices stay until it's another one. */
+	private Monster settingsFor;
+
 	/** Updates everything that depends on the monster: header note, slayer / wilderness ticks, phases, melee specs. */
 	private void monsterChanged()
 	{
@@ -1179,6 +1184,11 @@ public class BisFinderPanel extends PluginPanel
 			// no monster yet: say so even while the section is open
 			monsterSection.setOpenNote(m == null ? "(none selected)" : "");
 		}
+		if (m != null && m == settingsFor)
+		{
+			return; // only the search changed
+		}
+		settingsFor = m;
 		if (m == null)
 		{
 			onTask.setSelected(false);

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.65
+## 0.3.66
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel
@@ -22,6 +22,7 @@
 
 ### Fixed
 - *Show in bank* shows its tab once, when you press it. Close your bank, and your own bank is back the next time you open it
+- *Slayer task*, *Wilderness* and the phase you picked stay when you clear the search box
 - With a big bank, the special attack plan could miss your best weapon, like Dragon claws
 - The note about your Slayer task's monsters goes away once you search for something else
 - *Slayer task* ticks itself for every monster that counts, like Vorkath on a blue dragon task

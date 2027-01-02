@@ -211,6 +211,48 @@ public class ResultsTest
 		assertEquals("loading your settings says nothing", 2, shown.size());
 	}
 
+	/** Typing in the search box or clearing it leaves the ticks and phase alone while the monster stays the same. */
+	@Test
+	public void searchingKeepsWhatYouTicked() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			boolean[] task = {false};
+			List<BisFinderPanel.Request> asked = new ArrayList<>();
+			BisFinderPanel panel = new BisFinderPanel(data.getMonsters(), FakeClient.items(), FakeClient.sprites(), m -> task[0], m -> false, asked::add);
+			Monster araxxor = monster("Araxxor");
+			panel.initState("monster=" + araxxor.key(), s ->
+			{
+			});
+			JCheckBox onTask = all(panel, JCheckBox.class).stream().filter(b -> "Slayer task".equals(b.getText())).findFirst().orElseThrow(AssertionError::new);
+			JComboBox<?> phase = all(panel, JComboBox.class).stream().filter(b -> "Enraged".equals(b.getItemAt(b.getItemCount() - 1))).findFirst()
+				.orElseThrow(AssertionError::new);
+			javax.swing.JTextField search = all(panel, javax.swing.JTextField.class).stream().filter(t -> t.isShowing() || t.getParent() != null
+				&& !(t instanceof javax.swing.JFormattedTextField)).findFirst().orElseThrow(AssertionError::new);
+			assertFalse(onTask.isSelected());
+			onTask.doClick();
+			phase.setSelectedItem("Enraged");
+			for (String typed : new String[]{"a", "arax", "araxxor", ""})
+			{
+				search.setText(typed);
+				press(panel, "Find BIS Setup");
+				BisFinderPanel.Request r = asked.get(asked.size() - 1);
+				assertEquals(araxxor, r.monster);
+				assertTrue("'" + typed + "' keeps the tick", r.onTask);
+				assertEquals("Enraged", r.phase);
+			}
+			// another monster starts from its own ticks, and so does this one when it's picked again
+			search.setText("sarachnis");
+			assertFalse(onTask.isSelected());
+			search.setText("araxxor");
+			assertFalse(onTask.isSelected());
+			// right-clicked in the game: ticked from the Slayer task, though it was showing already
+			task[0] = true;
+			panel.find(araxxor);
+			assertTrue(asked.get(asked.size() - 1).onTask);
+		});
+	}
+
 	/** New players and Reset All start with one special attack a kill. A number you saved yourself stays. */
 	@Test
 	public void maxSpecsStartsAtOne() throws Exception
