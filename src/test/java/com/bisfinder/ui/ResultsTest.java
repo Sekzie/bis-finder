@@ -143,12 +143,15 @@ public class ResultsTest
 	@Test
 	public void startsOnBalancedAndExplainsMaxDps() throws Exception
 	{
+		boolean[] explain = {true};
+		boolean[] tick = {false};
+		List<String> saved = new ArrayList<>();
+		List<Object[]> shown = new ArrayList<>();
+		BisFinderPanel[] panel = new BisFinderPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			boolean[] explain = {true};
-			List<String> saved = new ArrayList<>();
-			BisFinderPanel panel = panel(new ArrayList<>());
-			panel.initPrayers(new com.bisfinder.BisFinderConfig()
+			panel[0] = panel(new ArrayList<>());
+			panel[0].initPrayers(new com.bisfinder.BisFinderConfig()
 			{
 				@Override
 				public boolean explainMaxDps()
@@ -166,43 +169,65 @@ public class ResultsTest
 				saved.add(key + "=" + value);
 				explain[0] &= !key.equals("explainMaxDps");
 			});
-			List<Object[]> shown = new ArrayList<>();
-			boolean[] tick = {false};
-			panel.notice = message ->
+			panel[0].notice = message ->
 			{
 				shown.add(message);
 				((JCheckBox) message[1]).setSelected(tick[0]);
 			};
-			panel.initState("", state ->
+			panel[0].initState("", state ->
 			{
 			});
-			JComboBox<?> goal = all(panel, JComboBox.class).stream().filter(b -> b.getItemAt(0) instanceof Optimizer.Goal).findFirst().orElseThrow(AssertionError::new);
-			assertEquals(Optimizer.Goal.BALANCED, goal.getSelectedItem());
-			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
-			assertEquals(1, shown.size());
-			assertTrue(String.valueOf(shown.get(0)[0]).contains("kills per hour"));
-			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
-			assertEquals("picking it again changes nothing", 1, shown.size());
-			goal.setSelectedItem(Optimizer.Goal.MAX_DEFENCE);
-			tick[0] = true;
-			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
-			assertEquals(2, shown.size());
-			assertEquals(Collections.singletonList("explainMaxDps=false"), saved);
-			goal.setSelectedItem(Optimizer.Goal.BALANCED);
-			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
-			assertEquals("never again", 2, shown.size());
-			// Reset All goes back to Balanced, and a saved goal stays
-			all(panel, javax.swing.JButton.class).stream().filter(b -> "Reset All".equals(b.getText())).findFirst().orElseThrow(AssertionError::new).doClick();
-			assertEquals(Optimizer.Goal.BALANCED, goal.getSelectedItem());
+			assertEquals(Optimizer.Goal.BALANCED, goalBox(panel[0]).getSelectedItem());
+			goalBox(panel[0]).setSelectedItem(Optimizer.Goal.MAX_DPS);
+			assertEquals("not while the list is still closing: it would stay on top of the message", 0, shown.size());
+		});
+		pick(panel[0], null);
+		assertEquals(1, shown.size());
+		assertTrue(String.valueOf(shown.get(0)[0]).contains("kills per hour"));
+		pick(panel[0], Optimizer.Goal.MAX_DPS);
+		assertEquals("picking it again changes nothing", 1, shown.size());
+		pick(panel[0], Optimizer.Goal.MAX_DEFENCE);
+		tick[0] = true;
+		pick(panel[0], Optimizer.Goal.MAX_DPS);
+		assertEquals(2, shown.size());
+		assertEquals(Collections.singletonList("explainMaxDps=false"), saved);
+		pick(panel[0], Optimizer.Goal.BALANCED);
+		pick(panel[0], Optimizer.Goal.MAX_DPS);
+		assertEquals("never again", 2, shown.size());
+		// Reset All goes back to Balanced, and a saved goal stays
+		SwingUtilities.invokeAndWait(() ->
+		{
+			all(panel[0], javax.swing.JButton.class).stream().filter(b -> "Reset All".equals(b.getText())).findFirst().orElseThrow(AssertionError::new).doClick();
+			assertEquals(Optimizer.Goal.BALANCED, goalBox(panel[0]).getSelectedItem());
 			explain[0] = true;
 			BisFinderPanel old = panel(new ArrayList<>());
 			old.notice = shown::add;
 			old.initState("goal=MAX_DPS", state ->
 			{
 			});
-			assertEquals(Optimizer.Goal.MAX_DPS, all(old, JComboBox.class).stream().filter(b -> b.getItemAt(0) instanceof Optimizer.Goal).findFirst().get()
-				.getSelectedItem());
-			assertEquals("loading your settings says nothing", 2, shown.size());
+			assertEquals(Optimizer.Goal.MAX_DPS, goalBox(old).getSelectedItem());
+		});
+		pick(panel[0], null);
+		assertEquals("loading your settings says nothing", 2, shown.size());
+	}
+
+	private static JComboBox<?> goalBox(BisFinderPanel panel)
+	{
+		return all(panel, JComboBox.class).stream().filter(b -> b.getItemAt(0) instanceof Optimizer.Goal).findFirst().orElseThrow(AssertionError::new);
+	}
+
+	/** Picks a goal (null: none) and lets everything that follows from it happen. */
+	private static void pick(BisFinderPanel panel, Optimizer.Goal goal) throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			if (goal != null)
+			{
+				goalBox(panel).setSelectedItem(goal);
+			}
+		});
+		SwingUtilities.invokeAndWait(() ->
+		{
 		});
 	}
 

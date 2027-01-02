@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.61
+## 0.3.62
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel

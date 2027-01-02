@@ -63,6 +63,7 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.ListCellRenderer;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import net.runelite.client.game.ItemManager;
@@ -572,7 +573,7 @@ public class BisFinderPanel extends PluginPanel
 			Optimizer.Goal now = (Optimizer.Goal) goal.getSelectedItem();
 			if (now == Optimizer.Goal.MAX_DPS && shownGoal != now && !restoring && settings != null && settings.explainMaxDps())
 			{
-				explainMaxDps();
+				SwingUtilities.invokeLater(this::explainMaxDps); // once the list has closed, or it stays on top of the message
 			}
 			shownGoal = now;
 		});
