@@ -81,6 +81,10 @@ The plugin starts on *Balanced*. When you pick *Max DPS*, this message explains 
 > **NOTICE: Old School RuneScape is a complex game, and the plugin doesn't know everything yet.** Every fight has a lot of variables, and
 > some of them haven't been considered.
 >
+> **Know an item that helps most in a fight, but the plugin doesn't suggest it?** Force that item in
+> **[Overrides](#want-to-force-an-item-or-save-prayer)**, and the plugin works out the best gear for every other slot around it. Overrides
+> stay on for every monster, so clear them when you're done.
+>
 > Does a monster's setup look obviously wrong? Do you know a situation the plugin hasn't considered? Your suggestions and ideas are
 > welcome: **[Send Feedback](https://forms.gle/gA3vfZt6hBVHGUHG8)**. Say which monster it was and what you'd wear or do instead. There's also a **Send Feedback**
 > button at the bottom of the panel.
