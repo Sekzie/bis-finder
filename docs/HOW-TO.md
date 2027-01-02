@@ -157,7 +157,7 @@ you own for that slot is listed below them, from A to Z.
 - **To save some prayer:** pick just the prayer items you want.
 - **To save max prayer:** press **Fill with best prayer gear**. That picks your highest prayer item for every slot except weapon,
   shield and ammo.
-- **To save good ammo or darts:** pick cheaper ones here.
+- **To save expensive or rare ammo:** pick a cheaper kind in **Ammo**, or in **Darts** for a blowpipe.
 
 > **Overrides stay on for every monster** until you press **Clear all overrides** or **Reset All**.
 
