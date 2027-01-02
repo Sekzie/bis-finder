@@ -76,6 +76,8 @@ public final class Monster
 	public List<Attack> ak;
 	/** Attack speed in ticks. */
 	public int spd;
+	/** Its attack speed varies, or the wiki doesn't give it: {@link #spd} is the usual 4 ticks. */
+	public boolean vs;
 	/** Offensive accuracy bonuses: melee attack, ranged, magic. */
 	public int[] ob;
 	/** Attack styles that can't be modelled (typeless, dragonfire, poison...). */

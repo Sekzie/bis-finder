@@ -4,8 +4,8 @@ Sources:
   * Monster + equipment stats: the OSRS Wiki DPS calculator's data files
     (github.com/weirdgloop/osrs-dps-calc, cdn/json), which are built from the OSRS Wiki.
   * Boss list: the OSRS Wiki's Category:Bosses.
-  * Slayer tasks each monster counts for: the "cat" line of its info box on the OSRS Wiki.
-  * Boss max hits the calculator's data leaves out: boss_hits.json, checked by hand on the wiki.
+  * Slayer tasks each monster counts for, and its max hits: the info box on its OSRS Wiki page.
+  * What an info box can't say about a monster's attacks: boss_hits.json, checked by hand on the wiki.
   * The HP and attacks of boss phases: boss_phases.json, checked by hand on the wiki too.
 
 Run:  python scripts/update_data.py
@@ -55,9 +55,9 @@ def wiki_boss_names():
         cont = data["continue"]
 
 
-def wiki_slayer_tasks(names):
-    """Monster name -> the Slayer tasks it counts for, e.g. Vorkath -> ["Blue Dragons"]."""
-    tasks, names = {}, sorted(names)
+def wiki_pages(names):
+    """Monster name -> the text of its wiki page (redirects followed)."""
+    found, names = {}, sorted(names)
     for i in range(0, len(names), 50):
         q = {"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "format": "json",
              "formatversion": 2, "redirects": 1, "titles": "|".join(names[i:i + 50])}
@@ -66,17 +66,104 @@ def wiki_slayer_tasks(names):
         pages = {p["title"]: p["revisions"][0]["slots"]["main"]["content"] for p in data["pages"] if "revisions" in p}
         for name in names[i:i + 50]:
             title = page_of.get(name, name)
-            text = pages.get(page_of.get(title, title), "")
-            found = []
-            for line in re.findall(r"^\|[ \t]*cat\d*[ \t]*=(.*)$", text, re.M):
-                for task in re.split(r"\{\{|<", line)[0].split(","):
-                    task = task.strip()
-                    # every boss has "Bosses": a boss task names the boss itself
-                    if task and task not in ("Bosses", "None", "No", "N/A") and task not in found:
-                        found.append(task)
-            if found:
-                tasks[name] = found
-    return tasks
+            found[name] = pages.get(page_of.get(title, title), "")
+    return found
+
+
+def slayer_tasks(text):
+    """The Slayer tasks on a monster's page, e.g. Vorkath -> ["Blue Dragons"]."""
+    found = []
+    for line in re.findall(r"^\|[ \t]*cat\d*[ \t]*=(.*)$", text, re.M):
+        for task in re.split(r"\{\{|<", line)[0].split(","):
+            task = task.strip()
+            # every boss has "Bosses": a boss task names the boss itself
+            if task and task not in ("Bosses", "None", "No", "N/A") and task not in found:
+                found.append(task)
+    return found
+
+
+def info_boxes(text):
+    """The fields of every monster info box on a page."""
+    boxes = []
+    for start in re.finditer(r"\{\{\s*Infobox Monster", text, re.I):
+        depth, parts, part, i = 0, [], "", start.start()
+        while i < len(text):
+            pair = text[i:i + 2]
+            if pair in ("{{", "[["):
+                depth += 1
+            elif pair in ("}}", "]]"):
+                depth -= 1
+                if depth == 0:
+                    break
+            elif text[i] == "|" and depth == 1:
+                parts.append(part)
+                part, i = "", i + 1
+                continue
+            else:
+                part, i = part + text[i], i + 1
+                continue
+            part, i = part + pair, i + 2
+        fields = {}
+        for p in (parts + [part])[1:]:
+            key, _, value = p.partition("=")
+            value = re.sub(r"<ref[^>/]*/>|<ref.*?</ref>|<!--.*?-->", "", value, flags=re.S)
+            value = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", re.sub(r"<br\s*/?>", "; ", value))
+            fields[" ".join(key.lower().split())] = " ".join(value.split())
+        boxes.append(fields)
+    return boxes
+
+
+def max_hit_line(boxes, monster_id, version):
+    """The "max hit" line for this version of a monster, found by its game id. Empty when the page doesn't have it."""
+    same_id = [(box, key[2:]) for box in boxes for key, value in box.items()
+               if re.fullmatch(r"id\d*", key) and str(monster_id) in re.findall(r"(?<![a-z\d])\d+", value.lower())]
+    named = [(box, n) for box, n in same_id if box.get("version" + n, "").lower() == version.lower()]
+    # one id can have several versions, of which only one has the id (an awakened boss)
+    named += [(box, key[7:]) for box in (boxes if same_id else []) for key, value in box.items()
+              if re.fullmatch(r"version\d+", key) and value.lower() == version.lower()]
+    for box, n in (named or same_id)[:1]:
+        return box.get("max hit" + n) or box.get("max hit") or ""
+    return ""
+
+
+STYLE_WORDS = {"melee": r"melee|stab|slash|crush", "ranged": r"ranged?\b|arrow", "magic": r"magic|mage"}
+# Words that mean a max hit isn't the monster's usual attack
+NOT_USUAL = (r"special|spec\b|charge|stomp|explo|laser|fire|breath|poison|venom|typeless|recoil|with |without|protect|prayer|if |when |through|"
+             r"knock|whirl|aoe|drain|lightning|portal|drum|axe|slam|surge|per |heal|bomb|meteor|unconfirmed|phase|total")
+
+
+def listed_hits(line):
+    """Style -> max hit in an info box's "max hit" line, with "any" for a number without a style."""
+    out = {}
+    for hit, times, unsure, label in re.findall(r"(\d+(?:\s*[-\u2013]\s*\d+)?)\s*((?:[x\u00d7]\s*\d+)?)\s*([+?%]?)\s*(?:\(([^()]*)\))?", line):
+        label = label.strip().lower()
+        if times or unsure in ("?", "%") or re.search(r"[x\u00d7]\s*\d", label):
+            continue  # hits several times, or nobody is sure: boss_hits.json has those
+        styles = [k for k, words in STYLE_WORDS.items() if re.search(words, label)]
+        rest = re.sub("|".join(STYLE_WORDS.values()), "", label)
+        if re.search(NOT_USUAL, rest):
+            continue
+        number = int(re.split(r"[-\u2013]", hit)[-1])
+        for style in styles or (["any"] if re.fullmatch(r"(?:normal|standard|regular|auto.?attacks?|basic|default|approx)?", label) else []):
+            out.setdefault(style, number)
+    return out
+
+
+def use_listed_hits(attacks, line):
+    """Replaces max hits worked out from a monster's stats with the ones its info box lists."""
+    listed = listed_hits(line)
+    style = lambda a: a["p"] if a["p"] in STYLE_WORDS else "melee" if a["r"] == "melee" else a["r"]
+    unlisted = [a for a in attacks if style(a) not in listed]
+    highest = max((a["m"] for a in unlisted), default=0)
+    several = len({style(a) for a in attacks}) > 1
+    for a in attacks:
+        if style(a) in listed:
+            a["m"] = listed[style(a)]
+        elif "any" in listed and (not several or highest < listed["any"] or a["m"] > listed["any"] or a["m"] <= 1):
+            # one number for several styles is the highest of them: the others can't be higher, and where the stats
+            # give less for all of them (or 1, for a stat it doesn't have) they don't describe its attacks
+            a["m"] = listed["any"]
+    return [a for a in attacks if a["m"] > 0]
 
 
 def parse_ammo_table(ts):
@@ -148,7 +235,7 @@ def parse_id_lists(ts):
     return tags
 
 
-UNMODELLED = {"typeless", "dragonfire", "poison", "icy", "breath", "none", "na", "all", "special", "venom"}
+UNMODELLED = {"dragonfire", "poison", "icy", "breath", "none", "na", "all", "special", "venom", "bleed"}
 MELEE_WORDS = {"stab", "slash", "crush", "melee"}
 
 
@@ -156,13 +243,10 @@ def parse_attacks(m):
     """Turn a monster's free-text attack styles into structured attacks we can model.
 
     Returns (attacks, unmodelled names). Each attack: def = defence bonus it's rolled against,
-    roll = which NPC skill/bonus rolls accuracy, pray = protection prayer that blocks it, max = max hit.
+    roll = which NPC skill/bonus rolls accuracy, pray = protection prayer that blocks it ("none" for typeless attacks,
+    which ignore prayer but not defence), max = max hit worked out from its stats.
     """
     skills, off = m["skills"], m.get("offensive", {})
-    listed = {}
-    for num, kind in re.findall(r"(\d+)\s*\(([^)]*)\)", m.get("max_hit") or ""):
-        listed.setdefault(kind.strip().lower(), int(num))
-    single = re.fullmatch(r"\s*(\d+)\s*", str(m.get("max_hit") or ""))
 
     def formula(kind):
         if kind == "melee":
@@ -173,8 +257,11 @@ def parse_attacks(m):
 
     attacks, unmodelled, seen = [], [], set()
     for raw in m.get("style") or []:
-        words = re.sub(r"[^a-z ]", " ", raw.lower()).split()
+        through = "prayer penetration" in raw.lower() or "typeless" in raw.lower()
+        words = re.sub(r"[^a-z ]", " ", re.sub(r"\(100% prayer penetration\)|typeless", " ", raw.lower())).split()
         if not words:
+            if through:
+                unmodelled.append(re.sub(r"[^A-Za-z ]", "", raw).strip())
             continue
         if any(w in UNMODELLED for w in words):
             unmodelled.append(re.sub(r"[^A-Za-z ]", "", raw).strip())
@@ -189,14 +276,11 @@ def parse_attacks(m):
             d = next((w for w in words if w in ("stab", "slash", "crush")), "crush")
         else:
             d = roll
-        mx = formula(pray)
-        if pray == "magic":
-            mx = listed.get("magic", int(single.group(1)) if single and len(m.get("style")) == 1 else mx)
         key = (d, roll, pray)
-        if key in seen or mx <= 0:
+        if key in seen:
             continue
         seen.add(key)
-        attacks.append({"d": d, "r": roll, "p": pray, "m": mx})
+        attacks.append({"d": d, "r": roll, "p": "none" if through else pray, "m": formula(pray)})
     return attacks, unmodelled
 
 
@@ -280,9 +364,14 @@ def main():
             row["am"] = ammo[e["id"]]
         eq_out.append(row)
 
-    tasks = wiki_slayer_tasks({m["name"] for m in monsters if m.get("is_slayer_monster")})
+    pages = wiki_pages({m["name"] for m in monsters})
+    boxes = {name: info_boxes(text) for name, text in pages.items()}
+    tasks = {name: found for name, found in ((m["name"], slayer_tasks(pages[m["name"]])) for m in monsters if m.get("is_slayer_monster")) if found}
     if len(tasks) < 400:
         raise SystemExit(f"Slayer tasks found for only {len(tasks)} monsters: has the wiki's info box changed?")
+    listed = sum(bool(max_hit_line(boxes[m["name"]], m["id"], m.get("version") or "")) for m in monsters)
+    if listed < 0.9 * len(monsters):
+        raise SystemExit(f"Max hits found for only {listed} of {len(monsters)} monsters: has the wiki's info box changed?")
     mon_out, seen, hits_used, phases_used = [], set(), set(), set()
     for m in monsters:
         s, d, off = m["skills"], m["defensive"], m.get("offensive", {})
@@ -303,6 +392,7 @@ def main():
         if row["sl"] and m["name"] in tasks:
             row["tk"] = tasks[m["name"]]
         attacks, unmodelled = parse_attacks(m)
+        attacks = use_listed_hits(attacks, max_hit_line(boxes[m["name"]], m["id"], m.get("version") or ""))
         attacks, key = apply_boss_hits(m["name"], m.get("version") or "", attacks)
         hits_used.add(key)
         phase, phase_key = phase_of(m["name"], m.get("version") or "")
@@ -322,6 +412,8 @@ def main():
         if attacks:
             row["ak"] = attacks
             row["spd"] = BOSS_HITS.get(key, {}).get("speed") or m.get("speed") or 4
+            if not BOSS_HITS.get(key, {}).get("speed") and (m.get("speed") or 0) <= 0:
+                row["vs"] = True  # it varies, or the wiki doesn't say: 4 ticks are assumed
             row["ob"] = [off.get("atk", 0), off.get("ranged", 0), off.get("magic", 0)]
         if unmodelled:
             row["um"] = unmodelled

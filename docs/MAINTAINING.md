@@ -21,14 +21,16 @@ A GitHub Action (`.github/workflows/data-refresh.yml`) runs every Monday, and ca
 **Actions** tab:
 
 - It refreshes the data with `scripts/update_data.py`. If anything changed, it runs the tests and opens a pull request
-  listing the added and changed items and monsters. What the calculator's data gets wrong or leaves out is corrected by
-  hand, from the wiki's boss pages: max hits in `scripts/boss_hits.json`, and each phase's HP and attacks in
-  `scripts/boss_phases.json`. New bosses with phases need an entry there.
+  listing the added and changed items and monsters. Max hits come from each monster's info box on the wiki. What that can't
+  say is entered by hand, from the monsters' wiki pages: attacks in `scripts/boss_hits.json` (several hits at once, attacks
+  you can dodge), and each phase's HP and attacks in `scripts/boss_phases.json`. New bosses with phases need an entry there.
+  How often a monster uses each attack, and what gets through prayer, is at the top of `DefenceCalc`.
 - It runs `scripts/check_formulas.py` and opens an issue when the wiki calculator's formula code has changed, since
   those changes need code updates here. After reviewing, run `python scripts/check_formulas.py --accept` and commit.
 
-`WikiCalculatorTest` compares damage numbers with ones taken from the wiki's calculator, for a few hundred setups. A setup is
-skipped once the game changes its items or monster, and the test asks for new ones when fewer than 150 are left.
+`WikiCalculatorTest` (damage dealt) and `WikiDamageTest` (damage taken) compare numbers with ones taken from the wiki's
+calculator, for a few hundred setups. A setup is skipped once the game changes its items or monster, and the tests ask for new
+ones when too few are left.
 
 ## Releasing
 

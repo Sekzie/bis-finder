@@ -616,7 +616,7 @@ public class CalcTest
 		Loadout far = wear("Rapid", "Rune crossbow");
 		for (String[] x : new String[][]{{"Vet'ion", "Normal"}, {"Calvar'ion", "Normal"}, {"Kephri", "Shielded"}, {"Pestilent Bloat", "Normal"},
 			{"Ice demon", "Normal"}, {"Xarpus", "Normal mode"}, {"TzKal-Zuk", "Normal"}, {"Sol Heredit", null}, {"Verzik Vitur", "Normal mode, Phase 1"},
-			{"Verzik Vitur", "Normal mode, Phase 2"}, {"The Whisperer", "Post-quest"}, {"Maggot King", "Far"}, {"Maggot King", "Nearby"}, {"Zulrah", "Magma"}})
+			{"Verzik Vitur", "Normal mode, Phase 2"}, {"Tekton", "Normal"}, {"The Whisperer", "Post-quest"}, {"Maggot King", "Far"}, {"Maggot King", "Nearby"}, {"Zulrah", "Magma"}})
 		{
 			Target t = new Target(monster(x[0], x[1]), null);
 			for (Loadout l : new Loadout[]{close, far})
@@ -630,7 +630,7 @@ public class CalcTest
 		assertEquals("for his hellhounds", DefenceCalc.Protect.MELEE,
 			DefenceCalc.evaluate(close, p, new Target(monster("Vet'ion", "Normal"), null), DefenceCalc.Protect.AUTO, true).prayer);
 		// prayer stops part of it, the wiki doesn't say how much: from nothing to everything
-		for (String[] x : new String[][]{{"Vanguard", "Magic"}, {"Vasa Nistirio", "Normal"}, {"Xamphur", null}})
+		for (String[] x : new String[][]{{"Xamphur", null}, {"Robert the Strong", null}, {"Ezekiel", null}})
 		{
 			Target t = new Target(monster(x[0], x[1]), null);
 			DefenceCalc.Incoming in = DefenceCalc.evaluate(far, p, t, DefenceCalc.Protect.AUTO, true);
@@ -1020,6 +1020,24 @@ public class CalcTest
 		Optimizer without = new Optimizer(owned.subList(0, 3), zeal(), t);
 		without.setGoal(Optimizer.Goal.BALANCED, DefenceCalc.Protect.AUTO);
 		assertTrue(without.best(Optimizer.Group.RANGED).protectionMissing.contains("ring of recoil"));
+	}
+
+	/** Sarachnis's web costs attacks without Aranea boots, for the fastest gear as much as for the tankiest. */
+	@Test
+	public void maxDefenceWorksWithoutAraneaBoots()
+	{
+		Target t = new Target(monster("Sarachnis", null), null);
+		List<Gear> owned = kit("Abyssal bludgeon", "Torva full helm", "Torva platebody", "Torva platelegs", "Masori mask (f)", "Masori body (f)",
+			"Masori chaps (f)", "Primordial boots");
+		double[] taken = new double[2];
+		for (Optimizer.Goal goal : new Optimizer.Goal[]{Optimizer.Goal.MAX_DPS, Optimizer.Goal.MAX_DEFENCE})
+		{
+			Optimizer o = new Optimizer(owned, zeal(), t);
+			o.setSpecPlanner(false);
+			o.setGoal(goal, DefenceCalc.Protect.AUTO);
+			taken[goal == Optimizer.Goal.MAX_DPS ? 0 : 1] = o.best(Optimizer.Group.MELEE).incoming.dps;
+		}
+		assertTrue(taken[1] + " against " + taken[0], taken[1] < 0.7 * taken[0]);
 	}
 
 	@Test
@@ -2916,7 +2934,8 @@ public class CalcTest
 		// bosses with one attack style, and how much of it the right prayer lets through
 		Object[][] cases = {{"Duke Sucellus", "Post-quest, Awake", 5.0 / 11}, {"The Maiden of Sugadinti", "Normal", 0.5}, {"Vardorvis", "Post-quest", 0.25},
 			{"Demonic Brutus", "Brutus", 4.0 / 43}, {"Bork", null, 8.0 / 30}, {"Dusk", "First form", 0.2},
-			{"Giant Mole", null, 0.0}};
+			{"Giant Mole", null, 0.0}, {"Vanguard", "Melee", 0.5}, {"Vanguard", "Ranged", 0.5}, {"Vanguard", "Magic", 0.5},
+			{"Vasa Nistirio", "Normal", 0.5}, {"Kob", null, 27.0 / 57}, {"Giant rat (Scurrius)", null, 0.25}, {"Fragment of Seren", null, 0.25}};
 		for (Object[] c : cases)
 		{
 			Target t = new Target(monster((String) c[0], (String) c[1]), null);
@@ -2938,10 +2957,122 @@ public class CalcTest
 		DefenceCalc.Incoming bare = DefenceCalc.evaluate(wear("Lash", "Abyssal whip"), p, vardorvis, DefenceCalc.Protect.MELEE, false);
 		DefenceCalc.Incoming rondache = DefenceCalc.evaluate(wear("Lash", "Abyssal whip", "Rondache"), p, vardorvis, DefenceCalc.Protect.MELEE, false);
 		assertTrue(rondache.dps > 0 && rondache.dps < bare.dps * 0.7);
-		// a quarter of Verac's attacks ignore both prayer and defence: 11.5 on average, every 5 ticks
+		// a quarter of Verac's attacks ignore your defence and go through prayer, for up to 15 instead of 23, every 5 ticks
 		Target verac = new Target(monster("Verac the Defiled", null), null);
-		assertEquals(0.25 * 11.5 / 3, DefenceCalc.evaluate(melee, p, verac, DefenceCalc.Protect.MELEE, false).dps, 1e-9);
+		assertEquals(0.25 * 7.5 / 3, DefenceCalc.evaluate(melee, p, verac, DefenceCalc.Protect.MELEE, false).dps, 1e-9);
 		assertTrue(DefenceCalc.evaluate(melee, p, verac, DefenceCalc.Protect.NONE, false).dps > 0.25 * 11.5 / 3);
+		// Treus Dayth: Protect from Missiles takes his pickaxes from 15 to 10
+		Target treus = new Target(monster("Treus Dayth", null), null);
+		assertEquals(10.0 / 15 * DefenceCalc.evaluate(bow, p, treus, DefenceCalc.Protect.NONE, false).dps,
+			DefenceCalc.evaluate(bow, p, treus, DefenceCalc.Protect.RANGED, false).dps, 1e-9);
+	}
+
+	/** Damage a second, the most it can be. */
+	private static double taken(Loadout l, PlayerSetup p, Target t, DefenceCalc.Protect prayer)
+	{
+		return DefenceCalc.evaluate(l, p, t, prayer, false).dps;
+	}
+
+	/** Which styles reach you and how often, where the monsters' OSRS Wiki pages say so. */
+	@Test
+	public void attackStylesFollowTheWiki()
+	{
+		DefenceCalc.Protect none = DefenceCalc.Protect.NONE;
+		DefenceCalc.Protect melee = DefenceCalc.Protect.MELEE;
+		DefenceCalc.Protect ranged = DefenceCalc.Protect.RANGED;
+		DefenceCalc.Protect magic = DefenceCalc.Protect.MAGIC;
+		PlayerSetup p = zeal();
+		// no armour, so a style's hit chance is the same whichever weapon is in hand
+		Loadout close = wear("Lash", "Abyssal whip");
+		Loadout far = wear("Rapid", "Rune crossbow");
+		// half and half from further away, and predictable enough to switch prayers
+		for (String[] x : new String[][]{{"Venenatis", null}, {"Spindel", null}, {"Hydra", null}, {"Alchemical Hydra", "Fire"}})
+		{
+			Target t = new Target(monster(x[0], x[1]), null);
+			assertEquals(x[0], taken(far, p, t, none), taken(far, p, t, ranged) + taken(far, p, t, magic), 1e-9);
+			assertTrue(x[0], taken(far, p, t, magic) > 0);
+			DefenceCalc.Incoming in = DefenceCalc.evaluate(far, p, t, DefenceCalc.Protect.AUTO, false);
+			assertEquals(x[0], DefenceCalc.Protect.SWITCH, in.prayer);
+			assertEquals(x[0], 0, in.dps, 1e-9);
+			assertEquals(x[0] + ": no range, the odds are known", in.least, in.dps, 0);
+		}
+		// the Corporeal Beast's three magic attacks are as common as each other from a distance, and prayer stops a third
+		Target corp = new Target(monster("Corporeal Beast", null), null);
+		DefenceCalc.Incoming beast = DefenceCalc.evaluate(far, p, corp, magic, false);
+		assertEquals(beast.least, beast.dps, 0);
+		assertEquals(2.0 / 3 * taken(far, p, corp, none), beast.dps, 1e-9);
+		// Akkha takes turns with all three, and walks up to you for the melee ones
+		Target akkha = new Target(monster("Akkha", null), null);
+		assertTrue(taken(far, p, akkha, melee) < taken(far, p, akkha, none));
+		assertEquals(taken(far, p, akkha, DefenceCalc.Protect.SWITCH), DefenceCalc.evaluate(far, p, akkha, DefenceCalc.Protect.AUTO, false).least, 1e-9);
+		// Dusk swaps styles half of the time if you keep up with the right prayer
+		Target dusk = new Target(monster("Dusk", "Second form"), null);
+		assertEquals("the odds are known", DefenceCalc.evaluate(close, p, dusk, none, false).least, taken(close, p, dusk, none), 0);
+		DefenceCalc.Protect auto = DefenceCalc.Protect.AUTO;
+		assertEquals(DefenceCalc.Protect.SWITCH, DefenceCalc.evaluate(close, p, dusk, auto, false).prayer);
+		// what each style does alone, M and R, from two prayers: (0.2 M + 2 R) / 3 with melee, (2 M + 7/15 R) / 3 with missiles
+		double withMelee = 3 * taken(close, p, dusk, melee);
+		double withMissiles = 3 * taken(close, p, dusk, ranged);
+		double r = (10 * withMelee - withMissiles) / (20 - 7.0 / 15);
+		double m = (withMelee - 2 * r) / 0.2;
+		assertEquals((m + r) / 2, taken(close, p, dusk, none), 1e-9);
+		// following his last attack, two in three are blocked and one isn't
+		assertEquals((m * (2 * 0.2 + 1) + r * (2 * 7.0 / 15 + 1)) / 6, taken(close, p, dusk, DefenceCalc.Protect.SWITCH), 1e-9);
+		// Scurrius is mostly melee, and you can react to the rest in time
+		assertEquals(0, taken(close, p, new Target(monster("Scurrius", "Solo"), null), auto), 1e-9);
+		// melee when you're next to them, ranged otherwise
+		for (String name : new String[]{"Venator", "Giant Sea Snake", "Abyssal guardian", "Killerwatt"})
+		{
+			Target t = new Target(monster(name, null), null);
+			assertEquals(name, 0, DefenceCalc.evaluate(close, p, t, melee, false).least, 1e-9);
+			assertTrue(name, taken(close, p, t, ranged) > 0);
+			assertTrue(name, taken(far, p, t, melee) > 0);
+		}
+		assertEquals(0, taken(close, p, new Target(monster("Giant Sea Snake", null), null), melee), 1e-9);
+		// the other way round: Karamel throws things at you up close, and casts from further away (no prayers work there)
+		Target karamel = new Target(monster("Karamel", null), null);
+		List<String> up = DefenceCalc.evaluate(close, p, karamel, none, true).notes;
+		List<String> away = DefenceCalc.evaluate(far, p, karamel, none, true).notes;
+		assertTrue(up.toString(), up.stream().anyMatch(n -> n.startsWith("Defending against: ranged")));
+		assertTrue(away.toString(), away.stream().anyMatch(n -> n.startsWith("Defending against: magic")));
+		// these go for the style you aren't praying against, so a prayer only helps against the one it blocks
+		for (String name : new String[]{"Saradomin wizard", "Revenant dragon", "Kroy"})
+		{
+			Target t = new Target(monster(name, null), null);
+			assertTrue(name, taken(close, p, t, melee) > 0);
+			assertTrue(name, taken(close, p, t, magic) > 0);
+			DefenceCalc.Incoming in = DefenceCalc.evaluate(close, p, t, magic, false);
+			assertEquals(name, in.least, in.dps, 0);
+		}
+		// Zulrah's tanzanite form is random but mostly magic: pray against that, and up to half of it is ranged
+		Target zulrah = new Target(monster("Zulrah", "Tanzanite"), null);
+		DefenceCalc.Incoming snake = DefenceCalc.evaluate(far, p, zulrah, DefenceCalc.Protect.AUTO, false);
+		assertEquals(magic, snake.prayer);
+		assertEquals(0, snake.least, 1e-9);
+		assertTrue(snake.dps > 0);
+		// Verzik's second form and the Wardens' last one only do what you can dodge
+		for (String[] x : new String[][]{{"Verzik Vitur", "Normal mode, Phase 2"}, {"Tumeken's Warden", "Enraged"}, {"Ocellus", "Phase 2"}})
+		{
+			assertEquals(x[0], 0, taken(close, p, new Target(monster(x[0], x[1]), null), none), 0);
+		}
+	}
+
+	/** Max hits come from the monsters' info boxes on the OSRS Wiki, which the formula from their stats often misses. */
+	@Test
+	public void maxHitsComeFromTheInfoBoxes()
+	{
+		Object[][] hits = {{"Abomination", null, 23, 23}, {"Lizardman shaman", "Standard", 31, 21}, {"Drake", null, 15, 15}, {"Jal-Nib", null, 4},
+			{"Ket-Zek", "Standard", 49, 55}, {"Aviansie", "Level 89", 12}, {"Dark beast", null, 17, 8}, {"Acidic Araxyte", null, 15},
+			{"Colossal Hydra", null, 34, 34}, {"Justiciar Zachariah", null, 26, 43}, {"Gorak", "Level 145", 14}};
+		for (Object[] h : hits)
+		{
+			Monster m = monster((String) h[0], (String) h[1]);
+			int[] expected = Arrays.stream(h, 2, h.length).mapToInt(x -> (Integer) x).sorted().toArray();
+			assertArrayEquals((String) h[0], expected, m.ak.stream().mapToInt(a -> a.m).sorted().toArray());
+		}
+		assertEquals("typeless: no prayer helps", "none", monster("Gorak", "Level 145").ak.get(0).p);
+		Monster.Attack jaguar = monster("Jaguar warrior", null).ak.get(0);
+		assertEquals("three hits at once", 3, jaguar.x);
 	}
 
 	@Test

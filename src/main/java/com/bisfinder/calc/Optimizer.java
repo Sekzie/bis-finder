@@ -1632,12 +1632,14 @@ public final class Optimizer
 				unprotected = true;
 				fastest = bestFor(group);
 			}
+			// as the search counts it, attacks lost to a web included
+			double most = fastest == null ? 0 : dps(fastest.loadout);
 			goal = Goal.MAX_DEFENCE;
 			if (fastest == null)
 			{
 				return null;
 			}
-			dpsFloor = fastest.eval.dps * minDpsFraction;
+			dpsFloor = most * minDpsFraction;
 		}
 		Result best = bestFor(group);
 		if (best == null && protectedSlot == Slots.SHIELD && !unprotected)

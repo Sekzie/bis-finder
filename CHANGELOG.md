@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.68
+## 0.3.69
 
 ### Changed
 - *Balanced* now counts the damage you take while you're eating, what your own attacks heal (like the amulet of blood fury), and how fast your food
@@ -8,7 +8,11 @@
 - Where the wiki doesn't say how often a boss uses each attack, *Balanced* plans for halfway instead of the worst
 
 ### Fixed
-- Revenants go for the style you're weakest against, so their damage is one number now
+- Damage taken, checked again for every monster in the game: 184 of them had a wrong max hit or attack, and more of them hit you through prayer,
+  like venators and the Wardens
+- Monsters that follow a pattern now use it, like Venenatis and Spindel swapping style every 8 attacks, so fewer of them show a range
+- Revenants, and a few others, go for the style you aren't praying against
+- *Max defence* at Sarachnis picks tank gear without Aranea boots too
 
 ## 0.3.67
 
