@@ -53,9 +53,20 @@ Then choose what "best" means:
 
 | Goal | Finds | Good for |
 |---|---|---|
-| **Max DPS** | The fastest kill | Most fights |
+| **Max DPS** | The setup that deals the most damage | Fastest kills |
 | **Balanced** | The least damage taken over the whole kill | Longer trips, saving food |
 | **Max defence** | The least damage taken per second, while keeping the share of your DPS you set | Staying alive |
+
+**The fastest setup isn't always the best one.** Sarachnis is a good example. She calls in spawns that attack with magic, and while
+you're praying against her melee, their hits get through. Gear built only for damage does little to stop them:
+
+| Goal at Sarachnis | Average kill | Damage taken per kill |
+|---|---|---|
+| **Max DPS** | 52 seconds | About 53 |
+| **Balanced** | 60 seconds | About 17 |
+
+*Balanced* takes 8 seconds longer here, but you take about a third of the damage. That means less food and longer trips. If a
+*Max DPS* result shows a yellow **Tankier gear** line, it's worth trying *Balanced* too.
 
 Leave **Protecting** on *Auto* unless you can't use that prayer.
 
