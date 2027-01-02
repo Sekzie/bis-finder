@@ -692,6 +692,54 @@ public class CalcTest
 		assertTrue("ranges: " + ranges, ranges > 20);
 	}
 
+	/** What the wiki's calculator corrected on 2027-01-01. */
+	@Test
+	public void matchesTheWikiCalculatorsNewYearFixes()
+	{
+		PlayerSetup p = zeal();
+		// Xarth resists magic with his Defence level (170), not his Magic level (350)
+		Target xarth = new Target(monster("Xarth", null), null);
+		Loadout trident = wear("Accurate", "Trident of the Swamp", "Occult necklace");
+		assertEquals(170, xarth.defence);
+		// the same attack roll as against a monster that does use its Magic level
+		Target khazard = new Target(monster("General Khazard", null), null);
+		long roll = (9 + khazard.magicLevel) * (khazard.defBonus[3] + 64);
+		long attack = Math.round((roll + 2) / (2 * (1 - DpsCalc.evaluate(trident, p, khazard, false, false).accuracy)) - 1);
+		assertTrue(attack > roll);
+		assertEquals(DpsCalc.normalAccuracy(attack, (9 + 170) * (xarth.defBonus[3] + 64)), DpsCalc.evaluate(trident, p, xarth, false, false).accuracy, 1e-4);
+		// enchanted bolts do nothing extra to a shielded Warden
+		Target warden = new Target(monster("Elidinis' Warden", "Core-ejected"), null);
+		for (Monster m : data.getMonsters())
+		{
+			warden = m.id == 11753 || m.id == 11754 ? new Target(m, null) : warden;
+		}
+		Loadout opal = wear("Rapid", "Rune crossbow", "Opal bolts (e)");
+		Loadout ruby = wear("Rapid", "Rune crossbow", "Ruby bolts (e)");
+		for (Loadout l : new Loadout[]{opal, ruby})
+		{
+			DpsCalc.Eval on = DpsCalc.evaluate(l, p, warden, false, true);
+			assertTrue(on.notes.toString(), on.notes.stream().noneMatch(n -> n.contains("bolts (e)")));
+		}
+		// the dark bow's special counts dragon fire and seeking dragon arrows as dragon arrows: at least 8 a hit, 50% more
+		Target mole = new Target(monster("Giant Mole", null), null);
+		Loadout plain = wear("Rapid", "Dark bow", "Dragon arrow");
+		for (String arrow : new String[]{"Dragon fire arrow", "Seeking dragon arrow"})
+		{
+			Loadout l = wear("Rapid", "Dark bow", arrow);
+			DpsCalc.Eval normal = DpsCalc.evaluate(l, p, mole, false, false);
+			DpsCalc.Eval spec = DpsCalc.evaluate(l, p, mole, true, false);
+			assertEquals(arrow, 2 * Math.min(48, normal.maxHit / 2 * 15 / 10), spec.maxHit);
+		}
+		assertTrue(DpsCalc.evaluate(plain, p, mole, true, false).maxHit > 0);
+		// the Eye of Ayak's special does 30% more than the finished max hit, so magic damage gear is rounded down first
+		Loadout ayak = wear("Accurate", "Eye of Ayak", "Occult necklace", "Tormented bracelet", "Magus ring");
+		for (int level = 83; level <= 112; level++)
+		{
+			p.magic = level;
+			assertEquals(DpsCalc.evaluate(ayak, p, mole, false, false).maxHit * 13 / 10, DpsCalc.evaluate(ayak, p, mole, true, false).maxHit);
+		}
+	}
+
 	/** Tombs of Amascut: 2% more damage for every 5 raid levels, up to 150% more. The wiki lists Akkha's 55, his max at the top. */
 	@Test
 	public void tombsDamageGrowsWithTheRaidLevel()

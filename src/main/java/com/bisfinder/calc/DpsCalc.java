@@ -76,7 +76,7 @@ public final class DpsCalc
 	private static final Set<Integer> VERZIK_P1_IDS = ids(10830, 10831, 10832, 8369, 8370, 8371, 10847, 10848, 10849);
 	private static final Set<Integer> MAGIC_USES_DEFENCE_IDS = ids(7584, 7585, 10830, 10831, 10832, 8369, 8370, 8371,
 		10847, 10848, 10849, 10833, 10834, 10835, 8372, 8373, 8374, 10850, 10851, 10852, 8917, 8918, 8919, 8920,
-		11709, 11712, 9118);
+		11709, 11712, 9118, 16684);
 	private static final Set<Integer> NIGHTMARE_TOTEM_IDS = ids(9434, 9437, 9440, 9443, 9435, 9438, 9441, 9444);
 	private static final Set<Integer> P2_WARDEN_IDS = ids(11753, 11754, 11756, 11757);
 	private static final Set<Integer> GUARANTEED_ACCURACY_IDS = ids(5916, 14180);
@@ -90,6 +90,8 @@ public final class DpsCalc
 	private static final Set<Integer> FREEZE_THRESHOLD_IDS = ids(10820, 8366, 10828, 12814, 12815, 12816);
 	/** Xarth's corpse: the same rule with a threshold of 75, and water spells count too. */
 	private static final int XARTH_CORPSE_ID = 16687;
+	/** The same corpse doused with water: fire spells count, crush and light ranged attacks always do their max hit. */
+	private static final int XARTH_DOUSED_ID = 16688;
 	/** The Gemstone Crab's huge health lowers what ruby bolts can do to it. */
 	private static final int GEMSTONE_CRAB_ID = 14779;
 	/** Autocast staves whose special attack is a built-in spell, cast like a powered staff's. */
@@ -97,7 +99,7 @@ public final class DpsCalc
 		"Volatile Nightmare staff");
 	/** Monster ids checked one by one in the rules below (keep in step when adding an id check). */
 	private static final Set<Integer> SINGLE_RULE_IDS = ids(7223, 12596, 14147, 14707, 15742, 16305, 16309, 16314, 16315,
-		16640, 16677, 14009, 14010, 14013, 14014, XARTH_CORPSE_ID, GEMSTONE_CRAB_ID);
+		16640, 16677, 14009, 14010, 14013, 14014, XARTH_CORPSE_ID, XARTH_DOUSED_ID, GEMSTONE_CRAB_ID);
 
 	/** Result of evaluating one loadout. */
 	public static final class Eval
@@ -402,7 +404,7 @@ public final class DpsCalc
 			return true;
 		}
 		return melee() && wearing("Blessed axe", "Ivandis flail", "Blisterwood flail", "Hallowed flail", "Silver sickle",
-			"Silver sickle (b)", "Emerald sickle", "Emerald sickle (b)", "Enchanted emerald sickle (b)", "Ruby sickle (b)",
+			"Silver sickle (b)", "Emerald sickle (b)", "Enchanted emerald sickle (b)", "Ruby sickle (b)",
 			"Enchanted ruby sickle (b)", "Blisterwood sickle", "Silverlight", "Darklight", "Arclight", "Rod of Ivandis", "Wolfbane");
 	}
 
@@ -550,7 +552,8 @@ public final class DpsCalc
 	private boolean alwaysMax()
 	{
 		return (type == Type.MAGIC && ALWAYS_MAX_MAGIC.contains(t.id)) || (type == Type.RANGED && ALWAYS_MAX_RANGED.contains(t.id))
-			|| (melee() && ALWAYS_MAX_MELEE.contains(t.id));
+			|| (melee() && ALWAYS_MAX_MELEE.contains(t.id))
+			|| (t.id == XARTH_DOUSED_ID && (type == Type.CRUSH || (type == Type.RANGED && aRanged >= 22 && attackTypeLabel().contains("light"))));
 	}
 
 	/** Yama's Glyphic Attenuation phase. */
@@ -623,6 +626,10 @@ public final class DpsCalc
 			int f = glyphicFactor();
 			max = max * f / 100;
 			note("Glyphic Attenuation: +" + (f - 100) + "% damage from your prayer bonus (" + prayerBonus + ")");
+		}
+		if (corpseSpell())
+		{
+			min = max * 2 / 5;
 		}
 		return new int[]{min, max};
 	}
@@ -1473,7 +1480,7 @@ public final class DpsCalc
 			}
 			if (wearing("Dark bow"))
 			{
-				boolean dragonArrows = wearing("Dragon arrow");
+				boolean dragonArrows = wearing("Dragon arrow", "Dragon fire arrow", "Seeking dragon arrow");
 				min = dragonArrows ? 8 : 5;
 				max = max * (dragonArrows ? 15 : 13) / 10;
 			}
@@ -1751,10 +1758,6 @@ public final class DpsCalc
 		{
 			return new int[]{0, 0};
 		}
-		if (spec && wearing("Eye of Ayak"))
-		{
-			max = max * 13 / 10;
-		}
 		if (wearing("Chaos gauntlets") && spell != null && spell.displayName.contains("Bolt"))
 		{
 			max += 3;
@@ -1829,6 +1832,10 @@ public final class DpsCalc
 			if (wearing("Accursed sceptre", "Accursed sceptre (a)"))
 			{
 				max = max * 3 / 2;
+			}
+			else if (wearing("Eye of Ayak"))
+			{
+				max = max * 13 / 10;
 			}
 			else if (wearing("Zorya's tome"))
 			{
@@ -1999,6 +2006,13 @@ public final class DpsCalc
 		return h;
 	}
 
+	/** Water on one of Xarth's corpses, or fire on a doused one: it lands like a freezing spell and does at least 40% of its max hit. */
+	private boolean corpseSpell()
+	{
+		return type == Type.MAGIC && l.spell != null && ((t.id == XARTH_CORPSE_ID && "water".equals(l.spell.element))
+			|| (t.id == XARTH_DOUSED_ID && "fire".equals(l.spell.element)));
+	}
+
 	/** The magic attack bonus at which this freezing spell always lands on this monster, or 0 when that rule doesn't apply. */
 	private int freezeThreshold()
 	{
@@ -2006,7 +2020,7 @@ public final class DpsCalc
 		{
 			return 0;
 		}
-		if (t.id == XARTH_CORPSE_ID && (l.spell.freezes() || "water".equals(l.spell.element)))
+		if (corpseSpell() || ((t.id == XARTH_CORPSE_ID || t.id == XARTH_DOUSED_ID) && l.spell.freezes()))
 		{
 			return 75;
 		}
@@ -2168,6 +2182,10 @@ public final class DpsCalc
 		if (wearingAll("Eclipse Moon helm", "Eclipse Moon chestplate", "Eclipse Moon tassets", "Eclipse atlatl"))
 		{
 			note("Eclipse Moon set effect isn't included (the wiki calculator doesn't model it either)");
+		}
+		if (wearing("Aquanite hopper"))
+		{
+			note("Aquanite hopper's passive effect isn't included (the wiki calculator doesn't model it either)");
 		}
 		if (wearing("Ring of recoil", "Ring of suffering", "Ring of suffering (i)", "Echo boots"))
 		{
@@ -2611,10 +2629,10 @@ public final class DpsCalc
 		return h;
 	}
 
-	/** Whether no enchanted bolt's effect works on this monster (Yama's Glyphic Attenuation only stops ruby and diamond). */
+	/** Whether no enchanted bolt's effect works on this monster (Yama's Glyphic Attenuation only stops ruby and diamond). The Wardens' shielded phase has hits of its own. */
 	private static boolean stopsBoltEffects(Target t)
 	{
-		return t.name.equals("Demonic Brutus");
+		return t.name.equals("Demonic Brutus") || P2_WARDEN_IDS.contains(t.id);
 	}
 
 	/**
