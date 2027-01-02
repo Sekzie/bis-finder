@@ -169,12 +169,15 @@ These are in the **Goal** section:
 - **Spec energy at start:** lower it if you don't start kills with a full bar.
 - **Spec planner:** untick it to leave special attacks out.
 
-### Already landed some defence specs?
+### Already landed defence specs, or want to assume they land?
 
 <img src="images/defence-reduction.png" width="233" alt="The Defence reduction section">
 
-Enter them in **Defence reduction** to see what's best from there. These count as **already landed**, so leave them at 0 when you're
-planning a fight from the start.
+Enter them in **Defence reduction**, and the plugin finds your best setup against the lowered Defence. For a Bandos godsword, enter the
+damage it dealt. For the others, enter how many specs landed.
+
+> **Anything you enter here counts as a guaranteed hit.** Leave these at 0 if you'd rather have the plugin plan your specs and count
+> the chance of missing.
 
 ### Need two combat styles?
 
