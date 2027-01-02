@@ -62,6 +62,8 @@ The [How To](docs/HOW-TO.md) explains each step, what the results mean and what 
 
 ## Credits
 
+**A big thank you to [WillZero](https://github.com/willzero123)** for contributing ideas and considerations to the plugin.
+
 Built with Claude (AI) by an ironman who wanted to know what in their bank was actually best.
 
 The item and monster data comes from the **OSRS Wiki** and its
