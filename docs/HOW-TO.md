@@ -96,12 +96,17 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and the plugin opens
 | Line | Meaning |
 |---|---|
 | **DPS** | Your damage per second, without special attacks |
-| **DPS after specs** | Your DPS once your defence specs have landed. Only shows when the plan uses one |
 | **Avg. TTK** | Average time to kill, without special attacks |
 | **TTK with specs** | Average time to kill, using the special attacks below |
+| **Max hit, Accuracy, Attack speed** | Your biggest hit, how often you land one, and the time between attacks |
+| **Lunge (stab)** | The attack style to use |
 | **Damage taken** | What gets through with the prayer shown. *Not modelled* means the plugin doesn't cover that monster's damage yet |
 | **Tankier gear** | What you'd save by wearing tankier gear with the same weapon. Click **Show that setup** to see it |
 | **Assumes** | The potions, prayers and settings used. **Check this first if a number looks odd** |
+| **Ammo slot** | A prayer blessing for your ammo slot, when your weapon doesn't need the slot |
+
+If your special attacks lower the monster's Defence, you'll also see **DPS after specs**: your DPS once they've landed. You can see it
+in the mid-game picture under [Good to know](#good-to-know).
 
 Hover over an item to see its name and stats. An orange border means you chose it in Overrides.
 
