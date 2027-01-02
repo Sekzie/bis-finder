@@ -1,5 +1,6 @@
 package com.bisfinder;
 
+import com.bisfinder.calc.Food;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
 import com.bisfinder.calc.PlayerSetup;
@@ -546,6 +547,7 @@ public class BisFinderPlugin extends Plugin
 			}
 			req.raid.partyMaxHp = client.getRealSkillLevel(Skill.HITPOINTS);
 			req.raid.mining = client.getRealSkillLevel(Skill.MINING);
+			req.food = bestFood();
 			Target target = new Target(req.monster, req.reductions, req.raid, req.phase);
 			boolean bankKnown = !bankIds.isEmpty();
 
@@ -607,12 +609,30 @@ public class BisFinderPlugin extends Plugin
 		});
 	}
 
+	/** The food in the bank or inventory that heals most, or a shark when there's none. Client thread only. */
+	private Food bestFood()
+	{
+		Food best = null;
+		Set<Integer> ids = new HashSet<>(bankIds);
+		ids.addAll(idsOf(client.getItemContainer(InventoryID.INV)));
+		for (int id : ids)
+		{
+			Food f = Food.named(itemManager.getItemComposition(id).getName());
+			if (f != null && (best == null || f.heals > best.heals))
+			{
+				best = f;
+			}
+		}
+		return best == null ? Food.SHARK : best;
+	}
+
 	/** A search over the owned gear, set up with every choice in the request. */
 	private static Optimizer optimizer(List<Gear> owned, PlayerSetup p, Target target, BisFinderPanel.Request req)
 	{
 		Optimizer o = new Optimizer(owned, p, target);
 		req.locks.forEach(o::lock);
 		o.setGoal(req.goal, req.protect);
+		o.setFood(req.food);
 		o.setMinDpsFraction(req.minDpsPct / 100.0);
 		o.setSpecPlanner(req.specPlanner);
 		o.setMaxSpecs(req.maxSpecs);
@@ -684,7 +704,7 @@ public class BisFinderPlugin extends Plugin
 		}
 		if (req.goal != Optimizer.Goal.MAX_DPS)
 		{
-			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced (least damage per kill)"
+			common.add(0, "goal: " + (req.goal == Optimizer.Goal.BALANCED ? "balanced (1.8s to eat each " + req.food.name.toLowerCase() + ")"
 				: "max defence (least damage per second), keeping " + req.minDpsPct + "% of max DPS"));
 		}
 		if (noPrayers)

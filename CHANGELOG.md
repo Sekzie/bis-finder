@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.60
+## 0.3.61
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel
@@ -10,6 +10,9 @@
 - Gear in your house, STASH units or grave counts too, with the *Dude, Where's My Stuff?* plugin
 
 ### Changed
+- *Balanced* now means the most kills per hour: it counts the kill and the time to eat back the damage you take, with the best food you own
+- New players start on *Balanced*, and picking *Max DPS* explains what it leaves out. Your own goal stays as it was
+- Zulrah: *Balanced* wears a ring of recoil or suffering, which kills the snakelings
 - Checks your quests and diaries for Ancient spells, Arceuus spells and the enchanted bolt bonus, instead of asking you
 - A new monster opens on its best combat style, not the tab you had open before
 - Shorter special attack section: the time each spec takes off the kill, and only specs worth bringing

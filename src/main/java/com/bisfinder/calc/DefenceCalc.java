@@ -184,6 +184,10 @@ public final class DefenceCalc
 			{
 				notes.add(ALSO.get(t.name));
 			}
+			if (taken[0] < taken[1] - 1e-9 && notes.stream().noneMatch(n -> n.contains("this is a range")))
+			{
+				notes.add(UNKNOWN_THROUGH.contains(t.name) ? "The wiki doesn't say how much of its damage prayer stops, so this is a range" : often(t));
+			}
 			if (t.toaDamagePct != 100)
 			{
 				notes.add("Raid level " + t.toaInvocation + ": hits do " + (t.toaDamagePct - 100) + "% more");
@@ -216,7 +220,7 @@ public final class DefenceCalc
 		ALSO.put("Cerberus", "Her three souls cost you 30 prayer points each when you pray against them, which isn't counted");
 		ALSO.put("K'ril Tsutsaroth", "While you pray against melee, 1 in 9 of his melee hits is a smash that does 35-49 and drains half your prayer");
 		ALSO.put("King Black Dragon", "Counts his three special breaths, and a super antifire potion for the normal one");
-		ALSO.put("Nex", "As if she's always attacking you, in a team of " + NEX_TEAM + ". Ranged is only for her shadow phase");
+		ALSO.put("Nex", "In a team of " + NEX_TEAM + ". The wiki doesn't say how often she picks you, so this is a range. Ranged is only for her shadow phase");
 		ALSO.put("Scorpia", "Her offspring hit up to 2 each with ranged, which isn't counted");
 		ALSO.put("Vet'ion", "Protect from Melee is for the hellhounds he summons");
 		ALSO.put("Calvar'ion", "Protect from Melee is for the hellhounds he summons");

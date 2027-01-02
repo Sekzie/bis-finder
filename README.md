@@ -17,16 +17,16 @@ better. So this checks all of it: every weapon, every piece of armour, every spe
 - **It uses your bank, not a wish list.** Open your bank once and it only ever suggests gear you have.
 - **It plans your special attacks.** It works out which specs to use, how many seconds each one saves, and when to spec
   again as your energy comes back. Misses are counted.
-- **It isn't only about DPS.** Pick *Balanced* or *Max defence* when staying alive matters more. With *Max DPS*, it tells
-  you when tankier gear would save you a lot of damage.
+- **It isn't only about DPS.** *Balanced* counts the time to eat back the damage you take, so you get more kills per hour. With
+  *Max DPS*, it tells you when tankier gear would save you a lot of damage.
 - **It knows what monsters call for.** It wears a mirror shield for basilisks or earmuffs for banshees, and warns you if
   you don't own any.
 
 ## How to use it
 
 1. **Open your bank once.** Your items are remembered after that.
-2. **Pick the monster** and your goal: *Max DPS* for the fastest kill, *Balanced* for the least damage taken per kill, or
-   *Max defence* for the least damage per second.
+2. **Pick the monster** and your goal: *Balanced* for the most kills per hour, *Max DPS* for the fastest kill, or *Max defence*
+   for the least damage per second.
 3. **Check your boosts.** Potions and your best prayers are counted for the whole fight, so turn off what you don't use.
 4. **Press Find BIS Setup.** You get a tab each for melee, ranged and magic, with the special attacks to use.
 5. **Get your gear.** *Show in bank* opens a bank tab with just those items, and *Inventory Setups* copies the setup for that plugin.
@@ -49,8 +49,9 @@ The [How To](docs/HOW-TO.md) explains each step, what the results mean and what 
 
 - **The maths is checked:** on 30,000 random setups its numbers match the OSRS Wiki's DPS calculator, apart from a few details
   the wiki's own pages describe differently.
-- Damage taken counts regular attacks only: no special attacks, dodgeable mechanics or minions, apart from Sarachnis's
-  spawns.
+- Damage taken counts a boss's regular attacks, and minions like the God Wars bodyguards. Attacks you can dodge aren't counted. Where
+  the wiki doesn't say how often a boss uses each attack, you get a range, and *Balanced* plans for the worst of it.
+- *Balanced* counts eating, not trips to the bank.
 - Only gear you have the levels for is used, and uncharged or broken items count as charged or repaired. You can change
   both in the settings.
 - Darts inside a blowpipe can't be seen. With none in your bank, rune darts are assumed: pick what's loaded in *Overrides*.

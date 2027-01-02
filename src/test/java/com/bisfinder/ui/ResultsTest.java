@@ -18,6 +18,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -138,6 +139,73 @@ public class ResultsTest
 		});
 	}
 
+	/** New players start on Balanced. Picking Max DPS says what it leaves out, until "Never show again" is ticked. */
+	@Test
+	public void startsOnBalancedAndExplainsMaxDps() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			boolean[] explain = {true};
+			List<String> saved = new ArrayList<>();
+			BisFinderPanel panel = panel(new ArrayList<>());
+			panel.initPrayers(new com.bisfinder.BisFinderConfig()
+			{
+				@Override
+				public boolean explainMaxDps()
+				{
+					return explain[0];
+				}
+
+				@Override
+				public boolean confirmReset()
+				{
+					return false;
+				}
+			}, (key, value) ->
+			{
+				saved.add(key + "=" + value);
+				explain[0] &= !key.equals("explainMaxDps");
+			});
+			List<Object[]> shown = new ArrayList<>();
+			boolean[] tick = {false};
+			panel.notice = message ->
+			{
+				shown.add(message);
+				((JCheckBox) message[1]).setSelected(tick[0]);
+			};
+			panel.initState("", state ->
+			{
+			});
+			JComboBox<?> goal = all(panel, JComboBox.class).stream().filter(b -> b.getItemAt(0) instanceof Optimizer.Goal).findFirst().orElseThrow(AssertionError::new);
+			assertEquals(Optimizer.Goal.BALANCED, goal.getSelectedItem());
+			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
+			assertEquals(1, shown.size());
+			assertTrue(String.valueOf(shown.get(0)[0]).contains("kills per hour"));
+			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
+			assertEquals("picking it again changes nothing", 1, shown.size());
+			goal.setSelectedItem(Optimizer.Goal.MAX_DEFENCE);
+			tick[0] = true;
+			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
+			assertEquals(2, shown.size());
+			assertEquals(Collections.singletonList("explainMaxDps=false"), saved);
+			goal.setSelectedItem(Optimizer.Goal.BALANCED);
+			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
+			assertEquals("never again", 2, shown.size());
+			// Reset All goes back to Balanced, and a saved goal stays
+			all(panel, javax.swing.JButton.class).stream().filter(b -> "Reset All".equals(b.getText())).findFirst().orElseThrow(AssertionError::new).doClick();
+			assertEquals(Optimizer.Goal.BALANCED, goal.getSelectedItem());
+			explain[0] = true;
+			BisFinderPanel old = panel(new ArrayList<>());
+			old.notice = shown::add;
+			old.initState("goal=MAX_DPS", state ->
+			{
+			});
+			assertEquals(Optimizer.Goal.MAX_DPS, all(old, JComboBox.class).stream().filter(b -> b.getItemAt(0) instanceof Optimizer.Goal).findFirst().get()
+				.getSelectedItem());
+			assertEquals("loading your settings says nothing", 2, shown.size());
+		});
+	}
+
 	@Test
 	public void specsThatSaveNoTimeAreNotListed() throws Exception
 	{
@@ -164,7 +232,9 @@ public class ResultsTest
 			trade.dispatchEvent(new MouseEvent(trade, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false));
 			assertEquals(1, asked.size());
 			assertEquals(Optimizer.Goal.BALANCED, asked.get(0).goal);
-			assertEquals("Masori body (f)", balanced.get(Optimizer.Group.MELEE).loadout.get(com.bisfinder.calc.Slots.BODY).name());
+			Optimizer.Result quick = fast.get(Optimizer.Group.MELEE);
+			Optimizer.Result safe = balanced.get(Optimizer.Group.MELEE);
+			assertTrue(safe.incoming.perKill(safe.ttkSeconds) < quick.incoming.perKill(quick.ttkSeconds) - 3);
 		});
 	}
 

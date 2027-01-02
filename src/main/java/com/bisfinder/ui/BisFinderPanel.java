@@ -2,6 +2,7 @@ package com.bisfinder.ui;
 
 import com.bisfinder.BisFinderConfig;
 import com.bisfinder.calc.DefenceCalc;
+import com.bisfinder.calc.Food;
 import com.bisfinder.calc.DpsCalc;
 import com.bisfinder.calc.Gear;
 import com.bisfinder.calc.Optimizer;
@@ -85,8 +86,10 @@ public class BisFinderPanel extends PluginPanel
 		public Monster monster;
 		public boolean onTask;
 		public boolean inWilderness;
-		public Optimizer.Goal goal = Optimizer.Goal.MAX_DPS;
+		public Optimizer.Goal goal = Optimizer.Goal.BALANCED;
 		public DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
+		/** What Balanced counts as eaten (set by the plugin). */
+		public Food food = Food.SHARK;
 		/** Max defence keeps at least this % of the best DPS. */
 		public int minDpsPct = 75;
 		public boolean superCombat = true;
@@ -544,9 +547,9 @@ public class BisFinderPanel extends PluginPanel
 		monsterSection = new Collapsible("Monster", monsterPanel, true);
 		monsterSection.setToolTipText("Pick the monster to fight and where you're fighting it");
 		top.add(monsterSection);
-		goal.setToolTipText("<html>Max DPS: the fastest kill.<br>Balanced: the least damage taken over a whole kill (usually the fewest supplies).<br>"
-			+ "Max defence: the least damage taken per second, while keeping the DPS share you set.<br>"
-			+ "Only the monster's regular attacks are modelled.</html>");
+		goal.setToolTipText("<html>Balanced: the most kills per hour. It counts the kill and the time to eat back the damage you take.<br>"
+			+ "Max DPS: the fastest kill, whatever damage you take.<br>"
+			+ "Max defence: the least damage taken per second, while keeping the DPS share you set.</html>");
 		protect.setToolTipText("<html>Your overhead prayer. Auto picks the one that blocks the most damage, and assumes you switch prayers<br>"
 			+ "on bosses where players block every attack (Yama, Zulrah, Jad, Hunllef, Leviathan, Muspah). None for no-prayer tasks.</html>");
 		JPanel goalPanel = new JPanel();
@@ -564,18 +567,27 @@ public class BisFinderPanel extends PluginPanel
 			revalidate();
 		});
 		minDpsRow.setVisible(false);
+		goal.addActionListener(e ->
+		{
+			Optimizer.Goal now = (Optimizer.Goal) goal.getSelectedItem();
+			if (now == Optimizer.Goal.MAX_DPS && shownGoal != now && !restoring && settings != null && settings.explainMaxDps())
+			{
+				explainMaxDps();
+			}
+			shownGoal = now;
+		});
 		goalPanel.add(row("Protecting", protect));
 		weaponSwitch.setToolTipText("<html>Also find the best weapon of this style to swap to in each setup's armour,<br>"
 			+ "e.g. Ranged for shooting the Abyssal Sire's respiratory systems before meleeing it</html>");
 		goalPanel.add(row("Weapon switch", weaponSwitch));
 		specPlanner.setToolTipText("<html>Plan around special attacks: recommends the fastest way to spend your spec energy (defence specs,<br>"
-			+ "damage specs or both), counting the chance each spec misses. With Max DPS it also picks one setup for<br>"
+			+ "damage specs or both), counting the chance each spec misses. Balanced and Max DPS also pick one setup for<br>"
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
 			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
 		specEnergy.setToolTipText("<html>The special energy you usually have when a kill starts. 10% more comes back every 30 seconds<br>"
 			+ "(every 15 with a Lightbearer), and the plan uses it later in the kill. If you own a Lightbearer,<br>"
-			+ "Max DPS also checks whether wearing it kills faster than your best ring.</html>");
+			+ "Balanced and Max DPS also check whether wearing it kills faster than your best ring.</html>");
 		// [x] Spec planner   Max specs [4] on one line, everything centred on the same middle line; the counter shows
 		// while Spec planner is ticked
 		specPlanner.setFont(FontManager.getRunescapeSmallFont());
@@ -741,9 +753,32 @@ public class BisFinderPanel extends PluginPanel
 		return out;
 	}
 
+	/** The goal the box had before its last change. */
+	private Optimizer.Goal shownGoal = Optimizer.Goal.BALANCED;
+	/** Shows a message with an OK button (replaced in the tests). */
+	Consumer<Object[]> notice = message -> JOptionPane.showMessageDialog(this, message, "Max DPS", JOptionPane.INFORMATION_MESSAGE);
+
+	private static final String MAX_DPS_NOTE = "<html><div style='width:240px'>"
+		+ "Max DPS gives you the fastest kill, but not always the most kills per hour. It ignores the damage you take, and eating and banking "
+		+ "take time too.<br><br>It's a great pick when prayer blocks almost everything, or when you take very little damage.<br><br>"
+		+ "For most other monsters, Balanced is the better choice.</div></html>";
+
+	/** Tells a player who picks Max DPS what it leaves out, until they don't want to see it again. */
+	private void explainMaxDps()
+	{
+		JCheckBox never = new JCheckBox("Never show again");
+		never.setFont(FontManager.getRunescapeSmallFont());
+		notice.accept(new Object[]{MAX_DPS_NOTE, never});
+		if (never.isSelected())
+		{
+			boostSave.accept("explainMaxDps", false);
+		}
+	}
+
 	/** Searches again for another goal, staying on this combat style's tab. */
 	private void showGoal(Optimizer.Goal wanted, Optimizer.Group group)
 	{
+		shownGoal = wanted; // they've just read what it changes
 		goal.setSelectedItem(wanted);
 		shownGroup = group;
 		go.doClick();
@@ -1322,7 +1357,7 @@ public class BisFinderPanel extends PluginPanel
 			onTask.setSelected(Boolean.parseBoolean(pr.getProperty("onTask", String.valueOf(onTask.isSelected()))));
 			wilderness.setSelected(wilderness.isEnabled()
 				&& Boolean.parseBoolean(pr.getProperty("wilderness", String.valueOf(wilderness.isSelected()))));
-			goal.setSelectedItem(enumOr(Optimizer.Goal.class, pr.getProperty("goal"), Optimizer.Goal.MAX_DPS));
+			goal.setSelectedItem(enumOr(Optimizer.Goal.class, pr.getProperty("goal"), Optimizer.Goal.BALANCED));
 			protect.setSelectedItem(enumOr(DefenceCalc.Protect.class, pr.getProperty("protect"), DefenceCalc.Protect.AUTO));
 			weaponSwitch.setSelectedItem(pr.getProperty("weaponSwitch", "None"));
 			minDps.setValue(intOr(pr.getProperty("minDps"), 75));
@@ -1518,7 +1553,7 @@ public class BisFinderPanel extends PluginPanel
 			filter();
 			onTask.setSelected(false);
 			wilderness.setSelected(false);
-			goal.setSelectedItem(Optimizer.Goal.MAX_DPS);
+			goal.setSelectedItem(Optimizer.Goal.BALANCED);
 			protect.setSelectedItem(DefenceCalc.Protect.AUTO);
 			weaponSwitch.setSelectedItem("None");
 			minDps.setValue(75);

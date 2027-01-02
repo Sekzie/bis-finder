@@ -64,8 +64,8 @@ public final class Optimizer
 	/** What "best" means. */
 	public enum Goal
 	{
+		BALANCED("Balanced (most kills per hour)"),
 		MAX_DPS("Max DPS (fastest kill)"),
-		BALANCED("Balanced (least damage per kill)"),
 		MAX_DEFENCE("Max defence (least damage per second)");
 
 		private final String label;
@@ -412,6 +412,8 @@ public final class Optimizer
 	private List<Gear> ownedThere;
 	private Goal goal = Goal.MAX_DPS;
 	private DefenceCalc.Protect protect = DefenceCalc.Protect.AUTO;
+	/** What Balanced counts as eaten for the damage you take. */
+	private Food food = Food.SHARK;
 	/** Max defence must keep at least this fraction of the best possible DPS. */
 	private double minDpsFraction = 0.75;
 	/** The defence bonuses the monster's attacks roll against, for a player in and out of melee range. */
@@ -497,6 +499,18 @@ public final class Optimizer
 		this.protect = t.noPrayers ? DefenceCalc.Protect.NONE : protect;
 	}
 
+	/** The food you'd eat: Balanced counts the time it takes. */
+	public void setFood(Food food)
+	{
+		this.food = food;
+	}
+
+	/** How much longer a kill takes with this much damage taken per second: 1 but for Balanced, which counts the time to eat it back. */
+	private double eating(double taken)
+	{
+		return goal == Goal.BALANCED ? 1 + taken * food.secondsPerDamage() : 1;
+	}
+
 	/** Whether results include a special attack recommendation. */
 	public void setSpecPlanner(boolean on)
 	{
@@ -550,7 +564,7 @@ public final class Optimizer
 			bySlot.put(protectedSlot, ownedThere);
 		}
 		unprotected = false;
-		protection = Protection.against(t, p, group, protect);
+		protection = Protection.against(t, p, group, protect, goal);
 		List<Gear> protective = new ArrayList<>();
 		if (protection != null)
 		{
@@ -609,6 +623,7 @@ public final class Optimizer
 		fixedDart = src.fixedDart;
 		goal = src.goal;
 		protect = src.protect;
+		food = src.food;
 		minDpsFraction = src.minDpsFraction;
 		specPlanner = false;
 	}
@@ -949,8 +964,8 @@ public final class Optimizer
 			}
 			return -taken + 1e-4 * dps;
 		}
-		// damage taken per kill is proportional to damage taken per second / damage dealt per second
-		return -(taken / dps) + 1e-6 * dps;
+		// damage dealt per second once the time to eat back what you take is counted: the most kills per hour
+		return dps / eating(taken);
 	}
 
 	/** Picks the best attack style (and spell) for the loadout as it stands. */
@@ -1230,7 +1245,7 @@ public final class Optimizer
 						keepTie = null;
 						improved = true;
 					}
-					else if (goal == Goal.MAX_DPS && d > current - 1e-9)
+					else if (goal != Goal.MAX_DEFENCE && d > current - 1e-9)
 					{
 						double[] tie = tieScore(l);
 						if (keepTie == null)
@@ -1316,7 +1331,7 @@ public final class Optimizer
 	}
 
 	/**
-	 * What gear for the other goal would change with this weapon: tankier (Balanced) gear for Max DPS, the fastest for the
+	 * What gear for the other goal would change with this weapon: Balanced gear for Max DPS, the fastest for the
 	 * other goals. Null when the damage isn't modelled or the difference is too small to matter.
 	 */
 	private Trade trade(Group group, Result result)
@@ -1469,7 +1484,7 @@ public final class Optimizer
 		int energy = specEnergy();
 		int specsLeft = specsLeft();
 		result.specPlan = SpecPlanner.recommend(result.loadout, p, t, result.specs, energy, specsLeft);
-		if (goal != Goal.MAX_DPS || result.specPlan == null)
+		if (goal == Goal.MAX_DEFENCE || result.specPlan == null)
 		{
 			return result;
 		}
@@ -1491,7 +1506,7 @@ public final class Optimizer
 			candidate.prayerAmmo = after.prayerAmmo;
 			candidate.specPlan = SpecPlanner.recommend(candidate.loadout, p, t, candidate.specs, energy, specsLeft);
 			all.add(candidate);
-			if (candidate.specPlan != null && candidate.specPlan.ttk() < best.specPlan.ttk() - 1e-9)
+			if (candidate.specPlan != null && seconds(candidate) < seconds(best) - 1e-9)
 			{
 				candidate.pickedForSpecs = true;
 				best = candidate;
@@ -1520,12 +1535,12 @@ public final class Optimizer
 			Result with = result(group, l);
 			with.prayerAmmo = r.prayerAmmo;
 			with.specPlan = SpecPlanner.recommend(l, p, t, with.specs, specEnergy(), specsLeft());
-			if (with.specPlan != null && (fastest == null || with.specPlan.ttk() < fastest.specPlan.ttk()))
+			if (with.specPlan != null && (fastest == null || seconds(with) < seconds(fastest)))
 			{
 				fastest = with;
 			}
 		}
-		double saves = fastest == null ? 0 : best.specPlan.ttk() - fastest.specPlan.ttk();
+		double saves = fastest == null ? 0 : seconds(best) - seconds(fastest);
 		if (saves < LIGHTBEARER_SAVING)
 		{
 			return best;
@@ -1534,6 +1549,12 @@ public final class Optimizer
 		fastest.lightbearerSaves = saves;
 		fastest.lightbearerReplaces = best.loadout.get(Slots.RING);
 		return fastest;
+	}
+
+	/** How long a planned kill takes on average, the time to eat included for Balanced. */
+	private double seconds(Result r)
+	{
+		return r.specPlan.ttk() * eating(r.incoming.dps);
 	}
 
 	/** Tie-break values for setups with the same DPS: damage taken per second, then prayer bonus (negated). Lower wins. */
@@ -1711,7 +1732,7 @@ public final class Optimizer
 					d = descend(l, cands, d, kept);
 					found.add(new Found(l.copy(), d, cands, styles));
 					if (d > bestDps + 1e-9
-						|| (goal == Goal.MAX_DPS && best != null && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
+						|| (goal != Goal.MAX_DEFENCE && best != null && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
 					{
 						bestDps = Math.max(bestDps, d);
 						best = l.copy();
@@ -1741,7 +1762,7 @@ public final class Optimizer
 			double d = dps(l);
 			d = descend(l, f.cands, d);
 			if (d > bestDps + 1e-9
-				|| (goal == Goal.MAX_DPS && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
+				|| (goal != Goal.MAX_DEFENCE && d > bestDps - 1e-9 && betterTie(tieScore(l), tieScore(best))))
 			{
 				bestDps = Math.max(bestDps, d);
 				best = l.copy();
@@ -1764,9 +1785,9 @@ public final class Optimizer
 		return result;
 	}
 
-	/** The most an item may cost to go in a slot that would be empty: of the DPS for Max DPS, else of the goal's score. */
+	/** The most an item may cost to go in a slot that would be empty: of the DPS, or of the damage taken for Max defence. */
 	private static final double FILL_COST = 0.01;
-	private static final double FILL_COST_OTHER_GOALS = 0.05;
+	private static final double FILL_COST_TANK = 0.05;
 
 	/**
 	 * Puts something on in slots the search left empty because nothing there does more damage (plain platelegs with a whip).
@@ -1782,7 +1803,7 @@ public final class Optimizer
 			}
 			double empty = dps(l);
 			Gear best = null;
-			double bestScore = empty - Math.abs(empty) * (goal == Goal.MAX_DPS ? FILL_COST : FILL_COST_OTHER_GOALS);
+			double bestScore = empty - Math.abs(empty) * (goal == Goal.MAX_DEFENCE ? FILL_COST_TANK : FILL_COST);
 			double[] bestTie = null;
 			for (Gear g : bySlot.getOrDefault(slot, new ArrayList<>()))
 			{

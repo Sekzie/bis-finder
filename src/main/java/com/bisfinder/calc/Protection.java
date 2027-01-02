@@ -63,6 +63,10 @@ final class Protection
 	private static final List<String> KARUULM = Arrays.asList("Wyrm", "Shadow Wyrm", "Drake", "Guardian Drake", "Hydra", "Colossal Hydra",
 		"Alchemical Hydra");
 
+	/** Zulrah's snakelings have 1 health, so hitting you once kills them: what the wiki, and Balanced, want in the ring slot. */
+	private static final Protection RECOIL = new Protection(Slots.RING, "a ring of recoil or a ring of suffering with recoil",
+		"recoil kills the snakelings, which have 1 health", "Ring of suffering (i)", "Ring of suffering", "Ring of recoil");
+
 	/** Cave horrors' howl always takes a tenth of your health, unless you wear this or pray against melee. */
 	private static final Protection HOWL = new Protection(Slots.NECK, "a witchwood icon (or Protect from Melee)",
 		"its howl hits you every time", "Witchwood icon");
@@ -79,8 +83,12 @@ final class Protection
 	 * What this player needs to wear against this monster with this overhead prayer, or null. Skeletal Wyverns' breath only reaches you up close: the
 	 * wiki's ranged and magic setups for them go without a shield.
 	 */
-	static Protection against(Target t, PlayerSetup p, Optimizer.Group group, DefenceCalc.Protect prayer)
+	static Protection against(Target t, PlayerSetup p, Optimizer.Group group, DefenceCalc.Protect prayer, Optimizer.Goal goal)
 	{
+		if (t.name.equals("Zulrah"))
+		{
+			return goal == Optimizer.Goal.BALANCED ? RECOIL : null;
+		}
 		if (t.name.equals("Cave horror") || t.name.equals("Cave abomination"))
 		{
 			return prayer == DefenceCalc.Protect.AUTO || prayer == DefenceCalc.Protect.MELEE ? null : HOWL;

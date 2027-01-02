@@ -298,6 +298,13 @@ public interface BisFinderConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "explainMaxDps", name = "Explain Max DPS",
+		description = "Show what the Max DPS goal leaves out when you pick it", position = 20)
+	default boolean explainMaxDps()
+	{
+		return true;
+	}
+
 	/** Set once the boosts have been switched on for players from before they were on by default (0.3.43). */
 	@ConfigItem(keyName = "boostsOnByDefault", name = "Boosts on by default", description = "Already applied", hidden = true)
 	default boolean boostsOnByDefault()

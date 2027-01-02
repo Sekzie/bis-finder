@@ -670,6 +670,28 @@ public class CalcTest
 		assertFalse(Optimizer.needsWeight(monster("Giant Mole", null)));
 	}
 
+	/** A range always says why it's one. */
+	@Test
+	public void everyRangeIsExplained()
+	{
+		Loadout[] setups = {wear("Lash", "Abyssal whip"), wear("Rapid", "Rune crossbow")};
+		int ranges = 0;
+		for (Monster m : data.getMonsters())
+		{
+			for (Loadout l : m.bo ? setups : new Loadout[0])
+			{
+				DefenceCalc.Incoming in = DefenceCalc.evaluate(l, maxed(true), new Target(m, null), DefenceCalc.Protect.AUTO, true);
+				assertTrue(m.n, in.least >= 0 && in.least <= in.dps + 1e-9);
+				if (in.least < in.dps - 1e-9)
+				{
+					ranges++;
+					assertEquals(m.n + in.notes, 1, in.notes.stream().filter(n -> n.contains("this is a range")).count());
+				}
+			}
+		}
+		assertTrue("ranges: " + ranges, ranges > 20);
+	}
+
 	/** Tombs of Amascut: 2% more damage for every 5 raid levels, up to 150% more. The wiki lists Akkha's 55, his max at the top. */
 	@Test
 	public void tombsDamageGrowsWithTheRaidLevel()
@@ -726,6 +748,67 @@ public class CalcTest
 		System.out.printf("Graardor: fast %.3f dps / %.3f taken; tank %.3f / %.3f; balanced %.3f / %.3f (per kill %.0f vs %.0f)%n",
 			fast.eval.dps, fast.incoming.dps, tank.eval.dps, tank.incoming.dps, bal.eval.dps, bal.incoming.dps, perKillFast, perKillBal);
 		assertTrue(perKillBal <= perKillFast + 1e-6);
+	}
+
+	/** Balanced: the shortest kill once 1.8 seconds are added for each piece of food the damage taken costs (OSRS Wiki). */
+	@Test
+	public void balancedCountsTheTimeToEat()
+	{
+		List<Gear> owned = kit("Abyssal whip", "Torva full helm", "Torva platebody", "Torva platelegs", "Masori mask (f)", "Masori body (f)",
+			"Masori chaps (f)", "Avernic defender");
+		double[] kept = new double[2];
+		for (String boss : new String[]{"Sarachnis", "Cerberus", "General Graardor", "Giant Mole"})
+		{
+			Target t = new Target(monster(boss, null), null);
+			for (Food food : new Food[]{Food.named("Trout"), Food.named("Lobster"), Food.SHARK})
+			{
+				double eat = 1.8 / food.heals;
+				Optimizer fast = new Optimizer(owned, zeal(), t);
+				fast.setGoal(Optimizer.Goal.MAX_DPS, DefenceCalc.Protect.AUTO);
+				Optimizer bal = new Optimizer(owned, zeal(), t);
+				bal.setGoal(Optimizer.Goal.BALANCED, DefenceCalc.Protect.AUTO);
+				bal.setFood(food);
+				fast.setSpecPlanner(false);
+				bal.setSpecPlanner(false);
+				Optimizer.Result f = fast.best(Optimizer.Group.MELEE);
+				Optimizer.Result b = bal.best(Optimizer.Group.MELEE);
+				assertTrue(boss + food.name, b.eval.dps / (1 + b.incoming.dps * eat) >= f.eval.dps / (1 + f.incoming.dps * eat) - 1e-9);
+				assertTrue(boss + food.name, b.eval.dps <= f.eval.dps + 1e-9 && b.incoming.dps <= f.incoming.dps + 1e-9);
+				if (boss.equals("Giant Mole"))
+				{
+					assertEquals("nothing gets through prayer, so it's simply the fastest", f.eval.dps, b.eval.dps, 1e-9);
+				}
+				if (boss.equals("Sarachnis"))
+				{
+					kept[food.heals == 7 ? 0 : 1] = b.incoming.dps;
+				}
+			}
+		}
+		assertTrue("weak food makes tanky gear worth more", kept[0] <= kept[1] + 1e-9);
+		assertEquals(null, Food.named("Abyssal whip"));
+		assertEquals(22, Food.named("Manta ray").heals);
+	}
+
+	/** Zulrah's snakelings have 1 health, so Balanced wears a recoil ring there if you own one (OSRS Wiki). */
+	@Test
+	public void balancedWearsRecoilAtZulrah()
+	{
+		List<Gear> owned = kit("Toxic blowpipe", "Dragon dart", "Archers ring (i)", "Ring of recoil");
+		Target t = new Target(monster("Zulrah", "Serpentine"), null);
+		for (Optimizer.Goal goal : Optimizer.Goal.values())
+		{
+			Optimizer o = new Optimizer(owned, zeal(), t);
+			o.setGoal(goal, DefenceCalc.Protect.AUTO);
+			Optimizer.Result r = o.best(Optimizer.Group.RANGED);
+			if (goal != Optimizer.Goal.MAX_DEFENCE)
+			{
+				assertEquals(goal == Optimizer.Goal.BALANCED ? "Ring of recoil" : "Archers ring (i)", r.loadout.get(Slots.RING).name());
+			}
+			assertEquals(null, r.protectionMissing);
+		}
+		Optimizer without = new Optimizer(owned.subList(0, 3), zeal(), t);
+		without.setGoal(Optimizer.Goal.BALANCED, DefenceCalc.Protect.AUTO);
+		assertTrue(without.best(Optimizer.Group.RANGED).protectionMissing.contains("ring of recoil"));
 	}
 
 	@Test
@@ -2413,7 +2496,7 @@ public class CalcTest
 				return dps <= 0 ? Double.NEGATIVE_INFINITY : dps;
 			}
 			double taken = DefenceCalc.evaluate(l, p, t, DefenceCalc.Protect.AUTO, false).dps;
-			return goal == Optimizer.Goal.BALANCED ? -taken / dps : dps < floor ? Double.NEGATIVE_INFINITY : -taken;
+			return goal == Optimizer.Goal.BALANCED ? dps / (1 + taken * 1.8 / 20) : dps < floor ? Double.NEGATIVE_INFINITY : -taken;
 		}
 		int slot = Slots.NON_WEAPON[next];
 		boolean usable = bySlot.containsKey(slot) && (slot != Slots.SHIELD || !l.weapon().stats.twoHanded());
@@ -2470,7 +2553,7 @@ public class CalcTest
 				}
 				double floor = 0.75 * tryEverySetup(bySlot, p, t, group, Optimizer.Goal.MAX_DPS, 0);
 				double best = tryEverySetup(bySlot, p, t, group, goal, floor);
-				double ours = goal == Optimizer.Goal.MAX_DPS ? r.eval.dps : goal == Optimizer.Goal.BALANCED ? -r.incoming.dps / r.eval.dps
+				double ours = goal == Optimizer.Goal.MAX_DPS ? r.eval.dps : goal == Optimizer.Goal.BALANCED ? r.eval.dps / (1 + r.incoming.dps * 1.8 / 20)
 					: -r.incoming.dps;
 				assertTrue(c[0] + " " + c[2] + " " + goal + ": best " + best + ", found " + ours, ours >= best - (goal == Optimizer.Goal.MAX_DPS ? 1e-9 : 1e-3));
 			}
