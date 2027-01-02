@@ -68,7 +68,8 @@ While you're praying against her melee, those magic hits get through. Gear built
 *Balanced* takes 8 seconds longer here, but you take about a third of the damage. That means less food and longer trips. If a
 *Max DPS* result shows a yellow **Tankier gear** line, it's worth trying *Balanced* too.
 
-Leave **Protecting** on *Auto* unless you can't use that prayer.
+**Protecting** is the overhead prayer you'll use in the fight. *Auto* picks the one that blocks the most damage, so most of the time
+you can leave it alone. Change it if you plan to pray something else, or pick *None* if you won't be using one.
 
 ### 2. Check your boosts
 
