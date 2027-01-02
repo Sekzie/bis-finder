@@ -57,16 +57,20 @@ Then choose what "best" means:
 | **Balanced** | The least damage taken over the whole kill | Longer trips, saving food |
 | **Max defence** | The least damage taken per second, while keeping the share of your DPS you set | Staying alive |
 
-**The fastest setup isn't always the best one.** Sarachnis is a good example. She calls in spawns, and some of them attack with magic.
-While you're praying against her melee, those magic hits get through. Gear built only for damage does little to stop them:
+**The highest DPS isn't always the best setup.** What you usually want is more kills per hour, not just more damage per second. If a
+setup takes a lot more damage and you have to bank twice as often, your kills per hour can drop, even with the highest DPS.
+
+Sarachnis is a good example. She calls in spawns, and some of them attack with magic. While you're praying against her melee, those
+magic hits get through, and gear built only for damage does little to stop them:
 
 | Goal at Sarachnis | Average kill | Damage taken per kill |
 |---|---|---|
 | **Max DPS** | 52 seconds | About 53 |
 | **Balanced** | 60 seconds | About 17 |
 
-*Balanced* takes 8 seconds longer here, but you take about a third of the damage. That means less food and longer trips. If a
-*Max DPS* result shows a yellow **Tankier gear** line, it's worth trying *Balanced* too.
+*Balanced* takes 8 seconds longer per kill here, but you take about a third of the damage, so you can stay for more kills before you
+bank. The plugin doesn't work out kills per hour for you. If a *Max DPS* result shows a yellow **Tankier gear** line, try *Balanced* too
+and see which suits your trips.
 
 **Protecting** is the overhead prayer you'll use in the fight. *Auto* picks the one that blocks the most damage, so most of the time
 you can leave it alone. Change it if you plan to pray something else, or pick *None* if you won't be using one.
