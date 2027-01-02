@@ -10,53 +10,38 @@ better. So this checks all of it: every weapon, every piece of armour, every spe
 
 *Checking an Abyssal demon setup from the Abyssal Sire's lair. Items with an orange border are ones the player chose to keep on.*
 
-**New here? Read the [How To](docs/HOW-TO.md)**, with pictures of every step.
+**New here? The [How To](docs/HOW-TO.md) shows every step, with pictures.**
 
-## What makes it different
+## What it does
 
-- **It uses your bank, not a wish list.** Open your bank once and it only ever suggests gear you have.
-- **It plans your special attacks.** It works out which specs to use, how many seconds each one saves, and when to spec
-  again as your energy comes back. Misses are counted.
-- **It isn't only about DPS.** *Balanced* counts the time to eat back the damage you take, so you get more kills per hour. With
-  *Max DPS*, it tells you when tankier gear would save you a lot of damage.
-- **It knows what monsters call for.** It wears a mirror shield for basilisks or earmuffs for banshees, and warns you if
-  you don't own any.
+- **Uses your bank, not a wish list.** Open your bank once, and the plugin only suggests gear you own.
+- **Aims for kills per hour, not just DPS.** *Balanced* counts the time it takes to eat back the damage you take. You can also pick
+  *Max DPS* or *Max defence*.
+- **Plans your special attack.** See which one to use and how many seconds it takes off the kill, with misses counted.
+- **Knows the bosses.** Damage taken is based on the OSRS Wiki's pages for all 172 bosses, including bodyguards, raid levels and which
+  attacks you can dodge.
+- **Wears what a monster calls for,** like a mirror shield for basilisks, and warns you if you don't own one.
+- **Fits how you play.** Force an item, never use another, add a weapon switch, or set your raid and phase.
+- **Helps you gear up.** *Show in bank* shows just the setup's items, and *Inventory Setups* copies the setup for that plugin.
 
-## How to use it
+## Quick start
 
-1. **Open your bank once.** Your items are remembered after that.
-2. **Pick the monster** and your goal: *Balanced* for the most kills per hour, *Max DPS* for the fastest kill, or *Max defence*
-   for the least damage per second.
-3. **Check your boosts.** Potions and your best prayers are counted for the whole fight, so turn off what you don't use.
-4. **Press Find BIS Setup.** You get a tab each for melee, ranged and magic, with the special attacks to use.
-5. **Get your gear.** *Show in bank* opens a bank tab with just those items, and *Inventory Setups* copies the setup for that plugin.
+1. **Open your bank once.** The plugin remembers your items after that.
+2. **Pick a monster,** or right-click one in the game and choose *Find BIS setup*.
+3. **Check your boosts.** Potions and prayers count for the whole fight, so turn off what you don't use.
+4. **Press Find BIS Setup.** You get a tab each for melee, ranged and magic.
 
-The [How To](docs/HOW-TO.md) explains each step, what the results mean and what to watch out for.
-
-## More you can do
-
-- **Overrides:** fix a slot, like Proselyte for prayer or a ring you won't take off, and everything else is worked out
-  around it. You can also save rare ammo and darts.
-- **Never use:** right-click an item in your results to leave it out of every setup from then on.
-- **Right-click a monster** in game and choose *Find BIS setup*, or click your Slayer task in the panel to pick its monster.
-- **Gear outside your bank:** with the *Dude, Where's My Stuff?* plugin, gear in your house, STASH units or grave counts
-  too, and the results say where to get it.
-- **Weapon switch:** also find the best weapon of a second style, for fights that need one.
-- **Defence reduction:** enter specs that have already landed to see what's best afterwards.
-- **Raids and phases:** set your party size, raid level or the phase you're on.
+> [!IMPORTANT]
+> **Old School RuneScape is a complex game, and the plugin doesn't know everything yet.** If you know an item that helps most in a fight,
+> force that item in [Overrides](docs/HOW-TO.md#want-to-force-an-item-or-save-prayer). If a setup looks wrong, please
+> **[Send Feedback](https://forms.gle/gA3vfZt6hBVHGUHG8)** and say what you'd wear instead.
 
 ## Good to know
 
-- **The maths is checked:** on 30,000 random setups its numbers match the OSRS Wiki's DPS calculator, apart from a few details
-  the wiki's own pages describe differently.
-- Damage taken counts a boss's regular attacks, and minions like the God Wars bodyguards. Attacks you can dodge aren't counted. Where
-  the wiki doesn't say how often a boss uses each attack, you get a range, and *Balanced* plans for the worst of it.
-- *Balanced* counts eating, not trips to the bank.
-- Only gear you have the levels for is used, and uncharged or broken items count as charged or repaired. You can change
-  both in the settings.
-- Darts inside a blowpipe can't be seen. With none in your bank, rune darts are assumed: pick what's loaded in *Overrides*.
-- Brand new armour and jewellery work before the next update, without their special effects. New weapons need the update.
-- **It's a beta.** If a setup looks wrong, press *Send Feedback* in the panel and tell me what you'd wear instead.
+- **The maths is checked.** Damage was compared with the OSRS Wiki's DPS calculator on over 100,000 random setups.
+- *Balanced* counts eating, but not trips to the bank.
+- Only gear you have the levels for is used, and uncharged or broken items count as ready to use. You can change both in the settings.
+- Nothing about your account is sent anywhere. The plugin works everything out on your computer.
 
 [What's new in each version](CHANGELOG.md)
 
