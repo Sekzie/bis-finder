@@ -1,0 +1,204 @@
+# How to use BIS Finder
+
+BIS Finder looks through the gear you own and finds your best setup for a monster, including which special attacks to use.
+
+**In a hurry?** Open your bank once, pick a monster, press **Find BIS Setup**.
+
+Most of the pictures use made-up accounts, so your numbers will be different.
+
+- [Before you start](#before-you-start)
+- [Find a setup](#find-a-setup)
+- [Read the result](#read-the-result)
+- [Get the gear](#get-the-gear)
+- [Make it fit how you play](#make-it-fit-how-you-play)
+- [Settings](#settings)
+- [Good to know](#good-to-know)
+- [Something looks wrong?](#something-looks-wrong)
+
+## Before you start
+
+1. Install **BIS Finder** from RuneLite's Plugin Hub, then click the **BIS** button in the sidebar.
+2. Log in and **open your bank once**. The panel then says how many items it loaded, and remembers them for next time.
+
+> **Open your bank again after big changes.** The plugin only knows what was in it the last time you looked. What you're wearing
+> and carrying is always up to date.
+
+These are optional, but work well with it:
+
+| RuneLite plugin | What it adds |
+|---|---|
+| Bank Tags | Needed for *Show in bank* |
+| Slayer | Fills in your Slayer task |
+| Inventory Setups (Plugin Hub) | Lets you save the setup |
+| Dude, Where's My Stuff? (Plugin Hub) | Counts gear in your house, STASH units or grave |
+
+## Find a setup
+
+### 1. Pick the monster and your goal
+
+<img src="images/monster-and-goal.png" width="229" alt="The Monster and Goal sections, with Sarachnis picked">
+
+Type part of the monster's name, then pick it from the list. You can also:
+
+- Untick **Bosses only** to see every monster.
+- Click **Pick your Slayer task** to jump to your task.
+- Right-click a monster in the game and choose **Find BIS setup**:
+
+<img src="images/right-click.png" width="320" alt="The right-click menu on the Abyssal Sire, with Find BIS setup near the bottom">
+
+**Slayer task** ticks itself when the monster counts for your task. It decides whether your Slayer helm's bonus counts, so check
+it's right.
+
+Then choose what "best" means:
+
+| Goal | Finds | Good for |
+|---|---|---|
+| **Max DPS** | The fastest kill | Most fights |
+| **Balanced** | The least damage taken over the whole kill | Longer trips, saving food |
+| **Max defence** | The least damage taken per second, while keeping the share of your DPS you set | Staying alive |
+
+Leave **Protecting** on *Auto* unless you can't use that prayer.
+
+### 2. Check your boosts
+
+<img src="images/boosts.png" width="233" alt="The Boosts section, with potions and prayers">
+
+It assumes a super combat, a ranging potion, your best magic boost and your best prayers, **all kept up for the whole fight**.
+Turn off anything you won't use, or the result will be too good to be true.
+
+### 3. Check the phase or raid, if you see them
+
+<img src="images/raid.png" width="233" alt="The Raid box, with party size and Tombs of Amascut settings">
+
+These only show up for monsters that need them, and they change the monster's stats. Set your party size, and your raid level for
+the Tombs of Amascut. Some bosses have their phases listed separately: the times and special attacks then cover only that phase.
+
+### 4. Press Find BIS Setup
+
+You get a tab each for **Melee**, **Ranged** and **Magic**, and it opens on the one with the most DPS.
+
+## Read the result
+
+<img src="images/result.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
+
+| Line | Meaning |
+|---|---|
+| **DPS** | Your damage per second, without special attacks |
+| **Avg. TTK** | Average time to kill |
+| **TTK with specs** | The same, using the special attacks below |
+| **Damage taken** | What gets through with the prayer shown. No line means it isn't worked out for that monster yet |
+| **Tankier gear** | What you'd save by wearing tankier gear with the same weapon. Click **Show that setup** to see it |
+| **Assumes** | The potions, prayers and settings used. **Check this first if a number looks odd** |
+
+Hover over an item to see its name and stats.
+
+### Special attacks
+
+<img src="images/special-attack.png" width="233" alt="The Special attack and Active effects sections">
+
+- **Best** is what to use. *Dragon claws x2* means use it twice.
+- **TTK reduction** is the time it takes off the kill on average, with misses counted.
+- **2nd best** and **3rd best** are there in case you'd rather not bring the first one.
+- **Yellow text** is a tip, like when in the fight to use it.
+
+**Active effects** lists what's helping you, and anything to watch out for.
+
+## Get the gear
+
+- **Show in bank** opens a bank tab with just those items. If your bank is closed, it opens the next time you open it.
+- **Inventory Setups** copies the setup. In the Inventory Setups plugin, choose *Import* and paste.
+
+<img src="images/show-in-bank.png" width="492" alt="The bank after pressing Show in bank: only the setup's items are shown">
+
+If something isn't in your bank, the result tells you where it is.
+
+## Make it fit how you play
+
+### Don't want to use an item?
+
+<img src="images/never-use-menu.png" width="241" alt="Right-clicking gloves in the result, with the option Never use Ferocious gloves">
+
+Right-click it in your result and choose **Never use**. It's left out of every setup until you remove it from the **Never use**
+section.
+
+### Want to keep an item on?
+
+<img src="images/overrides.png" width="233" alt="The Overrides section, with a choice for every slot">
+
+Pick it in **Overrides**, and everything else is worked out around it. It's also the place to:
+
+- Save your good ammo or darts by choosing cheaper ones.
+- Press **Fill with best prayer gear** for prayer trips.
+
+> **Overrides stay on for every monster** until you clear them.
+
+### Special attack options
+
+These are in the **Goal** section:
+
+- **Max specs:** the most to use per kill. Lower it to save energy for the next one.
+- **Spec energy at start:** lower it if you don't start kills with a full bar.
+- **Spec planner:** untick it to leave special attacks out.
+
+### Already landed some defence specs?
+
+<img src="images/defence-reduction.png" width="233" alt="The Defence reduction section">
+
+Enter them in **Defence reduction** to see what's best from there. These count as **already landed**, so leave them at 0 when you're
+planning a fight from the start.
+
+### Need two combat styles?
+
+Set **Weapon switch** in the Goal section. It adds the best weapon of a second style to swap to, in the same armour.
+
+### Using a certain spell?
+
+<img src="images/magic.png" width="233" alt="The Magic section, with the spell and its buffs">
+
+Pick it in the **Magic** section. Only tick the buffs you'll really have on.
+
+## Settings
+
+Click RuneLite's wrench and search for **BIS Finder**.
+
+<img src="images/settings.png" width="233" alt="BIS Finder's settings">
+
+Check these once:
+
+- **Ancient Magicks** and **Arceuus spellbook:** untick any you haven't unlocked.
+- **Kandarin hard diary:** untick it if you haven't done it.
+- **Assume items are charged:** uncharged and broken items count as ready to use. Untick it to count them as they are.
+- **Ask before Reset All:** best left on, as *Reset All* clears your Overrides and Never use list too.
+
+## Good to know
+
+- **It only suggests gear you own** and have the levels for. The same boss looks very different from one bank to the next:
+
+| Mid-game account | Maxed account |
+|---|---|
+| <img src="images/mid-game.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
+
+- **Damage taken only covers regular attacks.** Special attacks, mechanics you can dodge and most minions aren't included, so bring
+  more food than it suggests.
+- **It doesn't plan your inventory,** like food, potions or how many switches you can carry.
+- **Some monsters need protective gear,** like a mirror shield for basilisks. It puts that on for you, and warns you if you don't own
+  any.
+- **It can't see the darts in your blowpipe.** If you own none outside it, it assumes up to rune darts. Pick yours in Overrides.
+- **Very new items:** armour and jewellery work straight away, without their special effects. New weapons need a plugin update.
+- **PvP-only gear is never suggested.**
+
+## Something looks wrong?
+
+| What you see | Try this |
+|---|---|
+| "Bank not loaded yet" | Open your bank |
+| Gear you own is missing | Open your bank again, then check **Never use**, your levels and **Overrides** |
+| The DPS looks too high | Check the potions, prayers and Slayer task on the **Assumes** line |
+| *Show in bank* does nothing | Turn on RuneLite's **Bank Tags** plugin |
+| No Slayer task link | Turn on RuneLite's **Slayer** plugin. It only shows while you have a task |
+| Old choices keep coming back | Press **Reset All** to start fresh. Your bank is kept |
+
+Still odd? BIS Finder is in beta, so press **Send Feedback** at the bottom of the panel. Say which monster it was and what you'd wear
+instead.
+
+[Back to the main page](../README.md)

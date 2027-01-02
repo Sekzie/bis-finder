@@ -6,8 +6,11 @@ A plugin for [RuneLite](https://runelite.net).
 The wiki's DPS calculator can load the gear you're wearing, but I kept wondering if something else in my bank would be
 better. So this checks all of it: every weapon, every piece of armour, every special attack.
 
-<!-- Main picture. Replace docs/screenshot.png with a new one of a full result. -->
-<img src="docs/screenshot.png" alt="BIS Finder's side panel with a melee setup: its stats, the gear to wear and the special attacks to use" width="240">
+<img src="docs/images/main.jpg" alt="RuneLite with the BIS Finder panel open beside the game, showing a melee setup for Abyssal demons: its stats, the gear to wear and the special attacks to use">
+
+*Checking an Abyssal demon setup from the Abyssal Sire's lair. Items with an orange border are ones the player chose to keep on.*
+
+**New here? Read the [How To](docs/HOW-TO.md)**, with pictures of every step.
 
 ## What makes it different
 
@@ -21,34 +24,14 @@ better. So this checks all of it: every weapon, every piece of armour, every spe
 
 ## How to use it
 
-Sarachnis is the example here, but the steps are the same for any monster.
+1. **Open your bank once.** Your items are remembered after that.
+2. **Pick the monster** and your goal: *Max DPS* for the fastest kill, *Balanced* for the least damage taken per kill, or
+   *Max defence* for the least damage per second.
+3. **Check your boosts.** Potions and your best prayers are counted for the whole fight, so turn off what you don't use.
+4. **Press Find BIS Setup.** You get a tab each for melee, ranged and magic, with the special attacks to use.
+5. **Get your gear.** *Show in bank* opens a bank tab with just those items, and *Inventory Setups* copies the setup for that plugin.
 
-**1. Open your bank once.** Your items are remembered after that.
-<!-- Guide picture 1: the BIS Finder panel, just opened. -->
-
-**2. Pick the monster.** Type part of its name. Untick *Bosses only* to see regular monsters, and tick *Slayer task* if
-you're on one.
-<!-- Guide picture 2: Sarachnis picked. -->
-
-**3. Pick your goal.** *Max DPS* for the fastest kill, *Balanced* for the least damage taken per kill, or *Max defence*
-for the least damage per second. If you don't start kills with a full special attack bar, change the spec energy here too.
-<!-- Guide picture 3: the Goal section open. -->
-
-**4. Check your boosts.** It starts with a super combat, a ranging potion, your best magic boost and your best prayers,
-and counts them for the whole fight. Change anything you don't use.
-<!-- Guide picture 4: the Boosts section open. -->
-
-**5. Press Find BIS Setup.** You get a tab each for melee, ranged and magic.
-<!-- Guide picture 5: the full result, from DPS down to the special attack section. -->
-
-- **DPS and TTK:** your damage per second, and the average time to kill.
-- **Damage taken:** how much gets through, and which prayer to use.
-- **Special attack:** what to use, in order, and the time it saves.
-- **Active effects:** what's helping you, and anything to watch out for.
-
-**6. Get your gear.** *Show in bank* opens a bank tab with just those items (RuneLite's Bank Tags plugin has to be on).
-*Inventory Setups* copies the setup for that plugin: choose Import there and paste.
-<!-- Guide picture 6: the bank tab after pressing Show in bank. -->
+The [How To](docs/HOW-TO.md) explains each step, what the results mean and what to watch out for.
 
 ## More you can do
 
