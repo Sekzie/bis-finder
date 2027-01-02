@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.59
+## 0.3.60
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel
@@ -23,6 +23,8 @@
 - No more setups that can't hurt the boss: Salarin the twisted, the Slug Prince, Kamil, the Penance Queen and the Maggot King from range
 - Recipe for Disaster, Dream Mentor and Bouncer's ghost: no prayers counted, as none work there
 - Newest stats from the wiki, like Bork's and Xarth's health
+- Damage taken, checked against the wiki for all 172 bosses: attacks you can dodge don't count, God Wars bodyguards do, and the ToA raid level matters
+- Damage taken shows a range, like "12 to 20", where the wiki doesn't say how often a boss uses each attack
 
 ## 0.3.53
 

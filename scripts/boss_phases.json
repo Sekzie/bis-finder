@@ -18,6 +18,9 @@
 
   "Barrelchest": {"note": "His attacks turn your prayers off. Switch them back on after each one."},
 
+  "Corrupted Hunllef": {"note": "You can't bring your own gear into the Gauntlet. This is what would be best if you could."},
+  "Crystalline Hunllef": {"note": "You can't bring your own gear into the Gauntlet. This is what would be best if you could."},
+
   "Dusk|First form": {"hp": [100, 50]},
   "Dusk|Second form": {"hp": [50, 0]},
 
@@ -62,6 +65,8 @@
 
   "TzKal-Zuk|Normal": {"hp": [100, 20]},
   "TzKal-Zuk|Enraged": {"hp": [20, 0]},
+
+  "Vasa Nistirio": {"note": "His teleport blast takes all but 5 of your health when you're alone."},
 
   "Verzik Vitur|Hard mode, Phase 3": {"hp": [130, 0], "note": "Counts the 30% of her health she heals once at 5%."},
 

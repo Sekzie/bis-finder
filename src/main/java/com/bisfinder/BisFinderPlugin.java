@@ -531,6 +531,14 @@ public class BisFinderPlugin extends Plugin
 			int skipped = lastSkipped;
 			int newItems = lastFromRuneLite;
 			List<Gear> usable = owned.stream().filter(g -> !req.neverUse.contains(g.name())).collect(Collectors.toList());
+			if (Optimizer.needsWeight(req.monster))
+			{
+				for (Gear g : usable)
+				{
+					ItemStats stats = itemManager.getItemStats(g.displayId);
+					g.weight = stats == null ? 0 : stats.getWeight();
+				}
+			}
 			PlayerSetup p = playerSetup(req);
 			if (client.getLocalPlayer() != null)
 			{

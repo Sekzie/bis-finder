@@ -2,6 +2,7 @@ package com.bisfinder.calc;
 
 import com.bisfinder.calc.CombatStyle.Type;
 import com.bisfinder.data.Equip;
+import com.bisfinder.data.Monster;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -346,6 +347,7 @@ public final class Optimizer
 		"Efaritay's aid", "Virtus", "Justiciar", "Elysian", "Rondache", "Saradomin cape", "Guthix cape", "Zamorak cape",
 		"Saradomin max cape", "Guthix max cape", "Zamorak max cape",
 		"Amulet of avarice", "Crystal blessing", "Gadderhammer", "Aranea boots", "Bracelet of ethereum",
+		"Anti-dragon shield", "Dragonfire shield", "Dragonfire ward", "Ancient wyvern shield",
 	};
 
 	/**
@@ -1332,8 +1334,8 @@ public final class Optimizer
 			return null;
 		}
 		double seconds = r.ttkSeconds - result.ttkSeconds;
-		double mine = result.incoming.dps * result.ttkSeconds;
-		double damage = r.incoming.dps * r.ttkSeconds - mine;
+		double mine = result.incoming.perKill(result.ttkSeconds);
+		double damage = r.incoming.perKill(r.ttkSeconds) - mine;
 		boolean worth = goal == Goal.MAX_DPS ? damage <= -Math.max(TRADE_DAMAGE, mine * TRADE_SHARE) : seconds <= -TRADE_SECONDS;
 		return worth ? new Trade(seconds, damage) : null;
 	}
@@ -2364,6 +2366,15 @@ public final class Optimizer
 		return best;
 	}
 
+	/** The worn weight from which you can stop the shellbane gryphon's knockback (OSRS Wiki). */
+	private static final double GRYPHON_WEIGHT = 40;
+
+	/** Whether what your gear weighs matters against this monster. */
+	public static boolean needsWeight(Monster m)
+	{
+		return m.n.equals("Shellbane gryphon");
+	}
+
 	/** Stats, spec weapons and damage taken for a setup against this target. */
 	private Result result(Group group, Loadout l)
 	{
@@ -2380,6 +2391,19 @@ public final class Optimizer
 			else
 			{
 				result.protectionMissing = protection.missing(protectedSlot >= 0);
+			}
+		}
+		if (needsWeight(t.base))
+		{
+			double weight = 0;
+			for (int slot = 0; slot < Slots.COUNT; slot++)
+			{
+				weight += l.get(slot) == null ? 0 : l.get(slot).weight;
+			}
+			if (weight > 0 && weight < GRYPHON_WEIGHT)
+			{
+				String light = String.format("This gear weighs %.1f kg. Wear 40 kg or more, or the gryphon knocks you back for up to 30 damage.", weight);
+				result.protectionMissing = result.protectionMissing == null ? light : result.protectionMissing + " " + light;
 			}
 		}
 		Gear dart = l.loadedDart();

@@ -14,8 +14,9 @@ import java.util.stream.Collectors;
 
 /**
  * Monster-vs-player damage: how much a loadout takes from the monster's regular attacks, following the
- * OSRS Wiki DPS calculator's NPC-vs-player formulas (Elysian, Justiciar, Rondache included).
- * Typeless damage, dragonfire, poison and special mechanics aren't modelled.
+ * OSRS Wiki DPS calculator's NPC-vs-player formulas (Elysian, Justiciar, Rondache included), and its boss pages for how
+ * often they use each attack. Where the wiki doesn't say, the result is a range. Attacks you can dodge, poison and most
+ * special mechanics aren't counted.
  */
 public final class DefenceCalc
 {
@@ -56,23 +57,35 @@ public final class DefenceCalc
 	/** Damage taken per second from the monster's regular attacks, and how it was worked out. */
 	public static final class Incoming
 	{
-		/** Expected damage taken per second from regular attacks. */
+		/** Expected damage taken per second: the most it can be, where the wiki doesn't say how often each attack is used. */
 		public final double dps;
+		/** The least it can be: the same as {@link #dps} when it's known. */
+		public final double least;
+		/** How many players share the kill: 1 but for bosses that are only fought in a team. */
+		public final int team;
 		/** The protection prayer this assumes (resolved when Auto). */
 		public final Protect prayer;
-		/** False if the monster has no attacks we can model. */
+		/** False if nothing is known about its attacks. */
 		public final boolean modelled;
 		public final List<String> notes;
 		/** Set when the prayer you picked blocks nothing that reaches you, or another prayer takes clearly less damage. */
 		public final String prayerWarning;
 
-		Incoming(double dps, Protect prayer, boolean modelled, List<String> notes, String prayerWarning)
+		Incoming(double[] taken, int team, Protect prayer, boolean modelled, List<String> notes, String prayerWarning)
 		{
-			this.dps = dps;
+			this.least = taken[0];
+			this.dps = taken[1];
+			this.team = team;
 			this.prayer = prayer;
 			this.modelled = modelled;
 			this.notes = notes;
 			this.prayerWarning = prayerWarning;
+		}
+
+		/** The damage one player takes in a kill that takes this long alone. */
+		public double perKill(double seconds)
+		{
+			return dps * seconds / team;
 		}
 	}
 
@@ -94,7 +107,7 @@ public final class DefenceCalc
 			protect = Protect.NONE;
 			note(notes, "No prayers work in this fight");
 		}
-		if (notes != null && t.base.um != null && t.base.um.length > 0)
+		if (notes != null && t.base.um != null && t.base.um.length > 0 && !BREATHS_COUNTED.contains(t.name))
 		{
 			notes.add("Not modelled: " + String.join(", ", t.base.um));
 			if (Arrays.asList(t.base.um).contains("Dragonfire"))
@@ -102,32 +115,37 @@ public final class DefenceCalc
 				notes.add("Bring an antifire potion or a dragonfire-blocking shield: dragonfire isn't counted");
 			}
 		}
-		if (attacks == null || attacks.isEmpty())
+		boolean close = l.style != null && l.style.type.melee();
+		List<Monster.Minion> minions = minions(t, close);
+		if ((attacks == null || attacks.isEmpty()) && minions.isEmpty() && t.base.av == null)
 		{
-			return new Incoming(0, protect, false, notes == null ? Collections.emptyList() : notes, null);
+			return new Incoming(NOTHING, 1, protect, false, notes == null ? Collections.emptyList() : notes, null);
 		}
 		Set<String> names = l.names();
+		if (attacks == null)
+		{
+			attacks = Collections.emptyList();
+		}
 		if (MAGIC_IS_SPECIAL.contains(t.name))
 		{
 			attacks = attacks.stream().filter(a -> !"magic".equals(a.p)).collect(Collectors.toList());
 		}
 		List<Monster.Attack> every = attacks;
-		attacks = picked(l, p, t, reachable(l, t, attacks));
-		List<Monster.Minion> minions = t.base.minions == null ? Collections.emptyList() : t.base.minions;
+		attacks = picked(l, p, t, reachable(close, t, attacks));
 		Protect used = protect;
-		double dps;
+		double[] taken;
 		String warning = null;
 		if (protect == Protect.AUTO)
 		{
 			used = bestPrayer(l, names, p, t, attacks);
-			dps = average(l, names, p, t, attacks, used, notes);
+			taken = taken(l, names, p, t, attacks, used, notes);
 		}
 		else
 		{
-			dps = average(l, names, p, t, attacks, protect, notes);
+			taken = taken(l, names, p, t, attacks, protect, notes);
 			if (explain)
 			{
-				warning = prayerWarning(l, names, p, t, attacks, protect, dps);
+				warning = prayerWarning(l, names, p, t, attacks, protect, taken[1]);
 			}
 		}
 		if (notes != null)
@@ -135,7 +153,7 @@ public final class DefenceCalc
 			List<String> hitting = new ArrayList<>();
 			for (Monster.Attack a : attacks)
 			{
-				String label = a.d + (used.blocks(a.p) ? " (reduced by prayer)" : "");
+				String label = a.d + (used.blocks(a.p) ? " (reduced by prayer)" : "none".equals(a.p) ? " (prayer does nothing)" : "");
 				if ((!used.blocks(a.p) || prayedFraction(t, a) > 0) && !hitting.contains(label))
 				{
 					hitting.add(label);
@@ -151,16 +169,24 @@ public final class DefenceCalc
 					}
 				}
 			}
-			notes.add(0, hitting.isEmpty()
-				? "Prayer blocks all of this monster's regular attacks"
-				: "Defending against: " + String.join(", ", hitting) + " (" + used + ")");
-		}
-		if (notes != null)
-		{
+			notes.add(0, !hitting.isEmpty() ? "Defending against: " + String.join(", ", hitting) + " (" + used + ")"
+				: attacks.isEmpty() ? "Done right, its attacks don't hit you" : "Prayer blocks all of this monster's regular attacks");
+			if (t.base.av != null)
+			{
+				notes.add("You can dodge these, so they aren't counted: " + String.join(", ", t.base.av));
+			}
 			String mix = mixNote(l, t, every, used);
 			if (mix != null)
 			{
 				notes.add(mix);
+			}
+			if (ALSO.containsKey(t.name))
+			{
+				notes.add(ALSO.get(t.name));
+			}
+			if (t.toaDamagePct != 100)
+			{
+				notes.add("Raid level " + t.toaInvocation + ": hits do " + (t.toaDamagePct - 100) + "% more");
 			}
 			if (minions.isEmpty())
 			{
@@ -168,11 +194,49 @@ public final class DefenceCalc
 			}
 			else
 			{
-				notes.add("Includes her spawns, left alive: a melee and a magic one from 66% HP, and again from 33%");
+				notes.add("Includes " + t.base.minionNote);
 				notes.add("Regular attacks only: special attacks, enrage phases and dodgeable mechanics aren't included");
 			}
 		}
-		return new Incoming(dps, used, true, notes == null ? Collections.emptyList() : notes, warning);
+		return new Incoming(taken, t.name.equals("Nex") ? NEX_TEAM : 1, used, true, notes == null ? Collections.emptyList() : notes, warning);
+	}
+
+	private static final double[] NOTHING = {0, 0};
+	/** The team size of the OSRS Wiki's guide to killing Nex. She isn't realistic to fight alone. */
+	private static final int NEX_TEAM = 5;
+	/** Bosses whose dragonfire is counted. */
+	private static final Set<String> BREATHS_COUNTED = new HashSet<>(Arrays.asList("King Black Dragon", "Vorkath"));
+
+	/** Things these bosses also do to you that gear can't change or the wiki gives no numbers for. */
+	private static final Map<String, String> ALSO = new HashMap<>();
+
+	static
+	{
+		ALSO.put("Abyssal Sire", "The wiki doesn't say how often he uses each of his three swings, so this is a range");
+		ALSO.put("Cerberus", "Her three souls cost you 30 prayer points each when you pray against them, which isn't counted");
+		ALSO.put("K'ril Tsutsaroth", "While you pray against melee, 1 in 9 of his melee hits is a smash that does 35-49 and drains half your prayer");
+		ALSO.put("King Black Dragon", "Counts his three special breaths, and a super antifire potion for the normal one");
+		ALSO.put("Nex", "As if she's always attacking you, in a team of " + NEX_TEAM + ". Ranged is only for her shadow phase");
+		ALSO.put("Scorpia", "Her offspring hit up to 2 each with ranged, which isn't counted");
+		ALSO.put("Vet'ion", "Protect from Melee is for the hellhounds he summons");
+		ALSO.put("Calvar'ion", "Protect from Melee is for the hellhounds he summons");
+		ALSO.put("Vorkath", "Counts a super antifire potion for his dragonfire");
+		ALSO.put("Yama", "His poison, fire glyphs and the shaking cavern aren't counted");
+		ALSO.put("Zulrah", "Her venom and snakelings aren't counted. A ring of recoil or suffering kills the snakelings");
+	}
+
+	/** The monsters that attack you along with this boss. Zilyana's melee bodyguard can't catch a player who keeps moving. */
+	private static List<Monster.Minion> minions(Target t, boolean close)
+	{
+		if (t.base.minions == null)
+		{
+			return Collections.emptyList();
+		}
+		if (!close && t.name.equals("Commander Zilyana"))
+		{
+			return t.base.minions.stream().filter(m -> !"melee".equals(m.monster.ak.get(0).p)).collect(Collectors.toList());
+		}
+		return t.base.minions;
 	}
 
 	/**
@@ -214,45 +278,77 @@ public final class DefenceCalc
 				}
 			}
 		}
-		if (!byStyle.containsKey("melee") || byStyle.size() < 2)
+		if (byStyle.size() < 2 || t.name.equals("Nex"))
 		{
 			return null;
 		}
+		if (!byStyle.containsKey("melee"))
+		{
+			return switches(t, all) ? null : "It mixes its attacks (" + String.join(", ", byStyle.keySet()) + "). " + often(t);
+		}
 		if (close)
 		{
-			List<String> parts = new ArrayList<>();
-			byStyle.forEach((style, n) -> parts.add(style + " " + Math.round(100.0 * n / all.size()) + "%"));
-			return "In melee range it mixes its attacks: assumed equally often (" + String.join(", ", parts) + ")";
+			return "In melee range it mixes its attacks (" + String.join(", ", byStyle.keySet()) + "). " + often(t);
 		}
 		List<String> far = new ArrayList<>(byStyle.keySet());
 		far.remove("melee");
 		return "Out of melee range: only its " + String.join(" and ", far) + " attack" + (far.size() > 1 ? "s" : "")
-			+ " can reach you";
+			+ " can reach you" + (far.size() > 1 && !switches(t, all) ? ". " + often(t) : "");
 	}
 
-	/**
-	 * Bosses where the OSRS Wiki advises Protect from Magic whatever your gear: the Corporeal Beast (its magic hits harder
-	 * and more often) and the Kalphite Queen (you step away when her melee lands a lot).
-	 */
-	private static final Set<String> ADVISED_MAGIC = new HashSet<>(Arrays.asList("Corporeal Beast", "Kalphite Queen"));
+	/** Why the damage is a range: the wiki gives no odds for its attacks, or only which one it uses most. */
+	private static String often(Target t)
+	{
+		String most = MOSTLY.get(t.name);
+		return most == null ? "The wiki doesn't say how often it uses each, so this is a range"
+			: "It mostly uses " + most + ", but the wiki doesn't say how often, so this is a range";
+	}
+
+	/** The overhead prayer the OSRS Wiki advises for reasons the damage here doesn't show, or null. */
+	private static Protect advised(Target t, Set<String> names, boolean close)
+	{
+		switch (t.name)
+		{
+			case "Corporeal Beast": // its magic hits harder and more often
+			case "Kalphite Queen": // you step away when her melee lands a lot
+			case "Ice Troll King": // Protect from Melee makes him throw you into the wall
+			case "Kephri":
+				return Protect.MAGIC;
+			case "Pestilent Bloat":
+				return Protect.RANGED;
+			case "Vet'ion":
+			case "Calvar'ion":
+				return Protect.MELEE; // for the hellhounds
+			case "Verzik Vitur":
+				return t.base.v != null && t.base.v.endsWith("Phase 1") ? Protect.MAGIC : null;
+			case "Scorpia":
+				return close ? null : Protect.RANGED; // for her offspring: frozen, she can't reach you
+			case "Vorkath":
+				return !close && dragonShield(names) ? Protect.RANGED : Protect.MAGIC;
+			default:
+				return null;
+		}
+	}
 
 	/** The overhead prayer that lets through the least damage (what Auto picks), or the one the wiki advises. */
 	private static Protect bestPrayer(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks)
 	{
-		if (ADVISED_MAGIC.contains(t.name))
+		Protect advised = advised(t, names, l.style != null && l.style.type.melee());
+		if (advised != null)
 		{
-			return Protect.MAGIC;
+			return advised;
 		}
 		Protect best = Protect.NONE;
-		double least = Double.MAX_VALUE;
-		for (Protect candidate : new Protect[]{Protect.SWITCH, Protect.MELEE, Protect.RANGED, Protect.MAGIC, Protect.NONE})
+		double[] least = {Double.MAX_VALUE, Double.MAX_VALUE};
+		for (Protect candidate : new Protect[]{Protect.NONE, Protect.SWITCH, Protect.MELEE, Protect.RANGED, Protect.MAGIC})
 		{
 			if (candidate == Protect.SWITCH && !switches(t, attacks))
 			{
 				continue;
 			}
-			double d = average(l, names, p, t, attacks, candidate, null);
-			if (d < least - 1e-9)
+			// the least it can do at worst, then at best
+			double[] d = taken(l, names, p, t, attacks, candidate, null);
+			if (d[1] < least[1] - 1e-9 || (d[1] < least[1] + 1e-9 && d[0] < least[0] - 1e-9))
 			{
 				least = d;
 				best = candidate;
@@ -270,7 +366,7 @@ public final class DefenceCalc
 		Protect protect, double dps)
 	{
 		if ((protect != Protect.MELEE && protect != Protect.RANGED && protect != Protect.MAGIC)
-			|| (protect == Protect.MAGIC && ADVISED_MAGIC.contains(t.name)))
+			|| attacks.isEmpty() || protect == advised(t, names, l.style != null && l.style.type.melee()))
 		{
 			return null;
 		}
@@ -288,7 +384,7 @@ public final class DefenceCalc
 			{
 				continue;
 			}
-			double d = average(l, names, p, t, attacks, candidate, null);
+			double d = taken(l, names, p, t, attacks, candidate, null)[1];
 			if (d < bestDps - 1e-9)
 			{
 				bestDps = d;
@@ -317,7 +413,7 @@ public final class DefenceCalc
 		"Yama", "Zulrah", "TzTok-Jad", "JalTok-Jad", "Corrupted Hunllef", "Crystalline Hunllef", "The Leviathan",
 		"Phantom Muspah", "Alchemical Hydra", "The Hueycoatl", "The Nightmare", "Phosani's Nightmare", "Doom of Mokhaiotl",
 		"Akkha", "Zebak", "Elidinis' Warden", "Tumeken's Warden", "Demonic gorilla", "Tormented Demon", "Great Olm",
-		"Nylocas Vasilias", "Verzik Vitur"));
+		"Nylocas Vasilias", "Verzik Vitur", "Maggot King", "Moia", "The Whisperer"));
 
 	/** Whether players switch prayers here: only where the attacks that reach them come in more than one style. */
 	private static boolean switches(Target t, List<Monster.Attack> attacks)
@@ -339,12 +435,26 @@ public final class DefenceCalc
 	 * their OSRS Wiki pages. Monsters that mix their attacks up close (Vorkath, Kalphite Queen, ...) don't belong here.
 	 */
 	private static final Set<String> MELEE_WHEN_CLOSE = new HashSet<>(Arrays.asList("Araxxor", "Sarachnis", "Venenatis",
-		"Spindel", "Callisto", "Artio", "Duke Sucellus", "Dark beast", "Night beast", "Lava Strykewyrm", "Nezikchened", "Tarn"));
+		"Spindel", "Callisto", "Artio", "Duke Sucellus", "Dark beast", "Night beast", "Lava Strykewyrm", "Nezikchened", "Tarn",
+		"Muttadile"));
 
-	/** Whether this monster only uses melee on a player in melee range (of the two Muttadiles, just the small one). */
+	/** Bosses that can't touch a player who stays out of melee range: one who keeps moving, or freezes her (OSRS Wiki). */
+	private static final Set<String> CLOSE_ONLY = new HashSet<>(Arrays.asList("Commander Zilyana", "Scorpia"));
+
+	/** The style bosses use most, where the wiki says so without giving the odds: at least half of their attacks. */
+	private static final Map<String, String> MOSTLY = new HashMap<>();
+
+	static
+	{
+		MOSTLY.put("Kree'arra", "ranged");
+		MOSTLY.put("Chaos Elemental", "magic");
+		MOSTLY.put("Skotizo", "melee"); // while you're in melee range
+	}
+
+	/** Whether this monster only uses melee on a player in melee range. */
 	private static boolean meleeWhenClose(Target t)
 	{
-		return MELEE_WHEN_CLOSE.contains(t.name) || (t.name.equals("Muttadile") && "Small".equals(t.base.v));
+		return MELEE_WHEN_CLOSE.contains(t.name);
 	}
 
 	private static final String[] STYLES = {"melee", "ranged", "magic"};
@@ -374,6 +484,14 @@ public final class DefenceCalc
 		if (t.name.equals("Obor") && close)
 		{
 			return protect == Protect.RANGED ? new double[]{2.0 / 3, 1.0 / 3, 0} : new double[]{0.5, 0.5, 0};
+		}
+		if (t.name.equals("Kalphite Queen") && !close)
+		{
+			return new double[]{0, 0.5, 0.5};
+		}
+		if (t.name.equals("King Black Dragon"))
+		{
+			return new double[]{close ? 1.0 / 3 : 0, 0, 0}; // the rest are breaths
 		}
 		return close ? SHARES.get(t.name) : null;
 	}
@@ -408,7 +526,7 @@ public final class DefenceCalc
 	{
 		THROUGH_PRAYER.put("Abyssal Sire", new double[]{26.0 / 66, 0, 0});
 		THROUGH_PRAYER.put("Akkha", new double[]{0.25, 0.15, 0.15});
-		THROUGH_PRAYER.put("Archive Guardian", new double[]{1, 0, 0}); // the rubble around it is typeless
+		THROUGH_PRAYER.put("Archive Guardian", new double[]{0, 0.2, 0});
 		THROUGH_PRAYER.put("Artio", new double[]{0.5, 0, 0});
 		THROUGH_PRAYER.put("Bork", new double[]{8.0 / 30, 0, 0});
 		THROUGH_PRAYER.put("Callisto", new double[]{0.5, 0, 0});
@@ -417,7 +535,8 @@ public final class DefenceCalc
 		THROUGH_PRAYER.put("Crystalline Hunllef", new double[]{0, 0.24, 0.24});
 		THROUGH_PRAYER.put("Demonic Brutus", new double[]{4.0 / 43, 0, 0});
 		THROUGH_PRAYER.put("Doom of Mokhaiotl", new double[]{0.5, 0, 0});
-		THROUGH_PRAYER.put("Duke Sucellus", new double[]{0.75, 0, 0.75}); // slam 42 of 56; his magic only "slightly less"
+		THROUGH_PRAYER.put("Dreadnoth the Jellied", new double[]{30.0 / 45, 0, 0});
+		THROUGH_PRAYER.put("Duke Sucellus", new double[]{5.0 / 11, 0, 0}); // the icicles
 		THROUGH_PRAYER.put("Dusk", new double[]{0.2, 0.5, 0});
 		THROUGH_PRAYER.put("Great Olm", new double[]{0, 0.25, 0.25});
 		THROUGH_PRAYER.put("Hespori", new double[]{0, 0.25, 3.0 / 14});
@@ -437,11 +556,11 @@ public final class DefenceCalc
 		THROUGH_PRAYER.put("The Maiden of Sugadinti", new double[]{0, 0, 0.5});
 		THROUGH_PRAYER.put("The Nightmare", new double[]{0.2, 0.2, 0.2});
 		THROUGH_PRAYER.put("Vardorvis", new double[]{0.25, 0, 0});
-		// the wiki gives no figures for these, only that part of it gets through: about what others in the same raid do
-		THROUGH_PRAYER.put("Vanguard", new double[]{0.5, 0.5, 0.5});
-		THROUGH_PRAYER.put("Vasa Nistirio", new double[]{0, 0.5, 0});
 		THROUGH_PRAYER.put("Zebak", new double[]{1.0 / 3, 0, 0});
 	}
+
+	/** Bosses that do less through the right prayer, where the wiki doesn't say how much less: counted as a range. */
+	private static final Set<String> UNKNOWN_THROUGH = new HashSet<>(Arrays.asList("Vanguard", "Vasa Nistirio", "Xarth", "Xamphur"));
 
 	/** Share of this attack's damage that still gets through the right protection prayer (see {@link #THROUGH_PRAYER}). */
 	private static double prayedFraction(Target t, Monster.Attack a)
@@ -460,6 +579,10 @@ public final class DefenceCalc
 				boolean second = t.base.v != null && t.base.v.endsWith("Phase 2");
 				return !second || ranged ? 0.5 : melee ? 1 : 0;
 			default:
+				if (UNKNOWN_THROUGH.contains(t.name))
+				{
+					return 1;
+				}
 				double[] through = THROUGH_PRAYER.get(t.name);
 				return through == null ? 0 : through[melee ? 0 : ranged ? 1 : 2];
 		}
@@ -467,23 +590,17 @@ public final class DefenceCalc
 
 	/** Attacks that always hit, whatever your defence (OSRS Wiki): the monster's name and the attack's style. */
 	private static final Set<String> ALWAYS_HIT = new HashSet<>(Arrays.asList("Kalphite Queen ranged", "Kalphite Queen magic",
-		"The Nightmare melee", "Phosani's Nightmare melee", "Duke Sucellus melee", "The Maiden of Sugadinti magic", "Sotetseg magic"));
+		"The Maiden of Sugadinti magic", "Sotetseg magic"));
 
 	private static boolean alwaysHits(Monster m, Monster.Attack a)
 	{
-		return ALWAYS_ACCURATE_IDS.contains(m.id) || ALWAYS_HIT.contains(m.n + " " + a.p)
-			|| (m.n.equals("Verzik Vitur") && m.v != null && m.v.endsWith("Phase 2") && "ranged".equals(a.p));
+		return a.s == 1 || ALWAYS_ACCURATE_IDS.contains(m.id) || ALWAYS_HIT.contains(m.n + " " + a.p);
 	}
 
 	/**
 	 * The attacks the monster can actually use on you: melee only reaches you when you fight in melee range,
 	 * and some bosses only melee you up close.
 	 */
-	private static List<Monster.Attack> reachable(Loadout l, Target t, List<Monster.Attack> attacks)
-	{
-		return reachable(l.style != null && l.style.type.melee(), t, attacks);
-	}
-
 	private static List<Monster.Attack> reachable(boolean close, Target t, List<Monster.Attack> attacks)
 	{
 		List<Monster.Attack> melee = new ArrayList<>();
@@ -495,6 +612,10 @@ public final class DefenceCalc
 		if (close && !melee.isEmpty() && meleeWhenClose(t))
 		{
 			return melee;
+		}
+		if (!close && CLOSE_ONLY.contains(t.name))
+		{
+			return Collections.emptyList();
 		}
 		if (!close && !other.isEmpty())
 		{
@@ -526,49 +647,152 @@ public final class DefenceCalc
 	}
 
 	/**
-	 * Damage per second from the attacks the monster uses, by how often it uses each (see {@link #share}).
-	 * A prayed-against style does no damage, or reduced damage for bosses whose attacks partly pierce prayer.
+	 * The least and most damage per second from the attacks the monster uses and its minions'. They're the same where the
+	 * wiki says how often it uses each attack (see {@link #shares}) and what your prayer lets through.
 	 */
-	private static double average(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks,
+	private static double[] taken(Loadout l, Set<String> names, PlayerSetup p, Target t, List<Monster.Attack> attacks,
 		Protect protect, List<String> notes)
 	{
-		double total = 0;
-		double[] known = shares(t, l.style != null && l.style.type.melee(), protect);
-		for (Monster.Attack a : attacks)
+		boolean close = l.style != null && l.style.type.melee();
+		int n = attacks.size();
+		double[] low = new double[n];
+		double[] high = new double[n];
+		for (int i = 0; i < n; i++)
 		{
-			double factor = protect.blocks(a.p) ? prayedFraction(t, a) : 1;
-			if (t.name.equals("The Nightmare") && "melee".equals(a.p) && protect != Protect.NONE && !protect.blocks(a.p))
+			Monster.Attack a = attacks.get(i);
+			boolean blocked = protect.blocks(a.p);
+			double through = blocked ? prayedFraction(t, a) : 1;
+			if (t.name.equals("The Nightmare") && protect != Protect.NONE && !blocked)
 			{
-				factor = 1.2; // she punishes the wrong prayer
+				through = 1.2; // she punishes the wrong prayer
 			}
-			boolean sure = alwaysHits(t.base, a);
-			double share = share(known, a, attacks) * boots(names, t, a, notes);
+			if (through > 0)
+			{
+				high[i] = attackDps(l, names, p, t.base, t, a, alwaysHits(t.base, a), through, notes) * boots(names, t, a, notes);
+			}
 			if (t.name.equals("Verac the Defiled"))
 			{
 				// a quarter of his attacks ignore your defence and your prayer
-				total += attackDps(l, names, p, t.base, t, a, true, 1, notes) * 0.25 * share;
-				share *= 0.75;
+				high[i] = high[i] * 0.75 + attackDps(l, names, p, t.base, t, a, true, 1, notes) * 0.25;
 			}
-			if (factor > 0)
+			low[i] = blocked && UNKNOWN_THROUGH.contains(t.name) ? 0 : high[i];
+			if (t.name.equals("Abyssal Sire"))
 			{
-				total += attackDps(l, names, p, t.base, t, a, sure, factor, notes) * share;
+				low[i] = blocked ? high[i] * 6 / 26 : 0; // two of his three swings do 6 through prayer, not 26
 			}
 		}
-		if (t.base.minions != null)
+		double[] total = mixed(t, attacks, low, high, shares(t, close, protect), protect, close, names);
+		double more = 0;
+		double seconds = Math.max(1, t.base.spd) * SECONDS_PER_TICK;
+		if (t.name.equals("K'ril Tsutsaroth") && close && protect == Protect.MELEE)
 		{
-			for (Monster.Minion minion : t.base.minions)
+			more += 2.0 / 27 * 42 / seconds; // his smash: 35 to 49, whatever you wear
+		}
+		if (t.name.equals("King Black Dragon"))
+		{
+			more += (close ? 1.0 / 3 : 0.5) * breath(names, protect, 10, 12, 15, 50) / 2 / seconds;
+		}
+		for (Monster.Minion minion : minions(t, close))
+		{
+			for (Monster.Attack a : minion.monster.ak)
 			{
-				for (Monster.Attack a : minion.monster.ak)
+				if (!protect.blocks(a.p))
 				{
-					if (!protect.blocks(a.p))
-					{
-						total += attackDps(l, names, p, minion.monster, t, a, alwaysHits(minion.monster, a), 1, notes)
-							* minion.present / minion.monster.ak.size();
-					}
+					more += attackDps(l, names, p, minion.monster, t, a, alwaysHits(minion.monster, a), 1, notes)
+						* minion.present / minion.monster.ak.size();
 				}
 			}
 		}
+		total[0] += more;
+		total[1] += more;
 		return total;
+	}
+
+	/** The least and most its own attacks can do together, given what each does alone ({@code low} to {@code high}). */
+	private static double[] mixed(Target t, List<Monster.Attack> attacks, double[] low, double[] high, double[] known, Protect protect,
+		boolean close, Set<String> names)
+	{
+		int n = attacks.size();
+		if (known != null)
+		{
+			double[] sum = new double[2];
+			for (int i = 0; i < n; i++)
+			{
+				double share = share(known, attacks.get(i), attacks);
+				sum[0] += low[i] * share;
+				sum[1] += high[i] * share;
+			}
+			return sum;
+		}
+		if (t.name.equals("Nex"))
+		{
+			return nex(attacks, high, protect);
+		}
+		double least = n == 0 ? 0 : Arrays.stream(low).min().getAsDouble();
+		double most = n == 0 ? 0 : Arrays.stream(high).max().getAsDouble();
+		if (t.name.equals("Vorkath"))
+		{
+			// with a super antifire potion
+			double fire = breath(names, protect, 0, 5, 10, 60) / 2 / (t.base.spd * SECONDS_PER_TICK);
+			if (!close)
+			{
+				// out of melee range he uses 3 magic attacks for every 4 ranged ones, next to an unknown number of breaths
+				double other = 0;
+				for (int i = 0; i < n; i++)
+				{
+					other += high[i] * ("magic".equals(attacks.get(i).p) ? 3 : 4) / 7;
+				}
+				return new double[]{Math.min(other, fire), Math.max(other, fire)};
+			}
+			least = Math.min(least, fire);
+			most = Math.max(most, fire);
+		}
+		String mostly = MOSTLY.get(t.name);
+		for (int i = 0; mostly != null && i < n; i++)
+		{
+			if (mostly.equals(attacks.get(i).p))
+			{
+				return new double[]{Math.min(low[i], (low[i] + least) / 2), Math.max(high[i], (high[i] + most) / 2)};
+			}
+		}
+		return new double[]{least, most};
+	}
+
+	/**
+	 * Nex: melee and magic in four of her five phases of 20% HP, melee and ranged in the shadow phase, where you pray against
+	 * ranged. The most is when she always attacks you, the least when she never does.
+	 */
+	private static double[] nex(List<Monster.Attack> attacks, double[] high, Protect protect)
+	{
+		double usual = 0;
+		double shadow = 0;
+		for (int i = 0; i < high.length; i++)
+		{
+			String style = attacks.get(i).p;
+			boolean ranged = "ranged".equals(style);
+			if (!ranged)
+			{
+				usual = Math.max(usual, high[i]);
+			}
+			if (!"magic".equals(style))
+			{
+				shadow = Math.max(shadow, ranged && protect != Protect.NONE && !protect.blocks(style) ? high[i] / 2 : high[i]);
+			}
+		}
+		return new double[]{0, 0.8 * usual + 0.2 * shadow};
+	}
+
+	/** Whether a worn shield stops dragonfire best: the anti-dragon shield and what it's made into. */
+	private static boolean dragonShield(Set<String> names)
+	{
+		return names.contains("Anti-dragon shield") || names.contains("Dragonfire shield") || names.contains("Dragonfire ward")
+			|| names.contains("Anti-dragon shield (nz)");
+	}
+
+	/** The max hit of a dragon boss's breath with this protection: with a dragonfire shield, a wyvern shield, only prayer, or nothing. */
+	private static int breath(Set<String> names, Protect protect, int shield, int wyvern, int prayer, int open)
+	{
+		return dragonShield(names) ? shield : names.contains("Ancient wyvern shield") ? wyvern : protect.blocks("magic") ? prayer : open;
 	}
 
 	/** Aranea boots stop every other ranged attack from Araxxor (once every 8 ticks). */
@@ -676,7 +900,7 @@ public final class DefenceCalc
 
 	/**
 	 * The monster's average damage per second with this attack: its accuracy against the player's defence roll (negative: it
-	 * always hits), its max hit, damage-reducing gear (Elysian, Justiciar, Rondache), prayer and its attack speed.
+	 * always hits), its max hit or hits, the raid level and its attack speed.
 	 */
 	private static double damage(Loadout l, Set<String> names, Monster m, Target t, Monster.Attack a, long defRoll,
 		double through, List<String> notes)
@@ -699,15 +923,45 @@ public final class DefenceCalc
 				break;
 		}
 		long atkRoll = (long) (9 + skill) * (offBonus + 64);
+		if (m == t.base && t.toaInvocation > 0)
+		{
+			atkRoll = atkRoll * (250 + t.toaInvocation) / 250;
+		}
 		double acc = defRoll < 0 ? 1 : DpsCalc.normalAccuracy(atkRoll, defRoll);
-		int max = a.m;
+		int speed = m.spd > 0 ? m.spd : 4;
+		if (m.id == 13668 && t.phase("Enraged"))
+		{
+			speed = 4; // enraged Araxxor attacks every 4 ticks
+		}
+		double total = 0;
+		if (a.c != null)
+		{
+			double landed = 1;
+			for (int max : a.c)
+			{
+				landed *= acc; // each hit of a combo needs the ones before it to land
+				total += hit(l, names, m, t, a, landed, 0, max, through, notes);
+			}
+		}
+		else
+		{
+			int pct = m == t.base ? t.toaDamagePct : 100;
+			total = Math.max(1, a.x) * hit(l, names, m, t, a, acc, a.n * pct / 100, a.m * pct / 100, through, notes);
+		}
+		return total / (speed * SECONDS_PER_TICK);
+	}
+
+	/** The average damage of one hit, after damage-reducing gear (Elysian, Justiciar, Rondache) and prayer. */
+	private static double hit(Loadout l, Set<String> names, Monster m, Target t, Monster.Attack a, double acc, int least, int max,
+		double through, List<String> notes)
+	{
 		if (TROLL_THROWERS.contains(m.n) && names.contains("Neitiznot shield"))
 		{
 			max = Math.min(max, 2);
 			note(notes, "Neitiznot shield: troll rocks hit at most 2");
 		}
 
-		HitDist dist = HitDist.linear(acc, Math.min(a.n, max), max);
+		HitDist dist = HitDist.linear(acc, Math.min(least, max), max);
 		if (names.contains("Elysian spirit shield"))
 		{
 			dist = HitDist.mix(new double[]{0.3, 0.7}, dist, dist.map(d -> d - Math.max(1, d / 4), false));
@@ -732,12 +986,7 @@ public final class DefenceCalc
 			taken *= 0.25;
 			note(notes, "Bracelet of ethereum: -75% damage from revenants");
 		}
-		int speed = m.spd > 0 ? m.spd : 4;
-		if (m.id == 13668 && t.phase("Enraged"))
-		{
-			speed = 4; // enraged Araxxor attacks every 4 ticks
-		}
-		return taken * dist.expected() / (speed * SECONDS_PER_TICK);
+		return taken * dist.expected();
 	}
 
 	/** Adds a line to the notes once (when they're being collected). */

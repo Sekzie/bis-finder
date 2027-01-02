@@ -142,12 +142,15 @@ class ResultView extends JPanel
 		}
 		if (r.incoming != null && r.incoming.modelled)
 		{
-			double perKill = r.incoming.dps * r.ttkSeconds;
-			JLabel taken = new JLabel(String.format("<html>Damage taken %.3f/s · ~%.0f per %s<br><font color='#a5a5a5'>%s</font></html>",
-				r.incoming.dps, perKill, kill, r.incoming.prayer));
+			double most = r.incoming.perKill(r.ttkSeconds);
+			double least = most * (r.incoming.dps > 0 ? r.incoming.least / r.incoming.dps : 1);
+			String amount = Math.round(least) < Math.round(most) ? String.format("%.0f to %.0f per %s", least, most, kill)
+				: String.format("%.3f/s · ~%.0f per %s", r.incoming.dps, most, kill);
+			JLabel taken = new JLabel(String.format("<html>Damage taken %s<br><font color='#a5a5a5'>%s</font></html>", amount, r.incoming.prayer));
 			taken.setFont(FontManager.getRunescapeSmallFont());
 			taken.setForeground(new Color(0xff, 0x9a, 0x6a));
-			taken.setToolTipText("From the monster's regular attacks only. Active effects says how often it uses each style");
+			taken.setToolTipText("<html>From attacks you can't dodge. Active effects says what's counted.<br>"
+				+ "Two numbers mean the wiki doesn't say how often it uses each attack.</html>");
 			add(left(taken));
 			if (r.trade != null)
 			{
@@ -181,7 +184,7 @@ class ResultView extends JPanel
 		}
 		else if (r.incoming != null)
 		{
-			add(left(small("<html>Damage taken: not modelled for this monster</html>")));
+			add(left(small("<html>Damage taken: the wiki has no numbers for this monster</html>")));
 		}
 		JLabel assumed = new JLabel("<html>Assumes: " + assumptions + "</html>");
 		assumed.setFont(FontManager.getRunescapeSmallFont());

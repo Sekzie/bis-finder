@@ -95,6 +95,8 @@ public final class GameData
 	private static final int MAX_JOINED_LABEL = 30;
 
 	/**
+	 * Monsters that attack you along with a boss, where the OSRS Wiki says how long they're there.
+	 *
 	 * Sarachnis calls a melee and a magic spawn at 66% of her HP, and again at 33%. Left alone they stay until she dies
 	 * (OSRS Wiki), so each kind is there for 66% + 33% of the kill.
 	 */
@@ -106,8 +108,41 @@ public final class GameData
 		if (sarachnis != null && melee != null && magic != null)
 		{
 			sarachnis.minions = Arrays.asList(new Monster.Minion(melee, 0.99), new Monster.Minion(magic, 0.99));
+			sarachnis.minionNote = "her spawns, left alive: a melee and a magic one from 66% HP, and again from 33%";
 			// a spec saves the same time whenever it's used, but all four spawns are only there at the end
 			sarachnis.specTip = "Use it below 33% HP, once her last spawns are out: you tank all four for less time";
+		}
+		// the God Wars bodyguards fight on until their general is dead
+		String guards = "the three bodyguards, alive for the whole kill";
+		minions("General Graardor", guards, 1, "Sergeant Strongstack", "Sergeant Steelwill", "Sergeant Grimspike");
+		minions("K'ril Tsutsaroth", guards, 1, "Tstanon Karlak", "Zakl'n Gritch", "Balfrug Kreeyath");
+		minions("Commander Zilyana", guards, 1, "Starlight", "Growler", "Bree");
+		minions("Kree'arra", guards, 1, "Flight Kilisa", "Wingman Skree", "Flockleader Geerin");
+		minions("Kraken", "the four tentacles, left alive", 4, "Enormous Tentacle");
+	}
+
+	/** Adds these monsters to a boss's fight, each there {@code present} times for the whole kill. */
+	private void minions(String boss, String note, double present, String... names)
+	{
+		List<Monster.Minion> out = new ArrayList<>();
+		for (String name : names)
+		{
+			for (Monster m : monsters)
+			{
+				if (m.n.equals(name) && m.ak != null)
+				{
+					out.add(new Monster.Minion(m, present));
+					break;
+				}
+			}
+		}
+		for (Monster m : monsters)
+		{
+			if (m.n.equals(boss) && m.ak != null)
+			{
+				m.minions = out;
+				m.minionNote = note;
+			}
 		}
 	}
 

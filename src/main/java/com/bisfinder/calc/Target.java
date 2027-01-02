@@ -30,6 +30,8 @@ public final class Target
 	public final int weaknessPct;
 	/** Tombs of Amascut multiplies the defence roll by (250 + invocation) / 250. */
 	public final int toaInvocation;
+	/** What the raid and path level make this boss's hits do there, in % of its normal damage (100 elsewhere). */
+	public final int toaDamagePct;
 	/** HP left to deal before the phase (or the kill) is over: {@link #hp} unless set for an HP-by-HP kill time. */
 	public final int currentHp;
 	/** The monster's full HP. {@link #hp} is less than this when a phase covers only part of it. */
@@ -338,6 +340,9 @@ public final class Target
 		int hpScaled = tobScaling(m, skills[5], raid);
 		hpScaled = Math.max(1, toaHp(m, hpScaled, raid));
 		toaInvocation = m.tagged("toa") && !m.tagged("kephriOverlord") ? Math.max(0, raid.toaInvocation) : 0;
+		// 2% more for every 5 raid levels, up to 150%; then 8% for the first path level and 5% for each after it (OSRS Wiki)
+		int path = m.tagged("toaPath") ? Math.min(6, Math.max(0, raid.toaPathLevel)) : 0;
+		toaDamagePct = (100 + Math.min(150, 2 * (toaInvocation / 5))) * (path > 0 ? 103 + 5 * path : 100) / 100;
 		fullHp = hpScaled;
 		int[] range = m.pp != null && m.pp.containsKey(this.phase) ? m.pp.get(this.phase) : m.ph;
 		hpAfter = range == null ? 0 : (int) ((long) fullHp * range[1] / 100);

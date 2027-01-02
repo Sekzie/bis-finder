@@ -14,6 +14,8 @@ public final class Gear
 	public final boolean maybeLoaded;
 	/** Where the item is when it's not in the bank, inventory or worn, e.g. "your house: Armour Case". Null otherwise. */
 	public final String storedAt;
+	/** What it weighs in kg, where that matters (see {@link Optimizer#needsWeight}), else 0. */
+	public double weight;
 
 	/** An owned item: the player's own id and name for display, and the stats to calculate with. */
 	public Gear(int displayId, String displayName, Equip stats)

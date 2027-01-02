@@ -205,6 +205,8 @@ def apply_boss_hits(name, version, attacks):
     key = next((k for k in (f"{name}|{version}", name) if k in BOSS_HITS), None)
     if key is None:
         return attacks, None
+    if "attacks" in BOSS_HITS[key]:
+        return [dict(a) for a in BOSS_HITS[key]["attacks"]], key
     out, styles = [], set()
     for a in attacks:
         fixed = BOSS_HITS[key].get(a["p"])
@@ -215,12 +217,15 @@ def apply_boss_hits(name, version, attacks):
             continue  # the entry already lists every attack of this style
         styles.add(a["p"])
         for hit in fixed if isinstance(fixed, list) else [fixed]:
-            low, high = hit.split("-") if isinstance(hit, str) else (0, hit)
+            hit, _, times = str(hit).partition("x")
+            low, _, high = hit.rpartition("-")
             row = {**{k: v for k, v in a.items() if k != "n"}, "m": int(high)}
-            if int(low):
+            if low:
                 row["n"] = int(low)
+            if times:
+                row["x"] = int(times)
             out.append(row)
-    missing = set(BOSS_HITS[key]) - styles - {"speed"}
+    missing = set(BOSS_HITS[key]) - styles - {"speed", "avoid", "drop"}
     if missing:
         raise SystemExit(f"boss_hits.json: {key} has no {', '.join(sorted(missing))} attack")
     return out, key
@@ -307,7 +312,10 @@ def main():
             if missing:
                 raise SystemExit(f"boss_phases.json: {phase_key} has no {', '.join(sorted(missing))} attack")
             attacks = [a for a in attacks if a["p"] in phase["attacks"]]
-        unmodelled = phase.get("other", unmodelled)
+        attacks = [a for a in attacks if a["p"] not in BOSS_HITS.get(key, {}).get("drop", [])]
+        unmodelled = phase.get("other", [] if "attacks" in BOSS_HITS.get(key, {}) else unmodelled)
+        if BOSS_HITS.get(key, {}).get("avoid"):
+            row["av"] = BOSS_HITS[key]["avoid"]
         for field, name in (("hp", "ph"), ("picked", "pp"), ("note", "nt"), ("part_of", "po"), ("no_kill", "nk"), ("skips", "sk"), ("boss", "bo")):
             if field in phase:
                 row[name] = phase[field]

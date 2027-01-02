@@ -37,12 +37,18 @@ public final class Monster
 		public String d;
 		/** NPC skill + bonus used for its accuracy: melee, ranged, magic. */
 		public String r;
-		/** Protection prayer that blocks it: melee, ranged, magic. */
+		/** Protection prayer that blocks it: melee, ranged, magic, or none. */
 		public String p;
 		/** Max hit. */
 		public int m;
 		/** Least damage when it hits (0 for most attacks). */
 		public int n;
+		/** How many times it hits (0 for once). */
+		public int x;
+		/** Max hits of a combo that stops at the first miss, or null. */
+		public int[] c;
+		/** 1 when it always hits. */
+		public int s;
 	}
 
 	/** A monster that joins a boss's fight and attacks you too. */
@@ -61,6 +67,8 @@ public final class Monster
 
 	/** Minions counted in this boss's damage (set when the data is loaded; null for none). */
 	public transient List<Minion> minions;
+	/** What is counted of them, for the notes. */
+	public transient String minionNote;
 	/** When in the kill to use damage specs, where it matters (null for most). */
 	public transient String specTip;
 
@@ -72,6 +80,8 @@ public final class Monster
 	public int[] ob;
 	/** Attack styles that can't be modelled (typeless, dragonfire, poison...). */
 	public String[] um;
+	/** Attacks you can dodge, which aren't counted in the damage you take (null for none). */
+	public String[] av;
 	/** Raid tags: toa, tob, tobEm, coxSingles, olm, tekton, ... */
 	public String[] rt;
 	/** Defence bonuses: stab, slash, crush, magic, light ranged, standard ranged, heavy ranged. */
