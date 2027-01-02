@@ -211,6 +211,42 @@ public class ResultsTest
 		assertEquals("loading your settings says nothing", 2, shown.size());
 	}
 
+	/** New players and Reset All start with one special attack a kill. A number you saved yourself stays. */
+	@Test
+	public void maxSpecsStartsAtOne() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			String m = "monster=" + monster("Sarachnis").key();
+			for (Object[] c : new Object[][]{{m, 1}, {m + "\nmaxSpecs=10\nspecEnergy=100", 10}, {m + "\nmaxSpecs=3\nspecEnergy=100", 3}})
+			{
+				List<BisFinderPanel.Request> asked = new ArrayList<>();
+				BisFinderPanel panel = panel(asked);
+				panel.initPrayers(new com.bisfinder.BisFinderConfig()
+				{
+					@Override
+					public boolean confirmReset()
+					{
+						return false;
+					}
+				}, (key, value) ->
+				{
+				});
+				List<String> state = new ArrayList<>();
+				panel.initState((String) c[0], state::add);
+				press(panel, "Find BIS Setup");
+				assertEquals(c[1], asked.get(0).maxSpecs);
+				press(panel, "Reset All");
+				assertTrue(state.get(state.size() - 1), state.get(state.size() - 1).contains("maxSpecs=1\n") || state.get(state.size() - 1).contains("maxSpecs=1\r"));
+			}
+		});
+	}
+
+	private static void press(BisFinderPanel panel, String button)
+	{
+		all(panel, javax.swing.JButton.class).stream().filter(b -> button.equals(b.getText())).findFirst().orElseThrow(AssertionError::new).doClick();
+	}
+
 	/** The bottom of the panel: the instructions first, and the same gap between all three buttons. */
 	@Test
 	public void footerButtonsAreEvenlySpaced() throws Exception

@@ -204,7 +204,8 @@ you only need to bring the weapon and its ammo:
 
 These are in the **Goal** section:
 
-- **Max specs:** the most to use per kill. Lower it to save energy for the next one.
+- **Max specs:** the most to use per kill. The plugin starts at 1, which leaves energy for the next kill. Raise it for long fights, or if
+  your energy is full at the start of every kill. Most pictures here have it set to 10, to show more special attacks.
 - **Spec energy at start:** lower it if you don't start kills with a full bar.
 - **Spec planner:** untick it to leave special attacks out.
 

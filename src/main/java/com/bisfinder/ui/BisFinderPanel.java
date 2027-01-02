@@ -126,7 +126,7 @@ public class BisFinderPanel extends PluginPanel
 		/** Style of weapon to swap to mid-fight (shown on the other styles' tabs), or null for none. */
 		public Optimizer.Group weaponSwitch;
 		/** The most special attacks per kill, counting the defence reduction specs entered. */
-		public int maxSpecs = SpecPlanner.MAX_SPECS;
+		public int maxSpecs = START_SPECS;
 		/** Special energy (%) at the start of the kill. */
 		public int specEnergy = 100;
 		/** Fight phase for bosses that have them (null = the boss's default). */
@@ -203,7 +203,9 @@ public class BisFinderPanel extends PluginPanel
 	private final JSpinner pathLevel = new JSpinner(new SpinnerNumberModel(0, 0, 6, 1));
 	private final JCheckBox challengeMode = new JCheckBox("CM");
 	private final JCheckBox specPlanner = new JCheckBox("Spec planner", true);
-	private final JSpinner maxSpecs = new JSpinner(new SpinnerNumberModel(SpecPlanner.MAX_SPECS, 1, SpecPlanner.MAX_SPECS, 1));
+	/** Max specs for new players and after Reset All: one a kill leaves energy for the next. */
+	private static final int START_SPECS = 1;
+	private final JSpinner maxSpecs = new JSpinner(new SpinnerNumberModel(START_SPECS, 1, SpecPlanner.MAX_SPECS, 1));
 	private final JSpinner specEnergy = new JSpinner(new SpinnerNumberModel(100, 0, 100, 5));
 	private final JPanel raidPanel = new JPanel(new GridBagLayout());
 	private final SlotOverridePanel overrides = new SlotOverridePanel();
@@ -585,7 +587,8 @@ public class BisFinderPanel extends PluginPanel
 			+ "damage specs or both), counting the chance each spec misses. Balanced and Max DPS also pick one setup for<br>"
 			+ "the whole kill that is fastest on average with that plan. Untick for the plain best setup and no spec advice.</html>");
 		maxSpecs.setToolTipText("<html>The most special attacks to use per kill, counting any Defence reduction specs you entered.<br>"
-			+ "Lower it to keep energy for the next kill: the plan and setup are worked out within this limit.</html>");
+			+ "It starts at 1, which leaves energy for the next kill. Raise it for long fights, or if your energy is full<br>"
+			+ "at the start of every kill.</html>");
 		specEnergy.setToolTipText("<html>The special energy you usually have when a kill starts. 10% more comes back every 30 seconds<br>"
 			+ "(every 15 with a Lightbearer), and the plan uses it later in the kill. If you own a Lightbearer,<br>"
 			+ "Balanced and Max DPS also check whether wearing it kills faster than your best ring.</html>");
@@ -1370,7 +1373,7 @@ public class BisFinderPanel extends PluginPanel
 			pathLevel.setValue(intOr(pr.getProperty("pathLevel"), 0));
 			challengeMode.setSelected(Boolean.parseBoolean(pr.getProperty("cm", "false")));
 			specPlanner.setSelected(Boolean.parseBoolean(pr.getProperty("specPlanner", "true")));
-			int savedMax = intOr(pr.getProperty("maxSpecs"), SpecPlanner.MAX_SPECS);
+			int savedMax = intOr(pr.getProperty("maxSpecs"), START_SPECS);
 			if (savedMax == 4 && pr.getProperty("specEnergy") == null)
 			{
 				savedMax = SpecPlanner.MAX_SPECS; // 4 was the highest (and the default) before energy came back during a kill
@@ -1577,7 +1580,7 @@ public class BisFinderPanel extends PluginPanel
 			pathLevel.setValue(0);
 			challengeMode.setSelected(false);
 			specPlanner.setSelected(true);
-			maxSpecs.setValue(SpecPlanner.MAX_SPECS);
+			maxSpecs.setValue(START_SPECS);
 			specEnergy.setValue(100);
 			dwh.setValue(0);
 			elderMaul.setValue(0);

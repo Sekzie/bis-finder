@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.64
+## 0.3.65
 
 ### Added
 - *Instructions / How-To* button at the bottom of the panel
@@ -12,6 +12,7 @@
 ### Changed
 - *Balanced* now means the most kills per hour: it counts the kill and the time to eat back the damage you take, with the best food you own
 - New players start on *Balanced*, and picking *Max DPS* explains what it leaves out. Your own goal stays as it was
+- *Max specs* starts at 1, so there's energy left for the next kill. A number you picked yourself stays
 - Zulrah: *Balanced* wears a ring of recoil or suffering, which kills the snakelings
 - Checks your quests and diaries for Ancient spells, Arceuus spells and the enchanted bolt bonus, instead of asking you
 - A new monster opens on its best combat style, not the tab you had open before
