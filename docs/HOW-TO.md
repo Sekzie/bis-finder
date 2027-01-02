@@ -161,6 +161,11 @@ you own for that slot is listed below them, from A to Z.
 
 > **Overrides stay on for every monster** until you press **Clear all overrides** or **Reset All**.
 
+### Need two combat styles?
+
+Some fights need a second weapon, like shooting the Abyssal Sire's tentacles before you melee it. Set **Weapon switch** in the **Goal**
+section to the style you'll swap to. The plugin then adds the best weapon of that style to your setup, to use in the same armour.
+
 ### Special attack options
 
 These are in the **Goal** section:
@@ -178,10 +183,6 @@ damage it dealt. For the others, enter how many specs landed.
 
 > **Anything you enter here counts as a guaranteed hit.** Leave these at 0 if you'd rather have the plugin plan your specs and count
 > the chance of missing.
-
-### Need two combat styles?
-
-Set **Weapon switch** in the Goal section. The plugin adds the best weapon of a second style to swap to, in the same armour.
 
 ### Using a certain spell?
 
