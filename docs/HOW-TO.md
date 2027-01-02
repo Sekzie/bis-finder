@@ -154,7 +154,9 @@ Open **Overrides** and pick the item you want for that slot. The plugin then wor
 **Prayer items are listed first** in each slot, with the highest bonus at the top, like *Proselyte hauberk (+8 pray)*. Everything else
 you own for that slot is listed below them, from A to Z.
 
-- **To save prayer:** pick the prayer items you want, or press **Fill with best prayer gear** to do every armour and jewellery slot at once.
+- **To save some prayer:** pick just the prayer items you want.
+- **To save max prayer:** press **Fill with best prayer gear**. That picks your highest prayer item for every slot except weapon,
+  shield and ammo.
 - **To save good ammo or darts:** pick cheaper ones here.
 
 > **Overrides stay on for every monster** until you press **Clear all overrides** or **Reset All**.
