@@ -12,3 +12,117 @@ Ruby dragon bolts (e), Diamond dragon bolts (e), Dragon arrow, Amethyst arrow, A
 Ava's assembler, Necklace of anguish, Archers ring (i), Venator ring, Pegasian boots, Zaryte vambraces
 Trident of the Swamp (e), Kodai wand, Ahrim's hood, Ahrim's robetop, Ahrim's robeskirt, Occult necklace, Tormented bracelet, Eternal boots
 Seers ring (i), Magus ring, Imbued Zamorak cape, Mage's book, Elidinis' ward (f), Rada's blessing 4, Imbued heart
+
+# Everyday clutter, so the bank is a realistic size. None of it is good enough to be picked.
+Bronze 2h sword, Bronze arrow, Bronze axe, Bronze battleaxe, Bronze bolts, Bronze boots, Bronze chainbody, Bronze claws, Bronze crossbow
+Bronze dagger, Bronze dart, Bronze full helm, Bronze gloves, Bronze halberd, Bronze hasta, Bronze javelin, Bronze kiteshield, Bronze knife
+Bronze longsword, Bronze mace, Bronze med helm, Bronze pickaxe, Bronze platebody, Bronze platelegs, Bronze plateskirt, Bronze scimitar
+Bronze spear, Bronze sq shield, Bronze thrownaxe, Bronze warhammer, Iron 2h sword, Iron arrow, Iron axe, Iron battleaxe, Iron bolts
+Iron boots, Iron chainbody, Iron claws, Iron crossbow, Iron dagger, Iron dart, Iron full helm, Iron gloves, Iron halberd, Iron hasta
+Iron javelin, Iron kiteshield, Iron knife, Iron longsword, Iron mace, Iron med helm, Iron pickaxe, Iron platebody, Iron platelegs
+Iron plateskirt, Iron scimitar, Iron spear, Iron sq shield, Iron thrownaxe, Iron warhammer, Mithril 2h sword, Mithril arrow, Mithril axe
+Mithril battleaxe, Mithril bolts, Mithril boots, Mithril chainbody, Mithril claws, Mithril crossbow, Mithril dagger, Mithril dart
+Mithril full helm, Mithril gloves, Mithril halberd, Mithril hasta, Mithril javelin, Mithril kiteshield, Mithril knife, Mithril longsword
+Mithril mace, Mithril med helm, Mithril pickaxe, Mithril platebody, Mithril platelegs, Mithril plateskirt, Mithril scimitar, Mithril spear
+Mithril sq shield, Mithril thrownaxe, Mithril warhammer, Steel 2h sword, Steel arrow, Steel axe, Steel battleaxe, Steel bolts, Steel boots
+Steel chainbody, Steel claws, Steel crossbow, Steel dagger, Steel dart, Steel full helm, Steel gloves, Steel halberd, Steel hasta
+Steel javelin, Steel kiteshield, Steel knife, Steel longsword, Steel mace, Steel med helm, Steel pickaxe, Steel platebody, Steel platelegs
+Steel plateskirt, Steel scimitar, Steel spear, Steel sq shield, Steel thrownaxe, Steel warhammer, Adamant 2h sword, Adamant arrow
+Adamant axe, Adamant battleaxe, Adamant bolts, Adamant boots, Adamant chainbody, Adamant claws, Adamant crossbow, Adamant dagger
+Adamant dart, Adamant full helm, Adamant gloves, Adamant halberd, Adamant hasta, Adamant javelin, Adamant kiteshield, Adamant knife
+Adamant longsword, Adamant mace, Adamant med helm, Adamant pickaxe, Adamant platebody, Adamant platelegs, Adamant plateskirt
+Adamant scimitar, Adamant spear, Adamant sq shield, Adamant thrownaxe, Adamant warhammer, Blue d'hide chaps, Blue d'hide vambraces, Coif
+Green d'hide body, Green d'hide chaps, Green d'hide vambraces, Hardleather body, Leather body, Leather boots, Leather chaps, Leather cowl
+Leather gloves, Leather vambraces, Studded body, Studded chaps, Battlestaff, Black cape, Blue cape, Blue skirt, Blue wizard hat
+Blue wizard robe, Desert boots, Desert robe, Desert shirt, Ghostly boots, Ghostly cloak, Ghostly gloves, Ghostly hood, Green cape, Longbow
+Magic staff, Maple longbow, Maple shortbow, Oak longbow, Oak shortbow, Orange cape, Purple cape, Red cape, Shortbow, Staff, Staff of air
+Staff of earth, Staff of fire, Staff of water, Willow longbow, Willow shortbow, Wizard boots, Yellow cape, Yew longbow, Yew shortbow
+Zamorak monk top, Amulet of accuracy, Amulet of defence, Amulet of magic, Boots of lightness, Brown apron, Burning amulet, Butterfly net
+Chef's hat, Cooking gauntlets, Diamond necklace, Diamond ring, Emerald necklace, Emerald ring, Facemask, Games necklace, Ghostspeak amulet
+Gnome goggles, Gold amulet, Gold necklace, Gold ring, Ice gloves, Lunar amulet, Lunar boots, Lunar cape, Lunar gloves, Lunar helm
+Lunar legs, Lunar ring, Lunar torso, Necklace of passage, Reinforced goggles, Ring of dueling, Ring of forging, Ring of life, Ring of recoil
+Ring of wealth, Ruby necklace, Ruby ring, Sapphire amulet, Sapphire necklace, Sapphire ring, Silverlight, Skills necklace, Slayer gloves
+Spiny helmet, White apron, Rune 2h sword, Rune arrow, Rune axe, Rune battleaxe, Rune boots, Rune chainbody, Rune claws, Rune crossbow
+Rune dagger, Rune dart, Rune full helm, Rune gloves, Rune halberd, Rune hasta, Rune javelin, Rune kiteshield, Rune longsword, Rune mace
+Rune med helm, Rune pickaxe, Rune platebody, Rune platelegs, Rune plateskirt, Rune scimitar, Rune spear, Rune sq shield, Rune thrownaxe
+Rune warhammer, Angler boots, Angler hat, Angler top, Angler waders, Carpenter's boots, Carpenter's helmet, Carpenter's shirt
+Carpenter's trousers, Farmer's boots, Farmer's boro trousers, Farmer's jacket, Farmer's shirt, Farmer's strawhat, Graceful boots
+Graceful cape, Graceful gloves, Graceful hood, Graceful legs, Graceful top, Lumberjack boots, Lumberjack hat, Lumberjack legs
+Lumberjack top, Prospector boots, Prospector helmet, Prospector jacket, Prospector legs, Pyromancer boots, Pyromancer garb, Pyromancer hood
+Pyromancer robe, Rogue boots, Rogue gloves, Rogue mask, Rogue top, Rogue trousers, Rogue's revenge, Smiths boots, Smiths gloves
+Smiths gloves (i), Smiths trousers, Smiths tunic, Warm gloves, Zealot's boots, Zealot's helm, Black 2h sword, Black axe, Black battleaxe
+Black boots, Black chainbody, Black claws, Black dagger, Black dart, Black full helm, Black gloves, Black halberd, Black kiteshield
+Black knife, Black longsword, Black mace, Black med helm, Black pickaxe, Black platebody, Black platelegs, Black plateskirt, Black scimitar
+Black spear, Black sq shield, Black warhammer, White 2h sword, White battleaxe, White boots, White chainbody, White claws, White dagger
+White full helm, White gloves, White halberd, White kiteshield, White longsword, White mace, White med helm, White platebody
+White platelegs, White plateskirt, White scimitar, White sq shield, White warhammer, Archer helm, Bearhead, Berserker helm, Dragon 2h sword
+Dragon 2h sword (cr), Dragon axe, Dragon battleaxe, Dragon battleaxe (cr), Dragon halberd, Dragon halberd (cr), Dragon harpoon
+Dragon med helm, Dragon med helm (cr), Dragon pickaxe, Dragon platelegs, Dragon platelegs (cr), Dragon platelegs (g), Dragon plateskirt
+Dragon plateskirt (cr), Dragon plateskirt (g), Dragon spear, Dragon spear (cr), Dragon sq shield, Dragon sq shield (cr)
+Dragon sq shield (g), Dust battlestaff, Farseer helm, Granite body, Granite helm, Granite legs, Granite shield, Initiate sallet
+Lava battlestaff, Mist battlestaff, Mud battlestaff, Mystic air staff, Mystic boots (dark), Mystic boots (light), Mystic earth staff
+Mystic fire staff, Mystic gloves (dark), Mystic gloves (light), Mystic hat (dark), Mystic hat (light), Mystic lava staff, Mystic mud staff
+Mystic robe bottom (dark), Mystic robe bottom (light), Mystic robe top (dark), Mystic robe top (light), Mystic smoke staff
+Mystic steam staff, Mystic water staff, Rock-shell boots, Rock-shell gloves, Rock-shell helm, Rock-shell legs, Rock-shell plate
+Skeletal boots, Skeletal bottoms, Skeletal gloves, Skeletal helm, Skeletal top, Smoke battlestaff, Snakeskin bandana, Snakeskin body
+Snakeskin boots, Snakeskin chaps, Snakeskin vambraces, Spined body, Spined boots, Spined chaps, Spined gloves, Spined helm, Splitbark body
+Splitbark boots, Splitbark gauntlets, Splitbark helm, Splitbark legs, Steam battlestaff, Adamant full helm (g), Adamant full helm (t)
+Adamant kiteshield (g), Adamant kiteshield (t), Adamant platebody (g), Adamant platebody (t), Adamant platelegs (g), Adamant platelegs (t)
+Adamant plateskirt (g), Adamant plateskirt (t), Black full helm (g), Black full helm (t), Black kiteshield (g), Black kiteshield (t)
+Black platebody (g), Black platebody (t), Black platelegs (g), Black platelegs (t), Black plateskirt (g), Black plateskirt (t)
+Bronze full helm (g), Bronze full helm (t), Bronze kiteshield (g), Bronze kiteshield (t), Bronze platebody (g), Bronze platebody (t)
+Bronze platelegs (g), Bronze platelegs (t), Bronze plateskirt (g), Bronze plateskirt (t), Iron full helm (g), Iron full helm (t)
+Iron kiteshield (g), Iron kiteshield (t), Iron platebody (g), Iron platebody (t), Iron platelegs (g), Iron platelegs (t)
+Iron plateskirt (g), Iron plateskirt (t), Mithril full helm (g), Mithril full helm (t), Mithril kiteshield (g), Mithril kiteshield (t)
+Mithril platebody (g), Mithril platebody (t), Mithril platelegs (g), Mithril platelegs (t), Mithril plateskirt (g), Mithril plateskirt (t)
+Rune full helm (g), Rune full helm (t), Rune kiteshield (g), Rune kiteshield (t), Rune platebody (g), Rune platebody (t), Rune platelegs (g)
+Rune platelegs (t), Rune plateskirt (g), Rune plateskirt (t), Steel full helm (g), Steel full helm (t), Steel kiteshield (g)
+Steel kiteshield (t), Steel platebody (g), Steel platebody (t), Steel platelegs (g), Steel platelegs (t), Steel plateskirt (g)
+Steel plateskirt (t), Black d'hide body (g), Black d'hide body (t), Black d'hide chaps (g), Black d'hide chaps (t), Blue d'hide body (g)
+Blue d'hide body (t), Blue d'hide chaps (g), Blue d'hide chaps (t), Green d'hide body (g), Green d'hide body (t), Green d'hide chaps (g)
+Green d'hide chaps (t), Red d'hide body (g), Red d'hide body (t), Red d'hide chaps (g), Red d'hide chaps (t), Black skirt (g)
+Black skirt (t), Black wizard hat (g), Black wizard hat (t), Black wizard robe (g), Black wizard robe (t), Blue skirt (g), Blue skirt (t)
+Blue wizard hat (g), Blue wizard hat (t), Blue wizard robe (g), Blue wizard robe (t), Leather body (g), Leather chaps (g), Studded body (g)
+Studded body (t), Studded chaps (g), Studded chaps (t), A powdered wig, Ancient crozier, Armadyl crozier, Bandos crozier, Black beret
+Black boater, Black cavalier, Black elegant legs, Black elegant shirt, Black headband, Blue beret, Blue boater, Blue elegant blouse
+Blue elegant legs, Blue elegant shirt, Blue elegant skirt, Blue headband, Bob's black shirt, Bob's blue shirt, Bob's green shirt
+Bob's purple shirt, Bob's red shirt, Briefcase, Brown headband, Cat mask, Crier bell, Crier coat, Crier hat, Dark cavalier, Egg priest mitre
+Flared trousers, Goblin mask, Gold elegant blouse, Gold elegant legs, Gold elegant shirt, Gold elegant skirt, Gold headband, Green boater
+Green elegant blouse, Green elegant legs, Green elegant shirt, Green elegant skirt, Green headband, Guthix crozier, Highwayman mask
+Imp mask, Koriff's headband, Leprechaun hat, Monocle, Navy cavalier, Orange boater, Pantaloons, Penguin mask, Pink boater
+Pink elegant blouse, Pink elegant legs, Pink elegant shirt, Pink elegant skirt, Pink headband, Pirate's hat, Purple boater
+Purple elegant blouse, Purple elegant legs, Purple elegant shirt, Purple elegant skirt, Red beret, Red boater, Red cavalier
+Red elegant blouse, Red elegant legs, Red elegant shirt, Red elegant skirt, Red headband, Sagacious spectacles, Sandwich lady bottom
+Sandwich lady hat, Sandwich lady top, Saradomin crozier, Sleeping cap, Spirit angler headband, Tan cavalier, Top hat, Top hat & monocle
+White beret, White boater, White cavalier, White elegant blouse, White elegant skirt, White headband, Zamorak crozier, Ancient chaps
+Ancient coif, Ancient d'hide body, Ancient d'hide boots, Ancient full helm, Ancient kiteshield, Ancient platebody, Ancient platelegs
+Ancient plateskirt, Armadyl chaps, Armadyl coif, Armadyl d'hide body, Armadyl d'hide boots, Armadyl full helm, Armadyl kiteshield
+Armadyl platebody, Armadyl platelegs, Armadyl plateskirt, Bandos chaps, Bandos coif, Bandos d'hide body, Bandos d'hide boots
+Bandos full helm, Bandos kiteshield, Bandos platebody, Bandos platelegs, Bandos plateskirt, Guthix chaps, Guthix coif, Guthix d'hide body
+Guthix d'hide boots, Guthix full helm, Guthix kiteshield, Guthix platebody, Guthix platelegs, Guthix plateskirt, Saradomin chaps
+Saradomin cloak (Castle Wars), Saradomin coif, Saradomin d'hide body, Saradomin d'hide boots, Saradomin full helm, Saradomin kiteshield
+Saradomin platebody, Saradomin platelegs, Saradomin plateskirt, Zamorak chaps, Zamorak cloak (Castle Wars), Zamorak coif
+Zamorak d'hide body, Zamorak d'hide boots, Zamorak full helm, Zamorak kiteshield, Zamorak platebody, Zamorak platelegs, Zamorak plateskirt
+Rune helm (h1), Rune helm (h2), Rune helm (h3), Rune helm (h4), Rune helm (h5), Rune platebody (h1), Rune platebody (h2)
+Rune platebody (h3), Rune platebody (h4), Rune platebody (h5), Rune shield (h1), Rune shield (h2), Rune shield (h3), Rune shield (h4)
+Rune shield (h5), Gilded 2h sword, Gilded axe, Gilded boots, Gilded chainbody, Gilded coif, Gilded d'hide body, Gilded d'hide chaps
+Gilded d'hide vambraces, Gilded full helm, Gilded hasta, Gilded kiteshield, Gilded med helm, Gilded pickaxe, Gilded platebody
+Gilded platelegs, Gilded plateskirt, Gilded scimitar, Gilded smile flag, Gilded spade, Gilded spear, Gilded sq shield
+Gilded staff of collection, Adamant cane, Adamant dragon mask, Air tiara, Black cane, Black demon mask, Black dragon mask
+Black unicorn mask, Blood tiara, Bloodbark body, Bloodbark gauntlets, Bloodbark helm, Bloodbark legs, Blue dragon mask, Body tiara
+Bronze dragon mask, Camo bottoms, Camo helmet, Camo top, Candy cane, Catalytic tiara, Chaos tiara, Clue compass (item), Clue hunter boots
+Clue hunter cloak, Clue hunter garb, Clue hunter gloves, Clue hunter trousers, Clueless scroll, Cosmic tiara, Death tiara, Deerstalker
+Dragon cane, Earth tiara, Elemental tiara, Fancy tiara, Fedora, Fire tiara, Frog mask, Frog slippers, Frog-leather body, Frog-leather boots
+Frog-leather chaps, Graahk headdress, Graahk legs, Graahk top, Greater demon mask, Green dragon mask, Ham boots, Ham cloak, Ham gloves
+Ham hood, Ham robe, Ham shirt, Hunting knife, Iron dragon mask, Jungle demon mask, Katana, Kyatt hat, Kyatt legs, Kyatt top, Larupia hat
+Larupia legs, Larupia top, Lava dragon mask, Law tiara, Lederhosen hat, Lederhosen shorts, Lederhosen top, Lesser demon mask, Mime boots
+Mime gloves, Mime legs, Mime mask, Mime top, Mind tiara, Mithril dragon mask, Musketeer hat, Musketeer pants, Musketeer tabard, Nature tiara
+Nunchaku, Old demon mask, Red dragon mask, Royal crown, Royal frog blouse, Royal frog leggings, Royal frog skirt, Royal frog tunic
+Royal gown bottom, Royal gown top, Royal sceptre, Rune cane, Rune dragon mask, Shayzien banner, Shayzien body (5), Shayzien boots (1)
+Shayzien boots (2), Shayzien boots (3), Shayzien boots (4), Shayzien boots (5), Shayzien gloves (1), Shayzien gloves (2)
+Shayzien gloves (3), Shayzien gloves (4), Shayzien gloves (5), Shayzien greaves (1), Shayzien greaves (2), Shayzien greaves (3)
+Shayzien greaves (4), Shayzien greaves (5), Shayzien helm (1), Shayzien helm (2), Shayzien helm (3), Shayzien helm (4), Shayzien helm (5)
+Shayzien hood, Shayzien platebody (1), Shayzien platebody (2), Shayzien platebody (3), Shayzien platebody (4), Steel dragon mask
+Swampbark body, Swampbark boots, Swampbark gauntlets, Swampbark helm, Swampbark legs, Twisted cane, Water tiara, White unicorn mask
+Wolf cloak, Wolf mask, Wolf mask (Death on the Isle), Wrath tiara, Zombie boots, Zombie gloves, Zombie head (Treasure Trails), Zombie mask
+Zombie monkey (item), Zombie monkey greegree (big), Zombie monkey greegree (small), Zombie shirt, Zombie trousers
