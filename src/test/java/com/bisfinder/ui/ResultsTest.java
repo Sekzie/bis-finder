@@ -211,6 +211,48 @@ public class ResultsTest
 		assertEquals("loading your settings says nothing", 2, shown.size());
 	}
 
+	/** The bottom of the panel: the instructions first, and the same gap between all three buttons. */
+	@Test
+	public void footerButtonsAreEvenlySpaced() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			BisFinderPanel panel = panel(new ArrayList<>());
+			panel.setSize(242, 3000);
+			for (int i = 0; i < 4; i++)
+			{
+				layOut(panel);
+			}
+			List<javax.swing.AbstractButton> buttons = new ArrayList<>();
+			for (String text : new String[]{"Instructions / How-To", "About", "Send Feedback"})
+			{
+				buttons.add(all(panel, javax.swing.AbstractButton.class).stream().filter(b -> b.getText() != null && b.getText().startsWith(text)).findFirst()
+					.orElseThrow(AssertionError::new));
+			}
+			int[] gaps = new int[2];
+			for (int i = 0; i < 2; i++)
+			{
+				java.awt.Rectangle up = SwingUtilities.convertRectangle(buttons.get(i).getParent(), buttons.get(i).getBounds(), panel);
+				java.awt.Rectangle down = SwingUtilities.convertRectangle(buttons.get(i + 1).getParent(), buttons.get(i + 1).getBounds(), panel);
+				gaps[i] = down.y - up.y - up.height;
+			}
+			assertEquals(4, gaps[0]);
+			assertEquals(4, gaps[1]);
+		});
+	}
+
+	private static void layOut(java.awt.Container c)
+	{
+		c.doLayout();
+		for (java.awt.Component child : c.getComponents())
+		{
+			if (child instanceof java.awt.Container)
+			{
+				layOut((java.awt.Container) child);
+			}
+		}
+	}
+
 	private static JComboBox<?> goalBox(BisFinderPanel panel)
 	{
 		return all(panel, JComboBox.class).stream().filter(b -> b.getItemAt(0) instanceof Optimizer.Goal).findFirst().orElseThrow(AssertionError::new);

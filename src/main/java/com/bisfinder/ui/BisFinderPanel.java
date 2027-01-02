@@ -904,7 +904,7 @@ public class BisFinderPanel extends PluginPanel
 	private static final String ABOUT_TEXT = "<html><div style='width:" + WRAP_WIDTH + "px'>"
 		+ "<b>What it does</b><br>"
 		+ "BIS Finder looks at your bank, inventory and worn gear and finds the best setup against the monster you pick, "
-		+ "using only items you own. Goals: Max DPS (fastest kill), Balanced (least damage per kill) or Max defence (least damage per second). "
+		+ "using only items you own. Goals: Balanced (most kills per hour), Max DPS (fastest kill) or Max defence (least damage per second). "
 		+ "The maths follows the OSRS Wiki DPS calculator.<br><br>"
 		+ "<b>Careful when picking options</b><br>"
 		+ "&bull; Open your bank once so your items are known (they're remembered after that).<br>"
@@ -914,8 +914,8 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Defence reduction assumes those specs all land before the fight starts.<br>"
 		+ "&bull; Spec planner (Goal section) compares every way to spend your spec energy, up to Max specs, by average kill "
 		+ "time, counting the chance each defence spec misses, and shows the time each spec saves. "
-		+ "It starts each kill with the energy you set and uses the energy that comes back on longer kills. With Max DPS, "
-		+ "the setup shown is the one that kills fastest on average with its plan, wearing a Lightbearer if you own one and "
+		+ "It starts each kill with the energy you set and uses the energy that comes back on longer kills. With Balanced and Max DPS, "
+		+ "the setup shown is the best one on average with its plan, wearing a Lightbearer if you own one and "
 		+ "it helps. Untick it for the plain best setup.<br>"
 		+ "&bull; Check the Phase and Raid settings: they change the monster's stats.<br>"
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
@@ -934,8 +934,8 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Monster variants with identical stats are listed once (e.g. a wyrm idle or attacking). Boss phases are listed "
 		+ "apart, and the times and spec plan then cover only that phase's HP.<br>"
 		+ "&bull; Uncharged and broken items count as charged or repaired unless you turn that off in the settings.<br>"
-		+ "&bull; Damage taken counts the monster's regular attacks only: special attacks, mechanics and minions "
-		+ "(apart from Sarachnis's) aren't included.<br>"
+		+ "&bull; Damage taken counts regular attacks, and minions like the God Wars bodyguards. Attacks you can dodge aren't "
+		+ "counted. Two numbers mean the wiki doesn't say how often a monster uses each attack.<br>"
 		+ "&bull; DPS after specs and TTK with specs show what the spec plan adds; the other numbers are without specs, "
 		+ "like the wiki calculator.<br>"
 		+ "&bull; This is a beta: if a number looks off, please use Send Feedback.<br><br>"
@@ -978,7 +978,7 @@ public class BisFinderPanel extends PluginPanel
 		return row;
 	}
 
-	/** Bottom of the panel: version, an About section, and the How-To and Send Feedback buttons, stacked. */
+	/** Bottom of the panel: version, the How-To button, an About section and the Send Feedback button, evenly stacked. */
 	private static JPanel footer()
 	{
 		JPanel footer = new JPanel();
@@ -990,7 +990,6 @@ public class BisFinderPanel extends PluginPanel
 		JLabel version = small("Version: " + version() + " (beta)");
 		version.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		JPanel versionRow = left(version);
-		versionRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
 
 		JLabel aboutText = small(ABOUT_TEXT);
 		JPanel aboutPanel = new JPanel();
@@ -1001,11 +1000,15 @@ public class BisFinderPanel extends PluginPanel
 		aboutPanel.add(link("DPS calculator team (Weird Gloop)", "https://github.com/weirdgloop/osrs-dps-calc"));
 		aboutText.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		Collapsible about = new Collapsible("About", aboutPanel, false);
+		// a closed section keeps a gap under its title, which would show between these buttons
+		((BorderLayout) about.getLayout()).setVgap(0);
+		aboutPanel.setBorder(BorderFactory.createEmptyBorder(4, 2, 2, 2));
+		about.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
 
 		JPanel howToRow = linkButton("Instructions / How-To", "How to use BIS Finder, with pictures (opens in your browser)", HOW_TO_URL);
 		JPanel feedbackRow = linkButton("Send Feedback", "Report a bug or suggest an idea (opens a Google Form in your browser)", FEEDBACK_URL);
 
-		for (JComponent c : new JComponent[]{versionRow, about, howToRow, feedbackRow})
+		for (JComponent c : new JComponent[]{versionRow, howToRow, about, feedbackRow})
 		{
 			c.setAlignmentX(LEFT_ALIGNMENT);
 			footer.add(c);
