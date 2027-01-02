@@ -65,13 +65,14 @@ magic hits get through, and gear built only for damage does little to stop them:
 
 | Goal at Sarachnis | Average kill | Damage taken per kill |
 |---|---|---|
-| **Balanced** | 52.5 seconds | About 29 |
-| **Max DPS** | 51.6 seconds | About 53 |
+| **Balanced** | 52.5 seconds | About 32 |
+| **Max DPS** | 51.6 seconds | About 59 |
 
 *Balanced* takes about a second longer per kill here, but you take a little over half the damage.
 
-*Balanced* counts 1.8 seconds for each piece of food, using the best food in your bank or inventory. Trips to the bank aren't counted, so
-taking less damage helps you even more than the plugin shows.
+*Balanced* counts the attacks you miss while eating (1.8 seconds for most food, 1.2 for halibut and karambwans), the damage you take while
+you eat, and what your own attacks heal. It uses the fastest food in your bank or inventory. Trips to the bank aren't counted, so taking
+less damage helps you even more than the plugin shows.
 
 The plugin starts on *Balanced*. When you pick *Max DPS*, this message explains the difference, until you tick **Never show again**:
 
@@ -106,7 +107,8 @@ Turn off anything you won't use, or the result will be too good to be true.
 <img src="images/raid.png" width="233" alt="The Raid box, with party size and Tombs of Amascut settings">
 
 These only show up for monsters that need them, and they change the monster's stats. Set your party size, and your raid level for
-the Tombs of Amascut. Some bosses have their phases listed separately: the times and special attacks then cover only that phase.
+the Tombs of Amascut. Some bosses have their phases listed separately: the times and special attacks then cover only that phase. If you
+lower the boss's Defence and it stays low in the next phase, like at the Alchemical Hydra, the time that saves there counts too.
 
 ### 4. Press Find BIS Setup
 
@@ -140,7 +142,7 @@ Hover over an item to see its name and stats. An orange border means you chose i
 <img src="images/start-range.png" width="233" alt="A ranged result for Kree'arra: Damage taken 85 to 253 per kill">
 
 For some monsters, the OSRS Wiki doesn't say how often they use each attack. The plugin doesn't guess, so you see the least and the most
-you could take. *Balanced* plans for the most. **Active effects** tells you the reason for each monster.
+you could take. *Balanced* plans for halfway between them. **Active effects** tells you the reason for each monster.
 
 ### Special attacks
 
@@ -246,7 +248,7 @@ The plugin checks your levels, quests, diaries and prayers for you, so you can l
 
 ## Good to know
 
-- **The plugin only suggests gear you own** and have the levels for. The same boss looks very different from one bank to the next:
+- **The plugin only suggests gear you own** and have the levels and quests for. The same boss looks very different from one bank to the next:
 
 | Mid-game account | Maxed account |
 |---|---|
