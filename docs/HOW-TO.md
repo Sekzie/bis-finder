@@ -36,7 +36,7 @@ These are optional, but work well with BIS Finder:
 
 ### 1. Pick the monster and your goal
 
-<img src="images/monster-goal.png" width="229" alt="The Monster and Goal sections, with Sarachnis picked">
+<img src="images/start-monster.png" width="229" alt="The Monster and Goal sections, with Sarachnis picked">
 
 Type part of the monster's name, then pick it from the list. You can also:
 
@@ -110,7 +110,7 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and the plugin opens
 
 ## Read the result
 
-<img src="images/result-late.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
+<img src="images/start-result.png" width="233" alt="A melee result for Sarachnis: the numbers, the gear and the two buttons">
 
 | Line | Meaning |
 |---|---|
@@ -133,19 +133,20 @@ Hover over an item to see its name and stats. An orange border means you chose i
 
 ### Why does Damage taken show two numbers?
 
-<img src="images/damage-range.png" width="233" alt="A ranged result for Kree'arra: Damage taken 85 to 253 per kill">
+<img src="images/start-range.png" width="233" alt="A ranged result for Kree'arra: Damage taken 85 to 253 per kill">
 
 For some monsters, the OSRS Wiki doesn't say how often they use each attack. The plugin doesn't guess, so you see the least and the most
 you could take. *Balanced* plans for the most. **Active effects** tells you the reason for each monster.
 
 ### Special attacks
 
-<img src="images/special-attack.png" width="233" alt="The Special attack and Active effects sections">
+<img src="images/start-special.png" width="233" alt="The Special attack and Active effects sections">
 
-- **Best** is what to use. *Dragon claws x2 (100%)* means use it twice, for 100% of your energy.
+- **Best** is what to use. *Dragon claws (50%)* means use it once, for 50% of your energy. If you raise **Max specs**, you can also see
+  *x2*, which means use it twice.
 - **TTK reduction** is the time it takes off the kill on average, with misses counted.
 - **Lands** is each one's chance to hit.
-- **Later** is when to use it again on a long kill, as your energy comes back.
+- **Later** is when to use it again on a long kill, as your energy comes back. It only shows with **Max specs** above 1.
 - **2nd best** and **3rd best** are there in case you'd rather not bring the first one.
 - **Yellow text** is a tip, like when in the fight to use it.
 
@@ -193,7 +194,7 @@ you own for that slot is listed below them, from A to Z.
 Some fights need a second weapon, like shooting the Abyssal Sire's respiratory systems before you melee it. Set **Weapon switch** in
 the **Goal** section to the style you'll swap to:
 
-<img src="images/goal-switch.png" width="231" alt="The Goal section, with Weapon switch set to Ranged">
+<img src="images/start-switch.png" width="231" alt="The Goal section, with Weapon switch set to Ranged">
 
 Press **Find BIS Setup**, and the best weapon of that style shows up under your gear. The DPS next to it is in the same armour, so
 you only need to bring the weapon and its ammo:
@@ -205,7 +206,7 @@ you only need to bring the weapon and its ammo:
 These are in the **Goal** section:
 
 - **Max specs:** the most to use per kill. The plugin starts at 1, which leaves energy for the next kill. Raise it for long fights, or if
-  your energy is full at the start of every kill. Most pictures here have it set to 10, to show more special attacks.
+  your energy is full at the start of every kill.
 - **Spec energy at start:** lower it if you don't start kills with a full bar.
 - **Spec planner:** untick it to leave special attacks out.
 
@@ -245,7 +246,7 @@ The plugin checks your levels, quests, diaries and prayers for you, so you can l
 
 | Mid-game account | Maxed account |
 |---|---|
-| <img src="images/mid-result.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed-result.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
+| <img src="images/start-mid.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/start-maxed.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
 
 - **Damage taken doesn't cover everything.** Regular attacks count, and so do minions like the God Wars bodyguards. Attacks you can
   dodge, poison and most special attacks don't, so expect to take more damage than the number shown.
