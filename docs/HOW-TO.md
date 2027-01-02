@@ -8,7 +8,7 @@ The pictures show example setups. Yours will depend on your own gear and levels.
 - [Find a setup](#find-a-setup)
 - [Read the result](#read-the-result)
 - [Get the gear](#get-the-gear)
-- [Make it fit how you play](#make-it-fit-how-you-play)
+- [Make the plugin fit how you play](#make-the-plugin-fit-how-you-play)
 - [Settings](#settings)
 - [Good to know](#good-to-know)
 - [Something looks wrong?](#something-looks-wrong)
@@ -17,7 +17,7 @@ The pictures show example setups. Yours will depend on your own gear and levels.
 
 1. Install **BIS Finder** from RuneLite's Plugin Hub, then click the **BIS** button in the sidebar.<br><br>
    <img src="images/plugin-hub.png" width="233" alt="BIS Finder in RuneLite's Plugin Hub, with the Install button"><br><br>
-2. Log in and **open your bank once**. The panel then says how many items it loaded, and remembers them
+2. Log in and **open your bank once**. The panel then says how many items were loaded, and the plugin remembers them
    for next time. Each of your accounts has its own list.
 
 > **Open your bank again after big changes.** The plugin only knows what was in it the last time you looked. What you're wearing
@@ -75,7 +75,7 @@ you can leave it alone. Change it if you plan to pray something else, or pick *N
 
 <img src="images/boosts.png" width="233" alt="The Boosts section, with potions and prayers">
 
-It assumes a super combat, a ranging potion, your best magic boost and your best prayers, **all kept up for the whole fight**.
+The plugin assumes a super combat, a ranging potion, your best magic boost and your best prayers, **all kept up for the whole fight**.
 Turn off anything you won't use, or the result will be too good to be true.
 
 ### 3. Check the phase or raid, if you see them
@@ -87,7 +87,7 @@ the Tombs of Amascut. Some bosses have their phases listed separately: the times
 
 ### 4. Press Find BIS Setup
 
-You get a tab each for **Melee**, **Ranged** and **Magic**, and it opens on the one with the most DPS.
+You get a tab each for **Melee**, **Ranged** and **Magic**, and the plugin opens the one with the most DPS.
 
 ## Read the result
 
@@ -99,7 +99,7 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and it opens on the 
 | **DPS after specs** | Your DPS once your defence specs have landed. Only shows when the plan uses one |
 | **Avg. TTK** | Average time to kill, without special attacks |
 | **TTK with specs** | Average time to kill, using the special attacks below |
-| **Damage taken** | What gets through with the prayer shown. *Not modelled* means it isn't worked out for that monster yet |
+| **Damage taken** | What gets through with the prayer shown. *Not modelled* means the plugin doesn't cover that monster's damage yet |
 | **Tankier gear** | What you'd save by wearing tankier gear with the same weapon. Click **Show that setup** to see it |
 | **Assumes** | The potions, prayers and settings used. **Check this first if a number looks odd** |
 
@@ -122,14 +122,14 @@ Hover over an item to see its name and stats. An orange border means you chose i
 
 ## Get the gear
 
-- **Show in bank** opens a bank tab with just those items. If your bank is closed, it opens the next time you open it.
+- **Show in bank** opens a bank tab with just those items. If your bank is closed, the tab shows the next time you open your bank.
 - **Inventory Setups** copies the setup. In the Inventory Setups plugin, choose *Import* and paste.
 
 <img src="images/show-in-bank.png" width="492" alt="The bank after pressing Show in bank: only the setup's items are shown">
 
 With *Dude, Where's My Stuff?*, the result also tells you where to find gear that isn't in your bank.
 
-## Make it fit how you play
+## Make the plugin fit how you play
 
 ### Don't want to use an item?
 
@@ -166,7 +166,7 @@ planning a fight from the start.
 
 ### Need two combat styles?
 
-Set **Weapon switch** in the Goal section. It adds the best weapon of a second style to swap to, in the same armour.
+Set **Weapon switch** in the Goal section. The plugin adds the best weapon of a second style to swap to, in the same armour.
 
 ### Using a certain spell?
 
@@ -190,28 +190,28 @@ Check these once:
 
 ## Good to know
 
-- **It only suggests gear you own** and have the levels for. The same boss looks very different from one bank to the next:
+- **The plugin only suggests gear you own** and have the levels for. The same boss looks very different from one bank to the next:
 
 | Mid-game account | Maxed account |
 |---|---|
 | <img src="images/mid-game-setup.png" width="233" alt="Mid-game result for Sarachnis, 6.344 DPS"> | <img src="images/maxed.png" width="233" alt="Maxed result for Sarachnis, 13.865 DPS"> |
 
 - **Damage taken only covers regular attacks.** Special attacks, mechanics you can dodge and most minions aren't included, so bring
-  more food than it suggests.
-- **It doesn't plan your inventory,** like food, potions or how many switches you can carry.
-- **Some monsters need protective gear,** like a mirror shield for basilisks. It puts that on for you, and warns you if you don't own
+  more food than the plugin suggests.
+- **The plugin doesn't plan your inventory,** like food, potions or how many switches you can carry.
+- **Some monsters need protective gear,** like a mirror shield for basilisks. The plugin adds that to your setup, and warns you if you don't own
   any.
-- **It can't see the darts in your blowpipe.** If you own none outside it, it assumes up to rune darts. Pick yours in Overrides.
+- **The plugin can't see the darts in your blowpipe.** If you have none in your bank, the plugin assumes up to rune darts. Pick yours in Overrides.
 - **Very new items:** armour and jewellery work straight away, without their special effects. New weapons need a plugin update.
 - **PvP-only gear is never suggested.**
-- **Nothing about your account is sent anywhere.** It's all worked out on your computer.
+- **Nothing about your account is sent anywhere.** The plugin works everything out on your computer.
 
 ## Something looks wrong?
 
 | What you see | Try this |
 |---|---|
 | "Bank not loaded yet" | Open your bank |
-| "Log in first" | It needs your levels, so log in and press **Find BIS Setup** again |
+| "Log in first" | The plugin needs your levels, so log in and press **Find BIS Setup** again |
 | "Skipped 3 items you can't wear yet" | Normal. Turn off **Only gear I can wear** in the settings to include them |
 | "2 newer items use RuneLite's stats" | Normal. They're too new for their special effects to count yet |
 | Gear you own is missing | Open your bank again, then check **Never use**, your levels and **Overrides** |
