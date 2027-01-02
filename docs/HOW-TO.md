@@ -143,6 +143,8 @@ With *Dude, Where's My Stuff?*, the result also tells you where to find gear tha
 Right-click it in your result and choose **Never use**. It's left out of every setup until you remove it from the **Never use**
 section.
 
+> **Reset All clears your Never use list.** You'd have to add those items again.
+
 ### Want to keep an item on?
 
 <img src="images/overrides.png" width="233" alt="The Overrides section, with a choice for every slot">
@@ -152,7 +154,7 @@ Pick it in **Overrides**, and everything else is worked out around it. It's also
 - Save your good ammo or darts by choosing cheaper ones.
 - Press **Fill with best prayer gear** for prayer trips.
 
-> **Overrides stay on for every monster** until you clear them.
+> **Overrides stay on for every monster** until you press **Clear all overrides** or **Reset All**.
 
 ### Special attack options
 
