@@ -18,7 +18,10 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.laf.RuneLiteLAF;
@@ -162,6 +165,68 @@ public class ResultsTest
 			assertEquals(1, asked.size());
 			assertEquals(Optimizer.Goal.BALANCED, asked.get(0).goal);
 			assertEquals("Masori body (f)", balanced.get(Optimizer.Group.MELEE).loadout.get(com.bisfinder.calc.Slots.BODY).name());
+		});
+	}
+
+	@Test
+	public void rightClickingAnItemNeverUsesItAgain() throws Exception
+	{
+		Monster m = monster("Sarachnis");
+		Map<Optimizer.Group, Optimizer.Result> r = search(m, Optimizer.Goal.MAX_DPS, kit("Abyssal whip", "Torva full helm", "Dragon claws"));
+		SwingUtilities.invokeAndWait(() ->
+		{
+			List<BisFinderPanel.Request> asked = new ArrayList<>();
+			List<String> saved = new ArrayList<>();
+			BisFinderPanel panel = panel(asked);
+			panel.initState("monster=" + m.key(), saved::add);
+			show(panel, m, r);
+			List<JMenuItem> never = all(panel, JComponent.class).stream().filter(c -> c.getComponentPopupMenu() != null)
+				.flatMap(c -> Arrays.stream(c.getComponentPopupMenu().getComponents())).filter(JMenuItem.class::isInstance)
+				.map(JMenuItem.class::cast).collect(Collectors.toList());
+			List<String> text = never.stream().map(JMenuItem::getText).collect(Collectors.toList());
+			assertTrue(text.toString(), text.containsAll(Arrays.asList("Never use Torva full helm", "Never use Dragon claws")));
+			never.get(text.indexOf("Never use Torva full helm")).doClick();
+			assertEquals("searches again", 1, asked.size());
+			assertEquals(Collections.singleton("Torva full helm"), asked.get(0).neverUse);
+
+			// remembered next time, and it can be taken off again
+			BisFinderPanel later = panel(asked);
+			later.initState(saved.get(saved.size() - 1), saved::add);
+			later.find(m);
+			assertEquals(Collections.singleton("Torva full helm"), asked.get(1).neverUse);
+			JLabel remove = all(later, JLabel.class).stream().filter(l -> "Remove".equals(l.getText())).findFirst().orElseThrow(AssertionError::new);
+			remove.dispatchEvent(new MouseEvent(remove, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false));
+			later.find(m);
+			assertTrue(asked.get(2).neverUse.isEmpty());
+		});
+	}
+
+	@Test
+	public void picksTheSlayerTasksMonster() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			List<BisFinderPanel.Request> asked = new ArrayList<>();
+			BisFinderPanel panel = panel(asked);
+			JLabel link = all(panel, JLabel.class).stream().filter(l -> String.valueOf(l.getToolTipText()).contains("Your task from"))
+				.findFirst().orElseThrow(AssertionError::new);
+			assertFalse("no task: nothing to pick", link.getParent().isVisible());
+			panel.setTask("Blue dragons");
+			assertTrue(link.getParent().isVisible());
+			assertTrue(link.getText(), link.getText().contains("Blue dragons"));
+			link.dispatchEvent(new MouseEvent(link, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false));
+			JComboBox<?> list = all(panel, JComboBox.class).stream().filter(b -> b.getSelectedItem() instanceof Monster).findFirst()
+				.orElseThrow(AssertionError::new);
+			assertEquals("Blue dragon", ((Monster) list.getSelectedItem()).n);
+			List<String> offered = new ArrayList<>();
+			for (int i = 0; i < list.getItemCount(); i++)
+			{
+				offered.add(((Monster) list.getItemAt(i)).n);
+			}
+			assertTrue(offered.toString(), offered.contains("Vorkath") && !offered.contains("Sarachnis"));
+			// any other way of picking a monster brings the whole list back
+			panel.find(monster("Sarachnis"));
+			assertEquals("Sarachnis", asked.get(0).monster.n);
 		});
 	}
 }

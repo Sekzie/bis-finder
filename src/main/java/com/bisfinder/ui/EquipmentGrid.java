@@ -12,9 +12,16 @@ import java.awt.Graphics2D;
 import java.awt.Graphics;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import javax.swing.JComponent;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.SpriteManager;
@@ -45,11 +52,19 @@ public class EquipmentGrid extends JPanel
 		{Slots.RING, 2, 4, SpriteID.Wornicons.RING},
 	};
 
+	/** The grid for one loadout, just to look at. */
+	public EquipmentGrid(Loadout loadout, Map<Integer, Gear> locks, ItemManager itemManager, SpriteManager spriteManager)
+	{
+		this(loadout, locks, itemManager, spriteManager, null);
+	}
+
 	/**
 	 * The grid for one loadout. Items the player fixed get an orange outline. A blowpipe's darts get a smaller "loaded"
-	 * tile on the line between the weapon and the gloves, since they're inside the weapon rather than worn.
+	 * tile on the line between the weapon and the gloves, since they're inside the weapon rather than worn. Right-clicking
+	 * an item the player didn't fix offers it to {@code neverUse} (null for no such option).
 	 */
-	public EquipmentGrid(Loadout loadout, Map<Integer, Gear> locks, ItemManager itemManager, SpriteManager spriteManager)
+	public EquipmentGrid(Loadout loadout, Map<Integer, Gear> locks, ItemManager itemManager, SpriteManager spriteManager,
+		Consumer<Gear> neverUse)
 	{
 		setLayout(null);
 		setOpaque(false);
@@ -69,6 +84,10 @@ public class EquipmentGrid extends JPanel
 			boolean blocked = spec[0] == Slots.SHIELD && loadout.weapon() != null && loadout.weapon().stats.twoHanded();
 			SlotView v = new SlotView(g, blocked, locked, false, spec[3], itemManager, spriteManager);
 			v.setBounds(COL_X[spec[1]], 2 + spec[2] * ROW_GAP, CELL, CELL);
+			if (g != null && !locked)
+			{
+				offerNeverUse(v, neverUse, Collections.singletonList(g));
+			}
 			add(v);
 		}
 		Gear dart = loadout.loadedDart();
@@ -81,8 +100,36 @@ public class EquipmentGrid extends JPanel
 			int cx = COL_X[0] + CELL / 2;
 			int cy = 2 + 3 * ROW_GAP + CELL / 2;
 			v.setBounds(cx - LOADED_CELL / 2, cy - LOADED_CELL / 2, LOADED_CELL, LOADED_CELL);
+			if (fixed == null)
+			{
+				offerNeverUse(v, neverUse, Collections.singletonList(dart));
+			}
 			add(v);
 		}
+	}
+
+	/** Right-clicking the component offers to leave these items out of every setup, which its tooltip mentions. */
+	static void offerNeverUse(JComponent c, Consumer<Gear> neverUse, Collection<Gear> items)
+	{
+		if (neverUse == null)
+		{
+			return;
+		}
+		JPopupMenu menu = new JPopupMenu();
+		Set<String> offered = new HashSet<>();
+		for (Gear g : items)
+		{
+			if (offered.add(g.name()))
+			{
+				JMenuItem never = new JMenuItem("Never use " + g.name());
+				never.addActionListener(e -> neverUse.accept(g));
+				menu.add(never);
+			}
+		}
+		c.setComponentPopupMenu(menu);
+		String tip = c.getToolTipText() == null ? "<html></html>" : c.getToolTipText();
+		c.setToolTipText((tip.startsWith("<html>") ? tip : "<html>" + tip + "</html>").replace("</html>",
+			"<br><i>Right-click to never use it</i></html>"));
 	}
 
 	@Override
@@ -164,6 +211,10 @@ public class EquipmentGrid extends JPanel
 			if (s.sp > 0)
 			{
 				sb.append("<br>Speed ").append(s.sp).append(" ticks");
+			}
+			if (g.storedAt != null)
+			{
+				sb.append("<br>Stored in ").append(g.storedAt);
 			}
 			return sb.append("</html>").toString();
 		}

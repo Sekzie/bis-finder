@@ -93,7 +93,7 @@ class SlotOverridePanel extends JPanel
 	private final JPanel body = new JPanel();
 	/** Section title: says what can be fixed here, so the ammo and dart choices are easy to find. */
 	static final String TITLE = "Overrides (prayer, ammo, darts)";
-	private final Collapsible.Header header = new Collapsible.Header(TITLE + "  ▸");
+	private final Collapsible.Header header = new Collapsible.Header(TITLE + " ▸");
 	/** Saved choices (slot -> item id) waiting for the item list to load. */
 	private Map<Integer, Integer> pending = new HashMap<>();
 	private Runnable onChange = () -> { };
@@ -182,7 +182,7 @@ class SlotOverridePanel extends JPanel
 	private void toggle()
 	{
 		body.setVisible(header.isSelected());
-		header.setText(TITLE + "  " + (header.isSelected() ? "▾" : "▸"));
+		header.setText(TITLE + " " + (header.isSelected() ? "▾" : "▸"));
 		revalidate();
 		repaint();
 	}

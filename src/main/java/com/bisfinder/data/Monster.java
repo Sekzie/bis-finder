@@ -84,6 +84,8 @@ public final class Monster
 	public String[] at;
 	/** Slayer monster. */
 	public boolean sl;
+	/** The Slayer tasks it counts for, as the wiki names them ("Blue Dragons"). Null when it lists none. */
+	public String[] tk;
 	/** On the wiki's list of bosses. */
 	public boolean bo;
 	/** Elemental weakness and its severity (%). */
@@ -204,6 +206,14 @@ public final class Monster
 	{
 		return key().equals(savedKey) || (mergedKeys != null && mergedKeys.contains(savedKey))
 			|| (replacedKeys != null && replacedKeys.contains(savedKey));
+	}
+
+	/** Whether this entry, or a variant it stands for, has this NPC id. */
+	boolean hasId(int npc)
+	{
+		String start = npc + "|";
+		return id == npc || (mergedKeys != null && mergedKeys.stream().anyMatch(k -> k.startsWith(start)))
+			|| (replacedKeys != null && replacedKeys.stream().anyMatch(k -> k.startsWith(start)));
 	}
 
 	@Override

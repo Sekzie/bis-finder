@@ -2,11 +2,20 @@
 
 ## Unreleased
 
+### Added
+- Never use: right-click an item in your results to leave it out of every setup
+- Right-click a monster in game and choose *Find BIS setup*
+- Pick your Slayer task's monster with one click
+- Gear in your house, STASH units or grave counts too, with the *Dude, Where's My Stuff?* plugin
+
 ### Changed
 - A new monster opens on its best combat style, not the tab you had open before
 - Shorter special attack section: the time each spec takes off the kill, and only specs worth bringing
 - The tankier (or faster) setup is one click away, where the trade is worth a look
 - Sarachnis: says when in the kill to use your specs
+
+### Fixed
+- *Slayer task* ticks itself for every monster that counts, like Vorkath on a blue dragon task
 
 ## 0.3.53
 

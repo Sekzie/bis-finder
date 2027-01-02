@@ -4,6 +4,7 @@ Sources:
   * Monster + equipment stats: the OSRS Wiki DPS calculator's data files
     (github.com/weirdgloop/osrs-dps-calc, cdn/json), which are built from the OSRS Wiki.
   * Boss list: the OSRS Wiki's Category:Bosses.
+  * Slayer tasks each monster counts for: the "cat" line of its info box on the OSRS Wiki.
   * Boss max hits the calculator's data leaves out: boss_hits.json, checked by hand on the wiki.
   * The HP and attacks of boss phases: boss_phases.json, checked by hand on the wiki too.
 
@@ -52,6 +53,30 @@ def wiki_boss_names():
         if "continue" not in data:
             return names
         cont = data["continue"]
+
+
+def wiki_slayer_tasks(names):
+    """Monster name -> the Slayer tasks it counts for, e.g. Vorkath -> ["Blue Dragons"]."""
+    tasks, names = {}, sorted(names)
+    for i in range(0, len(names), 50):
+        q = {"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "format": "json",
+             "formatversion": 2, "redirects": 1, "titles": "|".join(names[i:i + 50])}
+        data = json.loads(fetch(WIKI + "?" + urllib.parse.urlencode(q)))["query"]
+        page_of = {e["from"]: e["to"] for kind in ("normalized", "redirects") for e in data.get(kind, [])}
+        pages = {p["title"]: p["revisions"][0]["slots"]["main"]["content"] for p in data["pages"] if "revisions" in p}
+        for name in names[i:i + 50]:
+            title = page_of.get(name, name)
+            text = pages.get(page_of.get(title, title), "")
+            found = []
+            for line in re.findall(r"^\|[ \t]*cat\d*[ \t]*=(.*)$", text, re.M):
+                for task in re.split(r"\{\{|<", line)[0].split(","):
+                    task = task.strip()
+                    # every boss has "Bosses": a boss task names the boss itself
+                    if task and task not in ("Bosses", "None", "No", "N/A") and task not in found:
+                        found.append(task)
+            if found:
+                tasks[name] = found
+    return tasks
 
 
 def parse_ammo_table(ts):
@@ -250,6 +275,9 @@ def main():
             row["am"] = ammo[e["id"]]
         eq_out.append(row)
 
+    tasks = wiki_slayer_tasks({m["name"] for m in monsters if m.get("is_slayer_monster")})
+    if len(tasks) < 400:
+        raise SystemExit(f"Slayer tasks found for only {len(tasks)} monsters: has the wiki's info box changed?")
     mon_out, seen, hits_used, phases_used = [], set(), set(), set()
     for m in monsters:
         s, d, off = m["skills"], m["defensive"], m.get("offensive", {})
@@ -267,6 +295,8 @@ def main():
             "sl": bool(m.get("is_slayer_monster")),
             "bo": m["name"] in bosses,
         }
+        if row["sl"] and m["name"] in tasks:
+            row["tk"] = tasks[m["name"]]
         attacks, unmodelled = parse_attacks(m)
         attacks, key = apply_boss_hits(m["name"], m.get("version") or "", attacks)
         hits_used.add(key)

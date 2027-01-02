@@ -282,8 +282,23 @@ public interface BisFinderConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "storedGear", name = "Gear stored elsewhere",
+		description = "<html>Count gear in your house, STASH units, grave and so on, and say where it is.<br>"
+			+ "Needs the \"Dude, Where's My Stuff?\" plugin, which keeps track of it.</html>", position = 17, section = unlocks)
+	default boolean storedGear()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "rightClickMonster", name = "Right-click option",
+		description = "Add \"Find BIS setup\" when you right-click a monster", position = 18)
+	default boolean rightClickMonster()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "confirmReset", name = "Ask before Reset All",
-		description = "Show a warning before the panel's Reset All button clears everything", position = 17)
+		description = "Show a warning before the panel's Reset All button clears everything", position = 19)
 	default boolean confirmReset()
 	{
 		return true;

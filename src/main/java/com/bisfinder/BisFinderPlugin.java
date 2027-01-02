@@ -8,6 +8,7 @@ import com.bisfinder.calc.Target;
 import com.bisfinder.data.Equip;
 import com.bisfinder.data.GameData;
 import com.bisfinder.data.Monster;
+import com.bisfinder.data.SlayerTask;
 import com.bisfinder.ui.BisFinderPanel;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
@@ -16,6 +17,7 @@ import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -36,9 +38,14 @@ import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.MenuAction;
+import net.runelite.api.MenuEntry;
+import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
@@ -48,7 +55,10 @@ import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
@@ -63,6 +73,7 @@ import net.runelite.client.plugins.banktags.BankTagsService;
 import net.runelite.client.plugins.banktags.TagManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.Text;
 
 /**
  * BIS Finder: reads the player's bank, inventory and worn gear and works out the best loadout against a chosen
@@ -120,6 +131,9 @@ public class BisFinderPlugin extends Plugin
 	@Inject
 	private PluginManager pluginManager;
 
+	@Inject
+	private EventBus eventBus;
+
 	private GameData data;
 	/** Own thread so a long search never blocks the client or other plugins. */
 	private ExecutorService executor;
@@ -142,6 +156,8 @@ public class BisFinderPlugin extends Plugin
 	private boolean bankOpen;
 	/** Logged in (or hopped) since the saved bank was last read (client thread only). */
 	private boolean newLogin = true;
+	/** Items the "Dude, Where's My Stuff?" plugin says are stored outside the bank, and where (client thread only). */
+	private Map<Integer, String> storedItems = Collections.emptyMap();
 
 	/** The plugin's settings, for injection. */
 	@Provides
@@ -182,6 +198,7 @@ public class BisFinderPlugin extends Plugin
 		clientToolbar.addNavigation(navButton);
 		// turned on while already logged in (e.g. just installed): there's no login event to wait for
 		clientThread.invokeLater(this::refreshFromSavedBank);
+		showSlayerTask();
 	}
 
 	/**
@@ -222,6 +239,7 @@ public class BisFinderPlugin extends Plugin
 		clientThread.invokeLater(() ->
 		{
 			bankIds.clear();
+			storedItems = Collections.emptyMap();
 			bankOpen = false;
 			openTagWhenBankOpens = false;
 			newLogin = true;
@@ -239,6 +257,7 @@ public class BisFinderPlugin extends Plugin
 		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
 			newLogin = true;
+			storedItems = Collections.emptyMap();
 			bankOpen = false; // no close event when the connection drops with the bank open
 		}
 		else if (state == GameState.LOGGED_IN && newLogin)
@@ -252,6 +271,7 @@ public class BisFinderPlugin extends Plugin
 	public void onRuneScapeProfileChanged(RuneScapeProfileChanged event)
 	{
 		clientThread.invokeLater(this::refreshFromSavedBank);
+		showSlayerTask();
 	}
 
 	/** Loads this account's saved bank list (client thread) and shows it in the panel. */
@@ -264,6 +284,7 @@ public class BisFinderPlugin extends Plugin
 		newLogin = false;
 		bankIds.clear();
 		loadSavedBank();
+		askForStoredItems();
 		int count = bankIds.size();
 		List<Gear> owned = collectOwnedGear();
 		SwingUtilities.invokeLater(() ->
@@ -296,6 +317,71 @@ public class BisFinderPlugin extends Plugin
 		});
 	}
 
+	// ------------------------------------------------------------------ gear stored outside the bank
+
+	/** Asks the "Dude, Where's My Stuff?" plugin what's stored where. It answers later this tick, if it's there. */
+	private void askForStoredItems()
+	{
+		if (config.storedGear())
+		{
+			eventBus.post(StoredItems.request());
+		}
+		else
+		{
+			storedItems = Collections.emptyMap();
+		}
+	}
+
+	@Subscribe
+	public void onPluginMessage(PluginMessage message)
+	{
+		Map<Integer, String> places = StoredItems.read(message);
+		if (places == null || places.equals(storedItems) || client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		storedItems = places;
+		List<Gear> owned = collectOwnedGear();
+		SwingUtilities.invokeLater(() -> panel.setOwnedItems(owned));
+	}
+
+	// ------------------------------------------------------------------ right-clicking a monster
+
+	/** Adds "Find BIS setup" for the monsters under the cursor. */
+	@Subscribe
+	public void onMenuOpened(MenuOpened event)
+	{
+		if (!config.rightClickMonster())
+		{
+			return;
+		}
+		Set<Monster> offered = new HashSet<>();
+		for (MenuEntry entry : event.getMenuEntries())
+		{
+			NPC npc = entry.getNpc();
+			NPCComposition looks = npc == null ? null : npc.getTransformedComposition();
+			if (looks == null || looks.getName() == null || looks.getActions() == null
+				|| !Arrays.asList(looks.getActions()).contains("Attack"))
+			{
+				continue;
+			}
+			Monster m = data.forNpc(looks.getId(), Text.removeTags(looks.getName()), npc.getCombatLevel());
+			if (m != null && offered.add(m))
+			{
+				// just above Cancel, out of the way of the usual options
+				client.getMenu().createMenuEntry(1)
+					.setOption("Find BIS setup")
+					.setTarget(entry.getTarget())
+					.setType(MenuAction.RUNELITE)
+					.onClick(e -> SwingUtilities.invokeLater(() ->
+					{
+						clientToolbar.openPanel(navButton);
+						panel.find(m);
+					}));
+			}
+		}
+	}
+
 	// ------------------------------------------------------------------ bank tab and Inventory Setups
 
 	/** Shows a result's items in a bank tab now, or as soon as the bank is opened. */
@@ -314,7 +400,9 @@ public class BisFinderPlugin extends Plugin
 			bankTagItems = ids;
 			if (bankOpen)
 			{
-				String status = openBankTag() ? "Showing the setup's " + items.size() + " items in your bank."
+				long away = items.stream().filter(g -> g.storedAt != null).count();
+				String status = openBankTag() ? "Showing the setup's " + (items.size() - away) + " items in your bank."
+					+ (away > 0 ? " " + away + " more " + (away > 1 ? "are" : "is") + " stored elsewhere." : "")
 					: "Turn on RuneLite's Bank Tags plugin to use Show in bank.";
 				SwingUtilities.invokeLater(() -> panel.setStatus(status));
 			}
@@ -386,33 +474,32 @@ public class BisFinderPlugin extends Plugin
 	/** Whether the Slayer plugin's current task covers this monster. */
 	private boolean isOnTask(Monster m)
 	{
-		if (!m.sl)
-		{
-			return false;
-		}
-		String task = configManager.getRSProfileConfiguration("slayer", "taskName");
-		String amount = configManager.getRSProfileConfiguration("slayer", "amount");
-		if (task == null || task.isEmpty() || "0".equals(amount))
-		{
-			return false;
-		}
-		String tk = singular(task.toLowerCase());
-		String mn = m.n.toLowerCase();
-		return mn.equals(tk) || mn.contains(tk) || tk.contains(singular(mn));
+		return SlayerTask.covers(slayerTask(), m);
 	}
 
-	/** Rough singular of a task name ("Abyssal demons" -> "abyssal demon"), to match monster names. */
-	private static String singular(String s)
+	/** The current Slayer task's name from RuneLite's Slayer plugin, or null. */
+	private String slayerTask()
 	{
-		if (s.endsWith("ies"))
+		String task = configManager.getRSProfileConfiguration("slayer", "taskName");
+		String amount = configManager.getRSProfileConfiguration("slayer", "amount");
+		return task == null || task.isEmpty() || amount == null || "0".equals(amount) ? null : task;
+	}
+
+	/** Shows the current task in the panel. */
+	private void showSlayerTask()
+	{
+		String task = slayerTask();
+		SwingUtilities.invokeLater(() -> panel.setTask(task));
+	}
+
+	/** A new task, a kill, or a finished task. */
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if ("slayer".equals(event.getGroup()) && ("taskName".equals(event.getKey()) || "amount".equals(event.getKey())))
 		{
-			return s.substring(0, s.length() - 3) + "y";
+			showSlayerTask();
 		}
-		if (s.endsWith("s") && !s.endsWith("ss"))
-		{
-			return s.substring(0, s.length() - 1);
-		}
-		return s;
 	}
 
 	// ------------------------------------------------------------------ calculation
@@ -427,10 +514,21 @@ public class BisFinderPlugin extends Plugin
 				SwingUtilities.invokeLater(() -> panel.showMessage("Log in first."));
 				return;
 			}
+			askForStoredItems();
+			search(req);
+		});
+	}
+
+	/** The second half of {@link #calculate}: queued behind the answer about stored items, which comes the same way. */
+	private void search(BisFinderPanel.Request req)
+	{
+		clientThread.invokeLater(() ->
+		{
 			loadSavedBank();
 			List<Gear> owned = collectOwnedGear();
 			int skipped = lastSkipped;
 			int newItems = lastFromRuneLite;
+			List<Gear> usable = owned.stream().filter(g -> !req.neverUse.contains(g.name())).collect(Collectors.toList());
 			PlayerSetup p = playerSetup(req);
 			if (client.getLocalPlayer() != null)
 			{
@@ -451,7 +549,7 @@ public class BisFinderPlugin extends Plugin
 					Optimizer opt = null;
 					for (Optimizer.Group g : Optimizer.Group.values())
 					{
-						Optimizer o = optimizer(owned, p, target, req);
+						Optimizer o = optimizer(usable, p, target, req);
 						opt = o;
 						running.put(g, searchPool.submit(() -> o.best(g)));
 					}
@@ -565,6 +663,10 @@ public class BisFinderPlugin extends Plugin
 		if (!fixedGear.isEmpty())
 		{
 			common.add("fixed: " + fixedGear);
+		}
+		if (!req.neverUse.isEmpty())
+		{
+			common.add(req.neverUse.size() > 2 ? "never using " + req.neverUse.size() + " items" : "never using " + String.join(" or ", req.neverUse));
 		}
 		if (req.ammoEverywhere && req.locks.containsKey(Slots.AMMO))
 		{
@@ -926,7 +1028,7 @@ public class BisFinderPlugin extends Plugin
 	}
 
 	/**
-	 * Every wearable item in the bank, inventory and worn equipment, one entry per distinct set of stats.
+	 * Every wearable item in the bank, inventory and worn equipment (and stored elsewhere, if that's known), one entry per distinct set of stats.
 	 * Must run on the client thread.
 	 */
 	private List<Gear> collectOwnedGear()
@@ -939,6 +1041,12 @@ public class BisFinderPlugin extends Plugin
 		if (quiverAmmo > 0)
 		{
 			ids.add(quiverAmmo);
+		}
+		// last, so the copy in the bank is used when there's one in both
+		Set<Integer> atHand = new HashSet<>(ids);
+		if (config.storedGear())
+		{
+			ids.addAll(storedItems.keySet());
 		}
 
 		boolean charge = config.assumeCharged();
@@ -968,7 +1076,7 @@ public class BisFinderPlugin extends Plugin
 			}
 			Equip stats = charge ? data.charged(e) : e;
 			String name = itemManager.getItemComposition(id).getName();
-			Gear g = new Gear(id, name, stats);
+			Gear g = atHand.contains(id) ? new Gear(id, name, stats) : Gear.stored(id, name, stats, storedItems.get(id));
 			if (g.slot < 0)
 			{
 				continue;

@@ -111,6 +111,27 @@ public final class GameData
 		}
 	}
 
+	/**
+	 * The entry for a monster seen in the game: by its id, a variant merged into an entry included, or else by its name and
+	 * combat level, as the data has one id for monsters that come in several looks. Null if there's none.
+	 */
+	public Monster forNpc(int id, String name, int level)
+	{
+		Monster byName = null;
+		for (Monster m : monsters)
+		{
+			if (m.hasId(id))
+			{
+				return m;
+			}
+			if (m.n.equals(name) && (byName == null || (byName.lvl != level && m.lvl == level)))
+			{
+				byName = m;
+			}
+		}
+		return byName;
+	}
+
 	private Monster byMonsterId(int id)
 	{
 		return monsters.stream().filter(m -> m.id == id).findFirst().orElse(null);

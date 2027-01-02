@@ -20,6 +20,7 @@ import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -51,10 +52,12 @@ class ResultView extends JPanel
 	 * @param showInBank opens a bank tab with this setup's items
 	 * @param export     copies this setup for the Inventory Setups plugin
 	 * @param showGoal   finds the setup for another goal (the trade-off line)
+	 * @param neverUse   leaves an item out of every setup (right-click)
 	 */
 	ResultView(Optimizer.Result r, String assumptions, Map<Integer, Gear> locks, int specUsed, String specUsedBy,
 		ItemManager itemManager, SpriteManager spriteManager, Consumer<Optimizer.Result> showInBank,
-		Consumer<Optimizer.Result> export, Consumer<Optimizer.Goal> showGoal)
+		Consumer<Optimizer.Result> export, Consumer<Optimizer.Goal> showGoal,
+		Consumer<Gear> neverUse)
 	{
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -204,7 +207,7 @@ class ResultView extends JPanel
 		}
 
 		add(gap(6));
-		EquipmentGrid grid = new EquipmentGrid(r.loadout, locks, itemManager, spriteManager);
+		EquipmentGrid grid = new EquipmentGrid(r.loadout, locks, itemManager, spriteManager, neverUse);
 		JPanel gridRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 		gridRow.setOpaque(false);
 		gridRow.add(grid);
@@ -226,8 +229,20 @@ class ResultView extends JPanel
 			row.setToolTipText("The best " + sw.group.label.toLowerCase() + " weapon to swap to while wearing the setup above");
 			itemManager.getImage(sw.weapon.displayId).addTo(row);
 			row.setIconTextGap(6);
+			EquipmentGrid.offerNeverUse(row, neverUse, Collections.singletonList(sw.weapon));
 			add(gap(4));
 			add(left(row));
+		}
+
+		List<Gear> elsewhere = r.allItems().stream().filter(g -> g.storedAt != null).collect(Collectors.toList());
+		if (!elsewhere.isEmpty())
+		{
+			JLabel fetch = small("<html>Not in your bank:<br>" + elsewhere.stream().map(g -> g.displayName + " (" + g.storedAt + ")")
+				.collect(Collectors.joining("<br>")) + "</html>");
+			fetch.setForeground(WARNING);
+			fetch.setToolTipText("From the \"Dude, Where's My Stuff?\" plugin. Turn off \"Gear stored elsewhere\" in the settings to leave it out.");
+			add(gap(4));
+			add(left(fetch));
 		}
 
 		// take the setup to the bank or to the Inventory Setups plugin
@@ -332,6 +347,10 @@ class ResultView extends JPanel
 				top = small("<html>No spec speeds this " + kill + " up (avg " + kill + " " + clock(plan.noSpecTtk) + " either way).</html>");
 			}
 			top.setToolTipText(tip);
+			if (plan.best != null)
+			{
+				offerNeverUse(top, neverUse, plan.best);
+			}
 			add(left(top));
 			if (reductions != null)
 			{
@@ -352,6 +371,7 @@ class ResultView extends JPanel
 					+ (plan.best != null && Math.abs(other.ttk - plan.best.ttk) <= SpecPlanner.NEAR_TIE ? " (about the same)" : "")
 					+ "<br>Style: " + styles(other, r.loadout) + (more > 0 ? " · " + more + " more later" : ""), itemManager);
 				row.setToolTipText(tip);
+				offerNeverUse(row, neverUse, other);
 				add(left(row));
 			}
 		}
@@ -404,6 +424,12 @@ class ResultView extends JPanel
 	private static String trim(double v)
 	{
 		return Math.abs(v - Math.round(v)) < 0.01 ? String.valueOf(Math.round(v)) : String.format("%.2f", v);
+	}
+
+	/** Right-clicking a spec plan offers to never use its weapons. */
+	private static void offerNeverUse(JLabel row, Consumer<Gear> neverUse, SpecPlanner.Plan plan)
+	{
+		EquipmentGrid.offerNeverUse(row, neverUse, plan.specs.stream().map(o -> o.weapon).collect(Collectors.toList()));
 	}
 
 	/** "TTK reduction per spec: 2.2s", or the whole plan's when its specs don't all save the same. */

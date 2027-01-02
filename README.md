@@ -54,6 +54,10 @@ and counts them for the whole fight. Change anything you don't use.
 
 - **Overrides:** fix a slot, like Proselyte for prayer or a ring you won't take off, and everything else is worked out
   around it. You can also save rare ammo and darts.
+- **Never use:** right-click an item in your results to leave it out of every setup from then on.
+- **Right-click a monster** in game and choose *Find BIS setup*, or click your Slayer task in the panel to pick its monster.
+- **Gear outside your bank:** with the *Dude, Where's My Stuff?* plugin, gear in your house, STASH units or grave counts
+  too, and the results say where to get it.
 - **Weapon switch:** also find the best weapon of a second style, for fights that need one.
 - **Defence reduction:** enter specs that have already landed to see what's best afterwards.
 - **Raids and phases:** set your party size, raid level or the phase you're on.

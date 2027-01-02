@@ -9,6 +9,7 @@ import com.bisfinder.calc.SpecPlanner;
 import com.bisfinder.calc.Spell;
 import com.bisfinder.calc.Target;
 import com.bisfinder.data.Monster;
+import com.bisfinder.data.SlayerTask;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -29,14 +30,18 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -126,6 +131,8 @@ public class BisFinderPanel extends PluginPanel
 		public final Target.Raid raid = new Target.Raid();
 		/** Slots fixed by the player (slot index -> item). */
 		public final Map<Integer, Gear> locks = new HashMap<>();
+		/** Items to leave out of every setup, by {@link Gear#name()}. */
+		public final Set<String> neverUse = new TreeSet<>();
 	}
 
 	/**
@@ -196,6 +203,14 @@ public class BisFinderPanel extends PluginPanel
 	private final JSpinner specEnergy = new JSpinner(new SpinnerNumberModel(100, 0, 100, 5));
 	private final JPanel raidPanel = new JPanel(new GridBagLayout());
 	private final SlotOverridePanel overrides = new SlotOverridePanel();
+	private final NeverUsePanel neverUse = new NeverUsePanel();
+	/** "Pick your Slayer task", shown while you have one. */
+	private final JLabel taskLink = small("");
+	private JPanel taskRow;
+	/** The current Slayer task's name, or null. */
+	private String task;
+	/** True while the monster list shows only the ones that count for the task. */
+	private boolean onlyTask;
 	private final JSpinner dwh = spinner(0, 10);
 	private final JSpinner elderMaul = spinner(0, 10);
 	private final JSpinner bgs = spinner(0, 500);
@@ -284,12 +299,14 @@ public class BisFinderPanel extends PluginPanel
 			@Override
 			public void insertUpdate(DocumentEvent e)
 			{
+				onlyTask = false;
 				filter();
 			}
 
 			@Override
 			public void removeUpdate(DocumentEvent e)
 			{
+				onlyTask = false;
 				filter();
 			}
 
@@ -299,7 +316,11 @@ public class BisFinderPanel extends PluginPanel
 				filter();
 			}
 		});
-		bossesOnly.addActionListener(e -> filter());
+		bossesOnly.addActionListener(e ->
+		{
+			onlyTask = false;
+			filter();
+		});
 		monsterBox.addActionListener(e -> monsterChanged());
 		// show a prompt instead of a blank box when nothing is picked
 		ListCellRenderer<? super Monster> base = monsterBox.getRenderer();
@@ -471,6 +492,7 @@ public class BisFinderPanel extends PluginPanel
 			r.maxSpecs = (int) maxSpecs.getValue();
 			r.specEnergy = (int) specEnergy.getValue();
 			r.locks.putAll(overrides.locks());
+			r.neverUse.addAll(neverUse.names());
 			r.freeAmmo = overrides.freeAmmo();
 			r.ammoEverywhere = overrides.ammoEverywhere();
 			if (meleeSpecsCanHit)
@@ -489,6 +511,22 @@ public class BisFinderPanel extends PluginPanel
 		monsterPanel.setLayout(new BoxLayout(monsterPanel, BoxLayout.Y_AXIS));
 		monsterPanel.add(searchRow);
 		monsterPanel.add(monsterBox);
+		taskLink.setForeground(ColorScheme.BRAND_ORANGE);
+		taskLink.setToolTipText("<html>Your task from RuneLite's Slayer plugin. Click to pick its monster: the list above then shows<br>"
+			+ "every monster that counts for it, until you search for another.</html>");
+		taskLink.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		taskLink.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mousePressed(MouseEvent e)
+			{
+				pickTask();
+			}
+		});
+		taskRow = left(taskLink);
+		taskRow.setBorder(BorderFactory.createEmptyBorder(4, 2, 2, 0));
+		taskRow.setVisible(false);
+		monsterPanel.add(taskRow);
 		monsterPanel.add(toggles);
 		forinthrySurge.setToolTipText("Amulet of avarice gives +35% instead of +20% against revenants while Forinthry surge is active");
 		forinthryRow = left(forinthrySurge);
@@ -554,7 +592,7 @@ public class BisFinderPanel extends PluginPanel
 		plannerRow.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
 		plannerRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, plannerRow.getPreferredSize().height));
 		JPanel specEnergyRow = new JPanel(new BorderLayout(4, 0));
-		specEnergyRow.add(small("Spec energy at the start (%)"), BorderLayout.CENTER);
+		specEnergyRow.add(small("Spec energy at start (%)"), BorderLayout.CENTER);
 		specEnergyRow.add(specEnergy, BorderLayout.EAST);
 		specEnergyRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
 		specEnergyRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, specEnergyRow.getPreferredSize().height));
@@ -607,6 +645,15 @@ public class BisFinderPanel extends PluginPanel
 		top.add(raidPanel);
 		top.add(reduceSection);
 		top.add(overrides);
+		Collapsible neverSection = new Collapsible("Never use", neverUse, false);
+		neverSection.setToolTipText("Items you own but don't want in any setup");
+		neverUse.setOnChange(() ->
+		{
+			int n = neverUse.names().size();
+			neverSection.setNote(n == 0 ? "" : "(" + n + ")");
+			saveState();
+		});
+		top.add(neverSection);
 		JButton reset = new JButton("Reset All");
 		reset.setFont(FontManager.getRunescapeSmallFont());
 		colour(reset, RESET_RED);
@@ -698,6 +745,63 @@ public class BisFinderPanel extends PluginPanel
 		go.doClick();
 	}
 
+	/** Leaves an item out from now on and searches again, staying on this combat style's tab. */
+	private void neverUse(Gear item, Optimizer.Group group)
+	{
+		neverUse.add(item.name());
+		shownGroup = group;
+		go.doClick();
+	}
+
+	/** Picks a monster (right-clicked in the game) and finds its setup. */
+	public void find(Monster m)
+	{
+		pick(m);
+		go.doClick();
+	}
+
+	/** Selects a monster, whatever the list is showing. */
+	private void pick(Monster m)
+	{
+		search.setText("");
+		onlyTask = false;
+		if (!m.bo)
+		{
+			bossesOnly.setSelected(false);
+		}
+		filter();
+		monsterBox.setSelectedItem(m);
+	}
+
+	/** The Slayer task to offer in the Monster section (null for none). */
+	public void setTask(String name)
+	{
+		task = name;
+		if (name == null)
+		{
+			onlyTask = false;
+		}
+		taskLink.setText("<html><u>Pick your Slayer task: " + name + "</u></html>");
+		taskRow.setVisible(name != null);
+		revalidate();
+	}
+
+	/** Lists only the monsters that count for the task and picks the one it's named after. */
+	private void pickTask()
+	{
+		List<Monster> covered = allMonsters.stream().filter(m -> SlayerTask.covers(task, m)).collect(Collectors.toList());
+		if (covered.isEmpty())
+		{
+			setStatus("No monsters found for your " + task + " task. Search for one above.");
+			return;
+		}
+		search.setText("");
+		onlyTask = true;
+		filter();
+		monsterBox.setSelectedItem(SlayerTask.first(task, covered));
+		setStatus(covered.size() == 1 ? "" : covered.size() + " monsters count for your task. Pick another in the Monster list if you like.");
+	}
+
 	/** What the result tabs' "Show in bank" and "Inventory Setups" buttons do. */
 	public void setResultActions(Consumer<Optimizer.Result> showInBank, BiConsumer<Monster, Optimizer.Result> export)
 	{
@@ -767,6 +871,7 @@ public class BisFinderPanel extends PluginPanel
 		+ "&bull; Ticks like Mark of Darkness, Charge and the fragments only count if you really use or have them.<br><br>"
 		+ "<b>Notes</b><br>"
 		+ "&bull; Only gear you have the levels to wear is used (see the plugin settings).<br>"
+		+ "&bull; Don't want an item suggested? Right-click it in your results, or add it under Never use.<br>"
 		+ "&bull; Where a monster calls for protective gear (a mirror shield for basilisks, boots for Karuulm's floor), it's "
 		+ "worn even though something else does more damage. To go without, fix that slot in Overrides.<br>"
 		+ "&bull; Ammo and darts: the best you own is used. To save rare ammo, fix Ammo (used by weapons that can fire "
@@ -883,7 +988,7 @@ public class BisFinderPanel extends PluginPanel
 
 	private static final String RESET_WARNING = "<html><div style='width:220px'>"
 		+ "Resetting will set everything in the panel back to off / unselected: the monster, goal, spell and buffs, raid "
-		+ "settings, defence reductions and overrides. The spec planner goes back on, and potions and prayers back to the best "
+		+ "settings, defence reductions, overrides and the Never use list. The spec planner goes back on, and potions and prayers back to the best "
 		+ "you can use. Your results will be cleared too.<br><br>"
 		+ "Your saved bank items are kept.<br><br>Reset everything?</div></html>";
 
@@ -979,7 +1084,8 @@ public class BisFinderPanel extends PluginPanel
 		DefaultComboBoxModel<Monster> model = new DefaultComboBoxModel<>();
 		for (Monster m : allMonsters)
 		{
-			if ((!bossesOnly.isSelected() || m.bo) && (q.isEmpty() || m.displayName().toLowerCase().contains(q)))
+			if (onlyTask ? SlayerTask.covers(task, m)
+				: (!bossesOnly.isSelected() || m.bo) && (q.isEmpty() || m.displayName().toLowerCase().contains(q)))
 			{
 				model.addElement(m);
 			}
@@ -1235,6 +1341,7 @@ public class BisFinderPanel extends PluginPanel
 				}
 			}
 			overrides.setPendingLocks(locks);
+			neverUse.setNames(Arrays.asList(pr.getProperty("neverUse", "").split("\\|")));
 		}
 		catch (IOException | RuntimeException e)
 		{
@@ -1328,6 +1435,7 @@ public class BisFinderPanel extends PluginPanel
 		StringBuilder locks = new StringBuilder();
 		overrides.lockIds().forEach((slot, id) -> locks.append(slot).append(':').append(id).append(','));
 		pr.setProperty("locks", locks.toString());
+		pr.setProperty("neverUse", String.join("|", neverUse.names()));
 		StringWriter w = new StringWriter();
 		try
 		{
@@ -1424,6 +1532,8 @@ public class BisFinderPanel extends PluginPanel
 			forinthrySurge.setSelected(false);
 			spell.setSelectedIndex(0);
 			overrides.reset();
+			neverUse.setNames(Collections.emptyList());
+			onlyTask = false;
 			tabs.removeAll();
 			results.removeAll();
 			shownGroup = null;
@@ -1442,10 +1552,11 @@ public class BisFinderPanel extends PluginPanel
 		repaint();
 	}
 
-	/** Gives the slot-override dropdowns the player's current items. */
+	/** Gives the slot-override and Never use dropdowns the player's current items. */
 	public void setOwnedItems(List<Gear> owned)
 	{
 		overrides.setOwned(owned);
+		neverUse.setOwned(owned);
 	}
 
 	/** The status line under the button (bank state, skipped items, ...). */
@@ -1495,7 +1606,7 @@ public class BisFinderPanel extends PluginPanel
 			}
 			b.setToolTipText(String.format("%.3f DPS", r.eval.dps));
 			results.add(new ResultView(r, assumptions.get(g), locks, specPlan.used, specPlan.label, itemManager, spriteManager,
-				bankAction, r2 -> exportAction.accept(m, r2), other -> showGoal(other, g)), g.name());
+				bankAction, r2 -> exportAction.accept(m, r2), other -> showGoal(other, g), item -> neverUse(item, g)), g.name());
 			b.addActionListener(e ->
 			{
 				cards.show(results, g.name());
