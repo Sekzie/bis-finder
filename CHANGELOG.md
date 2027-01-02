@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.72
+## 0.3.73
 
 ### Added
 - Special attacks: granite maul, dragon thrownaxe, dragon crossbow, scorching bow and Sunspear, and the bone dagger and Dorgeshuun crossbow as the
@@ -29,6 +29,7 @@
   - At the Abyssal Sire, Alchemical Hydra, Kalphite Queen and Yama, lowering Defence early counts for the phases after it too
   - Ranged specials use Rapid, which makes them worth it at many more bosses
 - The Whisperer's kill time counts the health she heals at the end
+- The Void orbs in the Ocellus fight take your max hit, as on the wiki
 
 ## 0.3.67
 

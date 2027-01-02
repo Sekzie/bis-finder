@@ -2761,6 +2761,23 @@ public class CalcTest
 	}
 
 	@Test
+	public void voidOrbsTakeMaxHits()
+	{
+		Loadout whip = wear("Flick", "Abyssal whip", "Torva platebody");
+		Loadout bow = wear("Rapid", "Rune crossbow", "Runite bolts");
+		Loadout staff = wear("Accurate", "Sanguinesti staff", "Ahrim's robetop", "Ahrim's robeskirt");
+		Loadout plate = wear("Accurate", "Warped sceptre", "Dharok's platebody", "Dharok's platelegs", "Avernic defender");
+		Object[][] cases = {{"Void Rift", whip, true}, {"Void Rift", bow, true}, {"Void Rift", staff, true}, {"Void Siphon", whip, false},
+			{"Void Siphon", bow, true}, {"Void Siphon", staff, false}, {"Void Augmenter", bow, false}, {"Void Augmenter", staff, true},
+			{"Void Augmenter", plate, false}};
+		for (Object[] c : cases)
+		{
+			DpsCalc.Eval e = DpsCalc.evaluate((Loadout) c[1], zeal(), new Target(monster((String) c[0], null), null), false, true);
+			assertEquals(c[0] + " " + ((Loadout) c[1]).weapon().name(), c[2], e.damagePmf[0] == 0 && e.accuracy == 1);
+		}
+	}
+
+	@Test
 	public void whisperersHealCountsInTheKill()
 	{
 		Target t = new Target(monster("The Whisperer", "Post-quest"), null);

@@ -82,9 +82,13 @@ public final class DpsCalc
 	private static final Set<Integer> P2_WARDEN_IDS = ids(11753, 11754, 11756, 11757);
 	private static final Set<Integer> GUARANTEED_ACCURACY_IDS = ids(5916, 14180);
 	private static final Set<Integer> ONE_HIT_IDS = ids(7223, 8584, 11193);
-	private static final Set<Integer> ALWAYS_MAX_MELEE = ids(11710, 11713, 12814, 11755, 11758, 14179, 14180);
-	private static final Set<Integer> ALWAYS_MAX_RANGED = ids(11711, 11714, 12815, 11717, 11715, 14179, 14180);
-	private static final Set<Integer> ALWAYS_MAX_MAGIC = ids(11709, 11712, 12816, 14151, 14150, 14179, 14180);
+	// orbs in the Ocellus fight: the first always takes your max hit, the others from ranged and from magic (their wiki pages)
+	private static final int VOID_RIFT_ID = 16678;
+	private static final int VOID_SIPHON_ID = 16679;
+	private static final int VOID_AUGMENTER_ID = 16680;
+	private static final Set<Integer> ALWAYS_MAX_MELEE = ids(11710, 11713, 12814, 11755, 11758, 14179, 14180, VOID_RIFT_ID);
+	private static final Set<Integer> ALWAYS_MAX_RANGED = ids(11711, 11714, 12815, 11717, 11715, 14179, 14180, VOID_RIFT_ID, VOID_SIPHON_ID);
+	private static final Set<Integer> ALWAYS_MAX_MAGIC = ids(11709, 11712, 12816, 14151, 14150, 14179, 14180, VOID_RIFT_ID, VOID_AUGMENTER_ID);
 	private static final Set<Integer> TITAN_ELEMENTAL_IDS = ids(14150, 14151);
 	/** Monsters where freezing spells land by the player's own magic attack roll: 140+ magic bonus always hits. */
 	private static final Set<Integer> FREEZE_THRESHOLD_IDS = ids(10820, 8366, 10828, 12814, 12815, 12816);
@@ -551,6 +555,10 @@ public final class DpsCalc
 	/** Monsters that always take your max hit in this combat style (wiki calculator list). */
 	private boolean alwaysMax()
 	{
+		if (t.id == VOID_AUGMENTER_ID && aMagic < Math.max(aRanged, Math.max(aStab, Math.max(aSlash, aCrush))))
+		{
+			return false; // only when magic is your best attack bonus
+		}
 		return (type == Type.MAGIC && ALWAYS_MAX_MAGIC.contains(t.id)) || (type == Type.RANGED && ALWAYS_MAX_RANGED.contains(t.id))
 			|| (melee() && ALWAYS_MAX_MELEE.contains(t.id))
 			|| (t.id == XARTH_DOUSED_ID && (type == Type.CRUSH || (type == Type.RANGED && aRanged >= 22 && attackTypeLabel().contains("light"))));
@@ -2328,9 +2336,9 @@ public final class DpsCalc
 		}
 		if (t.id == 16677 && t.phase("Phase 4 Explosions - With Speed-Up"))
 		{
-			speed = 2;
+			speed = 2; // whatever the weapon
 		}
-		if (bloodMoonSet() && melee())
+		else if (bloodMoonSet() && melee())
 		{
 			double proc = spec ? 1 - (1 - acc) * (1 - acc) : acc / 3 + acc * acc * 2 / 9;
 			speed -= proc;
