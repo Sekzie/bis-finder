@@ -2,9 +2,7 @@
 
 BIS Finder looks through the gear you own and finds your best setup for a monster, including which special attacks to use.
 
-**In a hurry?** Open your bank once, pick a monster, press **Find BIS Setup**.
-
-Most of the pictures use made-up accounts, so your numbers will be different.
+The pictures show example setups. Yours will depend on your own gear and levels.
 
 - [Before you start](#before-you-start)
 - [Find a setup](#find-a-setup)
@@ -17,8 +15,10 @@ Most of the pictures use made-up accounts, so your numbers will be different.
 
 ## Before you start
 
-1. Install **BIS Finder** from RuneLite's Plugin Hub, then click the **BIS** button in the sidebar.
-2. Log in and **open your bank once**. The panel then says how many items it loaded, and remembers them for next time.
+1. Install **BIS Finder** from RuneLite's Plugin Hub, then click the **BIS** button in the sidebar.<br><br>
+   <img src="images/plugin-hub.png" width="233" alt="BIS Finder in RuneLite's Plugin Hub, with the Install button"><br><br>
+2. Log in and **open your bank once**. The panel then says how many items it loaded, and remembers them
+   for next time. Each of your accounts has its own list.
 
 > **Open your bank again after big changes.** The plugin only knows what was in it the last time you looked. What you're wearing
 > and carrying is always up to date.
@@ -47,7 +47,7 @@ Type part of the monster's name, then pick it from the list. You can also:
 <img src="images/right-click.png" width="320" alt="The right-click menu on the Abyssal Sire, with Find BIS setup near the bottom">
 
 **Slayer task** ticks itself when the monster counts for your task. It decides whether your Slayer helm's bonus counts, so check
-it's right.
+it's right. **Wilderness** is for monsters you can fight there, and counts weapons that are stronger in the Wilderness.
 
 Then choose what "best" means:
 
@@ -84,20 +84,25 @@ You get a tab each for **Melee**, **Ranged** and **Magic**, and it opens on the 
 | Line | Meaning |
 |---|---|
 | **DPS** | Your damage per second, without special attacks |
-| **Avg. TTK** | Average time to kill |
-| **TTK with specs** | The same, using the special attacks below |
-| **Damage taken** | What gets through with the prayer shown. No line means it isn't worked out for that monster yet |
+| **DPS after specs** | Your DPS once your defence specs have landed. Only shows when the plan uses one |
+| **Avg. TTK** | Average time to kill, without special attacks |
+| **TTK with specs** | Average time to kill, using the special attacks below |
+| **Damage taken** | What gets through with the prayer shown. *Not modelled* means it isn't worked out for that monster yet |
 | **Tankier gear** | What you'd save by wearing tankier gear with the same weapon. Click **Show that setup** to see it |
 | **Assumes** | The potions, prayers and settings used. **Check this first if a number looks odd** |
 
-Hover over an item to see its name and stats.
+Hover over an item to see its name and stats. An orange border means you chose it in Overrides.
+
+> **Times assume you're attacking non-stop.** Moving, eating and dodging will make real kills longer, so use them to compare setups.
 
 ### Special attacks
 
 <img src="images/special-attack.png" width="233" alt="The Special attack and Active effects sections">
 
-- **Best** is what to use. *Dragon claws x2* means use it twice.
+- **Best** is what to use. *Dragon claws x2 (100%)* means use it twice, for 100% of your energy.
 - **TTK reduction** is the time it takes off the kill on average, with misses counted.
+- **Lands** is each one's chance to hit.
+- **Later** is when to use it again on a long kill, as your energy comes back.
 - **2nd best** and **3rd best** are there in case you'd rather not bring the first one.
 - **Yellow text** is a tip, like when in the fight to use it.
 
@@ -110,7 +115,7 @@ Hover over an item to see its name and stats.
 
 <img src="images/show-in-bank.png" width="492" alt="The bank after pressing Show in bank: only the setup's items are shown">
 
-If something isn't in your bank, the result tells you where it is.
+With *Dude, Where's My Stuff?*, the result also tells you where to find gear that isn't in your bank.
 
 ## Make it fit how you play
 
@@ -168,6 +173,7 @@ Check these once:
 - **Ancient Magicks** and **Arceuus spellbook:** untick any you haven't unlocked.
 - **Kandarin hard diary:** untick it if you haven't done it.
 - **Assume items are charged:** uncharged and broken items count as ready to use. Untick it to count them as they are.
+- **Gear stored elsewhere** and **Right-click option:** turn off either one if you don't want it.
 - **Ask before Reset All:** best left on, as *Reset All* clears your Overrides and Never use list too.
 
 ## Good to know
@@ -186,12 +192,16 @@ Check these once:
 - **It can't see the darts in your blowpipe.** If you own none outside it, it assumes up to rune darts. Pick yours in Overrides.
 - **Very new items:** armour and jewellery work straight away, without their special effects. New weapons need a plugin update.
 - **PvP-only gear is never suggested.**
+- **Nothing about your account is sent anywhere.** It's all worked out on your computer.
 
 ## Something looks wrong?
 
 | What you see | Try this |
 |---|---|
 | "Bank not loaded yet" | Open your bank |
+| "Log in first" | It needs your levels, so log in and press **Find BIS Setup** again |
+| "Skipped 3 items you can't wear yet" | Normal. Turn off **Only gear I can wear** in the settings to include them |
+| "2 newer items use RuneLite's stats" | Normal. They're too new for their special effects to count yet |
 | Gear you own is missing | Open your bank again, then check **Never use**, your levels and **Overrides** |
 | The DPS looks too high | Check the potions, prayers and Slayer task on the **Assumes** line |
 | *Show in bank* does nothing | Turn on RuneLite's **Bank Tags** plugin |
