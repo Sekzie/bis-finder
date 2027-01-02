@@ -10,16 +10,20 @@ import com.bisfinder.calc.Target;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -46,10 +50,11 @@ class ResultView extends JPanel
 	 * @param locks      the items the player fixed, by slot ({@link Slots#DARTS} for blowpipe darts)
 	 * @param showInBank opens a bank tab with this setup's items
 	 * @param export     copies this setup for the Inventory Setups plugin
+	 * @param showGoal   finds the setup for another goal (the trade-off line)
 	 */
 	ResultView(Optimizer.Result r, String assumptions, Map<Integer, Gear> locks, int specUsed, String specUsedBy,
 		ItemManager itemManager, SpriteManager spriteManager, Consumer<Optimizer.Result> showInBank,
-		Consumer<Optimizer.Result> export)
+		Consumer<Optimizer.Result> export, Consumer<Optimizer.Goal> showGoal)
 	{
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -147,9 +152,19 @@ class ResultView extends JPanel
 				JLabel trade = small("<html>" + (tankier
 					? String.format("Tankier gear: %.0f less damage per %s, %s", -r.trade.damage, kill, r.trade.seconds < 0.05 ? "no slower"
 						: seconds(r.trade.seconds) + " slower")
-					: String.format("Faster gear: %s faster, %.0f more damage per %s", seconds(-r.trade.seconds), r.trade.damage, kill)) + "</html>");
-				trade.setForeground(MUTED);
-				trade.setToolTipText("<html>With the same weapon. Set the goal to " + (tankier ? "Balanced" : "Max DPS") + " to see it.</html>");
+					: String.format("Faster gear: %s faster, %.0f more damage per %s", seconds(-r.trade.seconds), r.trade.damage, kill))
+					+ "<br><u>Show that setup</u></html>");
+				trade.setForeground(WARNING);
+				trade.setToolTipText("<html>With the same weapon. Click to set the goal to " + (tankier ? "Balanced" : "Max DPS") + " and see it.</html>");
+				trade.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+				trade.addMouseListener(new MouseAdapter()
+				{
+					@Override
+					public void mousePressed(MouseEvent e)
+					{
+						showGoal.accept(tankier ? Optimizer.Goal.BALANCED : Optimizer.Goal.MAX_DPS);
+					}
+				});
 				add(left(trade));
 			}
 			if (r.incoming.prayerWarning != null)
@@ -274,13 +289,18 @@ class ResultView extends JPanel
 				+ "Starts with the energy set in the Goal section. 10% comes back every 30 seconds (15 with a Lightbearer):<br>"
 				+ "later specs are used as soon as you can, and a % after the time is how many " + kill + "s last that long.<br>"
 				+ "Your main armour stays on while speccing.<br>"
-				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole " + kill + ".</html>";
+				+ "With Max DPS, the setup is picked together with the plan: one setup for the whole " + kill + "."
+				+ notWorthIt(plan) + "</html>";
 			JLabel top;
 			if (plan.best != null)
 			{
-				StringBuilder details = new StringBuilder("<font color='#ffffff'>Saves " + seconds(plan.saves(plan.best)) + "</font> · " + kill + " "
-					+ clock(plan.best.ttk) + ", not " + clock(plan.noSpecTtk) + steps(plan.best) + later(plan.best)
+				StringBuilder details = new StringBuilder("<font color='#ffffff'>" + reduction(plan, plan.best, phase) + "</font>"
+					+ (plan.savesPerSpec(plan.best) > 0 ? "" : steps(plan.best)) + later(plan.best)
 					+ "<br>Style: " + styles(plan.best, r.loadout) + "<br>" + lands(plan.best) + extras(plan.best));
+				if (target.base.specTip != null && plan.best.damageOnly && !plan.best.opening.isEmpty())
+				{
+					details.append("<br><font color='#ffd040'>").append(target.base.specTip).append("</font>");
+				}
 				// DPS after each way the defence specs can land (one simple outcome is already the table's row)
 				List<SpecPlanner.Outcome> outcomes = plan.best.outcomes;
 				if (outcomes.size() > 1 || (outcomes.size() == 1 && outcomes.get(0).bgs))
@@ -319,7 +339,7 @@ class ResultView extends JPanel
 				used.setForeground(MUTED);
 				add(left(used));
 			}
-			if (!plan.others.isEmpty() || !plan.skipped.isEmpty())
+			if (!plan.others.isEmpty())
 			{
 				add(gap(4));
 				add(separator());
@@ -328,20 +348,11 @@ class ResultView extends JPanel
 			for (SpecPlanner.Plan other : plan.others)
 			{
 				int more = other.opening.isEmpty() ? 0 : other.later.size();
-				JLabel row = planRow(other, "Also: ", styles(other, r.loadout) + (more > 0 ? " · " + more + " more later" : "") + " · saves " + seconds(plan.saves(other))
-					+ (plan.best != null && Math.abs(other.ttk - plan.best.ttk) <= SpecPlanner.NEAR_TIE ? " (about the same)" : ""), itemManager);
+				JLabel row = planRow(other, other == plan.others.get(0) ? "2nd best: " : "3rd best: ", reduction(plan, other, phase)
+					+ (plan.best != null && Math.abs(other.ttk - plan.best.ttk) <= SpecPlanner.NEAR_TIE ? " (about the same)" : "")
+					+ "<br>Style: " + styles(other, r.loadout) + (more > 0 ? " · " + more + " more later" : ""), itemManager);
 				row.setToolTipText(tip);
 				add(left(row));
-			}
-			for (SpecPlanner.Skipped s : plan.skipped)
-			{
-				JLabel skip = new JLabel(String.format("<html>%s (%s): %s, lands %.0f%%</html>", s.spec.weapon.displayName,
-					s.spec.eval.attackType, s.saves >= 0.05 ? "saves " + seconds(s.saves) : "saves no time", s.lands * 100));
-				skip.setFont(FontManager.getRunescapeSmallFont());
-				skip.setForeground(MUTED);
-				itemManager.getImage(s.spec.weapon.displayId).addTo(skip);
-				skip.setIconTextGap(6);
-				add(left(skip));
 			}
 		}
 
@@ -393,6 +404,21 @@ class ResultView extends JPanel
 	private static String trim(double v)
 	{
 		return Math.abs(v - Math.round(v)) < 0.01 ? String.valueOf(Math.round(v)) : String.format("%.2f", v);
+	}
+
+	/** "TTK reduction per spec: 2.2s", or the whole plan's when its specs don't all save the same. */
+	private static String reduction(SpecPlanner.Recommendation r, SpecPlanner.Plan plan, boolean phase)
+	{
+		double each = r.savesPerSpec(plan);
+		return (phase ? "Time" : "TTK") + " reduction" + (each > 0 && plan.opening.size() > 1 ? " per spec: " : ": ")
+			+ seconds(each > 0 ? each : r.saves(plan));
+	}
+
+	/** For the tooltip: the defence specs left out of the list, as they're slower than the ones shown or save no time. */
+	private static String notWorthIt(SpecPlanner.Recommendation plan)
+	{
+		return plan.skipped.isEmpty() ? "" : "<br>Checked and not worth bringing: "
+			+ plan.skipped.stream().map(s -> s.spec.weapon.displayName).collect(Collectors.joining(", "));
 	}
 
 	/** A spec plan with the first weapon's icon: "Best: Elder maul ×2, then Burning claws (100%)" over grey details. */

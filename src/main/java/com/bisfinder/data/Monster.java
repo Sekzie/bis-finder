@@ -61,6 +61,8 @@ public final class Monster
 
 	/** Minions counted in this boss's damage (set when the data is loaded; null for none). */
 	public transient List<Minion> minions;
+	/** When in the kill to use damage specs, where it matters (null for most). */
+	public transient String specTip;
 
 	/** Regular attacks (empty if none can be modelled). */
 	public List<Attack> ak;

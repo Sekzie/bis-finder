@@ -222,8 +222,11 @@ public class BisFinderPanel extends PluginPanel
 			return super.getPreferredSize();
 		}
 	};
-	/** The result tab the player last picked; kept across recalculations. */
+	/** The result tab the player last picked; kept across recalculations for the same monster. */
 	private Optimizer.Group shownGroup;
+	/** The monster the results are for. */
+	private Monster shownMonster;
+	private final JButton go = new JButton("Find BIS Setup");
 	/** Special energy already spent on the defence reductions of the last request. */
 	private SpecPlan specPlan = new SpecPlan(0, "");
 	/** Saves a potion / prayer choice to the plugin settings (config key, value). */
@@ -422,7 +425,6 @@ public class BisFinderPanel extends PluginPanel
 		addNumber(reduce, 0, 1, "BGS dmg", bgs);
 		addNumber(reduce, 1, 1, "Arclight", arclight);
 
-		JButton go = new JButton("Find BIS Setup");
 		go.setFont(FontManager.getRunescapeBoldFont());
 		colour(go, ColorScheme.BRAND_ORANGE);
 		go.addActionListener(e ->
@@ -686,6 +688,14 @@ public class BisFinderPanel extends PluginPanel
 			out[i + 1] = all[i].displayName;
 		}
 		return out;
+	}
+
+	/** Searches again for another goal, staying on this combat style's tab. */
+	private void showGoal(Optimizer.Goal wanted, Optimizer.Group group)
+	{
+		goal.setSelectedItem(wanted);
+		shownGroup = group;
+		go.doClick();
 	}
 
 	/** What the result tabs' "Show in bank" and "Inventory Setups" buttons do. */
@@ -1452,10 +1462,18 @@ public class BisFinderPanel extends PluginPanel
 		summary.setText("<html><div style='width:" + WRAP_WIDTH + "px'>" + text + "</div></html>");
 	}
 
-	/** Shows one tab per combat style and opens the one the player was looking at (or the best one). */
+	/**
+	 * Shows one tab per combat style and opens the one with the highest DPS, or for the same monster as before, the one the
+	 * player picked.
+	 */
 	public void showResults(Monster m, Map<Optimizer.Group, Optimizer.Result> byGroup, Map<Optimizer.Group, String> assumptions,
 		Map<Integer, Gear> locks)
 	{
+		if (m != shownMonster)
+		{
+			shownGroup = null;
+			shownMonster = m;
+		}
 		tabs.removeAll();
 		results.removeAll();
 		ButtonGroup group = new ButtonGroup();
@@ -1477,7 +1495,7 @@ public class BisFinderPanel extends PluginPanel
 			}
 			b.setToolTipText(String.format("%.3f DPS", r.eval.dps));
 			results.add(new ResultView(r, assumptions.get(g), locks, specPlan.used, specPlan.label, itemManager, spriteManager,
-				bankAction, r2 -> exportAction.accept(m, r2)), g.name());
+				bankAction, r2 -> exportAction.accept(m, r2), other -> showGoal(other, g)), g.name());
 			b.addActionListener(e ->
 			{
 				cards.show(results, g.name());
@@ -1498,7 +1516,7 @@ public class BisFinderPanel extends PluginPanel
 		}
 		else
 		{
-			// stay on the tab you were looking at (e.g. Magic) instead of jumping to the highest-DPS style
+			// same monster, other settings: stay on the tab you were looking at (e.g. Magic)
 			Optimizer.Group show = best;
 			Optimizer.Result kept = shownGroup == null ? null : byGroup.get(shownGroup);
 			if (kept != null && kept.eval.dps > 0)

@@ -91,6 +91,8 @@ public final class SpecPlanner
 		public final List<Outcome> outcomes = new ArrayList<>();
 		/** The time each opening spec saves, in order (best plan only). */
 		public final List<Step> steps = new ArrayList<>();
+		/** True when every spec is there for its damage, so when it's used in the kill makes no difference to its length. */
+		public boolean damageOnly;
 		/** How the fight can stand once the opening is done, and the energy left. */
 		private final List<State> ends;
 		private final Energy energy;
@@ -253,6 +255,13 @@ public final class SpecPlanner
 		public double saves(Plan plan)
 		{
 			return noSpecTtk - plan.ttk;
+		}
+
+		/** Seconds each spec saves when they all do the same (one damage weapon, used at the start), or 0. */
+		public double savesPerSpec(Plan plan)
+		{
+			boolean alike = plan.damageOnly && plan.later.isEmpty() && plan.opening.stream().allMatch(o -> o == plan.opening.get(0));
+			return alike && !plan.opening.isEmpty() ? saves(plan) / plan.opening.size() : 0;
 		}
 
 		/** Average kill time with the best plan, or with no spec if none helps. */
@@ -444,8 +453,13 @@ public final class SpecPlanner
 				shown.addAll(pl.specs);
 			}
 		}
+		for (Plan pl : others)
+		{
+			pl.damageOnly = damageOnly(pl);
+		}
 		if (best != null)
 		{
+			best.damageOnly = damageOnly(best);
 			addOutcomes(best, start);
 			addSteps(best, start);
 		}
@@ -477,6 +491,11 @@ public final class SpecPlanner
 				return;
 			}
 		}
+	}
+
+	private boolean damageOnly(Plan plan)
+	{
+		return plan.specs.stream().noneMatch(o -> kind(o.weapon, t).lowersDefence());
 	}
 
 	/** Whether the plan specs with this weapon. */

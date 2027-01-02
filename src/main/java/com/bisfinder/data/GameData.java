@@ -106,6 +106,8 @@ public final class GameData
 		if (sarachnis != null && melee != null && magic != null)
 		{
 			sarachnis.minions = Arrays.asList(new Monster.Minion(melee, 0.99), new Monster.Minion(magic, 0.99));
+			// a spec saves the same time whenever it's used, but all four spawns are only there at the end
+			sarachnis.specTip = "Use it below 33% HP, once her last spawns are out: you tank all four for less time";
 		}
 	}
 

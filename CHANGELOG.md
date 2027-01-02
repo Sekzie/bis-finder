@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- A new monster opens on its best combat style, not the tab you had open before
+- Shorter special attack section: the time each spec takes off the kill, and only specs worth bringing
+- The tankier (or faster) setup is one click away, where the trade is worth a look
+- Sarachnis: says when in the kill to use your specs
+
 ## 0.3.53
 
 ### Changed
